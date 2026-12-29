@@ -2,15 +2,49 @@
 
 Install the single skin. Choose Ink, Slate, Altair, Frost or Boreal in **Configure skin**. The Kodi 22 Piers variant uses native player controls, system information and colour settings. It works independently of the CB1 engine. Classic keeps its own add-on ID, skin settings and profiles. Selecting a palette changes the active Kodi skin colour setting.
 
-![Ink · Continue watching on the home screen](docs/screens/ink.webp)
+## Ink
 
-| Slate · TV shows | Boreal · Seasons |
-| --- | --- |
-| ![TV shows in Slate](docs/screens/slate.webp) | ![Seasons in Boreal](docs/screens/boreal.webp) |
-| **Frost · Episodes** | **Altair · Home** |
-| ![Episode list in Frost](docs/screens/frost.webp) | ![Home in Altair](docs/screens/altair.webp) |
+Captured in [LibreELEC × CB1](https://github.com/CroqueMr/libreelec-CB1). The built-in edition adds playback shortcuts to the shared Kodi skin.
 
-Captured in [LibreELEC × CB1](https://github.com/CroqueMr/libreelec-CB1). Classic shares the layout and colours. The built-in edition adds CB1 playback and audio controls.
+### Continue watching
+
+![Ink — Continue watching](docs/screens/ink-home.jpg)
+
+### Movie library
+
+![Ink — Movie library](docs/screens/ink-movies.jpg)
+
+### Movie details
+
+![Ink — Movie details](docs/screens/ink-movie.jpg)
+
+### TV shows
+
+![Ink — TV shows](docs/screens/ink-shows.jpg)
+
+### Series details
+
+![Ink — Series details](docs/screens/ink-series.jpg)
+
+### Season details
+
+![Ink — Season details](docs/screens/ink-season.jpg)
+
+### Episode browser
+
+![Ink — Episode browser](docs/screens/ink-episodes.jpg)
+
+### Episode details
+
+![Ink — Episode details](docs/screens/ink-episode.jpg)
+
+### Playback controls
+
+![Ink — Playback controls](docs/screens/ink-player.jpg)
+
+### Home menu
+
+![Ink — Home menu](docs/screens/ink-menu.jpg)
 
 ## Build and verify
 
