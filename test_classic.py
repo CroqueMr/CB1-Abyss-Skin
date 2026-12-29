@@ -57,6 +57,16 @@ class Classic(unittest.TestCase):
             self.assertIn(f"abyss/edge-{key}.png", self.xml)
         self.assertIn('lookandfeel.skincolors', self.scripts)
 
+    def test_preview_uses_the_installed_palette(self):
+        from palettes import NAMES, colors, preview, swatches
+        for selecting in (False, True):
+            xml = preview(0, 0, selecting=selecting)
+            for name in NAMES:
+                palette = colors(name)
+                self.assertEqual(len(set(swatches(palette))), 3, name)
+                for role in ("Active", "Focus", "Track", "Accent"):
+                    self.assertIn(palette[role], xml, (name, role))
+
     def test_required_media(self):
         for image in set(re.findall(r"abyss/([A-Za-z0-9._-]+\.png)", self.xml)) | {"ribbon.png", "hero-shade.png"}:
             self.assertTrue((self.skin / "media/abyss" / image).is_file(), image)
