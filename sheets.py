@@ -2,6 +2,7 @@
 """Abyss library sheets, in the same 1080p coordinates as the home strip."""
 from xml.etree import ElementTree as ET
 
+from cinema import RAIL_MS
 from layout import btn, control, divider, glass, group, header_button, header_clock, img, label, motion, nav, tag, visible, window
 
 FG, DIM, FOCUS = "CB1Text", "CB1Muted", "CB1FocusText"
@@ -132,7 +133,7 @@ def collection():
                 +group(tile_art(),x=7,y=3,w=329,h=185)
                 +text("$INFO[ListItem.Label]",7,194,329,41,18,FG if f else DIM,bold=f))
     body+=control("list",100,788,1725,240,nav(0,0,31,31)+"<orientation>horizontal</orientation>"
-                  +motion(260,rail=True)+layouts(345,240,movie),203)
+                  +motion(RAIL_MS,rail=True)+layouts(345,240,movie),203)
     return window(31,body)
 
 

@@ -23,6 +23,12 @@ class Classic(unittest.TestCase):
         cls.xml = "\n".join(f.read_text(encoding="utf-8") for f in cls.skin.rglob("*.xml"))
         cls.scripts = "\n".join(f.read_text(encoding="utf-8") for f in cls.skin.glob("*.py"))
 
+    def test_scroll_durations(self):
+        required = set(re.findall(r">(AbyssTime[0-9]+)</include>", self.xml))
+        defined = set(re.findall(r'<include name="(AbyssTime[0-9]+)"', self.xml))
+        self.assertTrue(required)
+        self.assertFalse(required - defined)
+
     def test_isolated(self):
         for marker in ("System.CB1", "cb1.palette", "CB1.Lldv", "PlaybackModeMenu", "Abyss.Analysis",
                        "CanRestartInto", "abysslibraryparent", "Window.IsVisible(1128)", "/storage", "myvideos.selectaction", "filelists.showparentdiritems",

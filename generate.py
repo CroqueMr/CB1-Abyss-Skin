@@ -187,7 +187,7 @@ def build(base, dest):
     write(xml, "DialogSelect", library.select_dialog(base / "xml"))
     variant.video(base, dest, write)
     defs = {f"Time{ms}": f'<scrolltime tween="circle" easing="out">{ms}</scrolltime>'
-            for ms in (58, 105, 110, 113, 115, 130, cinema.ROW_MS, cinema.RAIL_MS)}
+            for ms in (58, 90, 105, 110, 113, 115, 130, cinema.ROW_MS, cinema.RAIL_MS)}
     defs.update({f"Fade{ms}": f"<fadetime>{ms}</fadetime>" for ms in (125, 220)})
     for active in (1, 2, 7, 8, 11):
         cinema.header(active, 8370, defs)

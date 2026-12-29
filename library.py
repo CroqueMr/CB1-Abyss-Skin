@@ -5,7 +5,7 @@ from xml.etree import ElementTree as ET
 import scene
 import variant
 from abyss.header_metrics import LUEUR_GAIN, SHOW_TOOLS, VIDEO_TOOLS
-from cinema import HEADER_IDS, art, first, format_badges, glass_source, header
+from cinema import HEADER_IDS, ROW_MS, art, first, format_badges, glass_source, header
 from layout import (MUTED, WHITE, btn, control, divider, glass, group, header_button,
                     header_surface, img, label, motion, nav, synopsis, tab_type, tag, visible)
 
@@ -133,7 +133,7 @@ def gallery(base):
                 '<onup condition="!Control.IsVisible(8370) + !Container.CanFilterAdvanced">8371</onup>')
     body = (visible("Container.Content(movies) | Container.Content(sets) | " + shows + " | $EXP[videoasset_true]") +
             "<viewtype label=\"20021\">icon</viewtype>" + nav(9000, 51, 8370, 51) +
-            "<orientation>vertical</orientation>" + motion(340) + PENDING_PARENT)
+            "<orientation>vertical</orientation>" + motion(2 * ROW_MS) + PENDING_PARENT)
     for focused in (False, True):
         kind = "focusedlayout" if focused else "itemlayout"
         card = img("poster", 0, 0, 264, 395, "FF171921")
