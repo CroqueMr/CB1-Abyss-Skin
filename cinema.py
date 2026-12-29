@@ -296,7 +296,7 @@ def header(active, down, defs=None, *, shows=False):
         for kind in ("Tab", "Shade"):
             defs[f"{kind}s{active}"] = ordered("Tab", f"{kind}{active}")
     # Centre whole pages. No fractional distribution of leftover space between tabs.
-    rail = ('<orientation>horizontal</orientation><align>center</align><itemgap>6</itemgap>'
+    rail = ('<orientation>horizontal</orientation><align>center</align><itemgap>6</itemgap><measurebuttons>true</measurebuttons>'
             '<animation effect="fade" start="100" end="0" time="1" '
             'condition="!String.IsEmpty(Window(Home).Property(Abyss.Worker)) + '
             'String.IsEmpty(Window(Home).Property(Abyss.NavReady))">Conditional</animation>')
