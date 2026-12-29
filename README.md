@@ -8,7 +8,7 @@ Captured in [LibreELEC × CB1](https://github.com/CroqueMr/libreelec-CB1). The b
 
 ### Continue watching
 
-![Ink — Continue watching](docs/screens/ink-home.jpg)
+![Ink — Continue watching](docs/screens/ink-home.webp)
 
 ### Movie library
 
