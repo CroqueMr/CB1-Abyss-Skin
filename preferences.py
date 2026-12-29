@@ -129,7 +129,8 @@ def rail(category, *, system_info=False):
             item = item.replace("<selected>false</selected>", f"<selected>Window.IsActive({target})</selected>")
             item = item.replace('textureradioonnofocus colordiffuse="FFC4C6CC"', 'textureradioonnofocus colordiffuse="CB1Accent"')
         items += item
-    body += control("grouplist", 116, 148, 370, 788, (nav(0, content, 8320, 8300) if system_info else nav(0, content, 20, 20))
+    body += control("grouplist", 116, 148, 370, 788, (nav(0, content, 8320, 8300) if system_info else
+                                                    nav(0, content, 8320 if category else 20, 20))
                     + motion(220) + items, 830)
     return body
 
@@ -173,7 +174,7 @@ def categories():
     body = rail(True) + control("label", 0, 0, 1, 1, visible("false"), 2)
     back = to_rail("onback")
     left = to_rail("onleft")
-    body += btn(8320, "", 1749, 32, 56, 56, "PreviousMenu", left + nav(0, 0, 5, 3) + back, icon="X")
+    body += btn(8320, "", 1749, 32, 56, 56, "PreviousMenu", left + nav(0, 0, 20, 8300) + back, icon="X")
     style = (f"<textcolor>{MUTED}</textcolor><focusedcolor>{WHITE}</focusedcolor>"
              "<disabledcolor>FF738082</disabledcolor><shadowcolor>00000000</shadowcolor>"
              '<texturefocus border="11" colordiffuse="CB1Focus">abyss/corner.png</texturefocus>'
@@ -213,7 +214,7 @@ def categories():
                     '<texturefocus border="12" colordiffuse="CB1Focus">abyss/corner.png</texturefocus>'
                     '<texturenofocus/><font>abyss21</font><align>center</align><textcolor>00FFFFFF</textcolor>'
                     '<focusedcolor>00FFFFFF</focusedcolor><onclick>SettingsLevelChange</onclick>'
-                    + nav(0, 5, 8313, 8300), 20)
+                    + nav(0, 5, 8313, 8320), 20)
     for condition, ink in (("!Control.HasFocus(20)", "CB1Text"), ("Control.HasFocus(20)", "CB1FocusText")):
         caption = label("$INFO[Control.GetLabel(20)]", 0, 0, "auto", 56, 20, ink)
         caption = caption.replace("<width>", '<width min="1" max="285">')

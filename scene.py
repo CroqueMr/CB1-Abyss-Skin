@@ -268,8 +268,8 @@ def rail(cid, url, condition, parent, seasons=False):
         kind = "focusedlayout" if focus else "itemlayout"
         item = art_tile
         if focus:
-            item += img("tab-ring", 0, 0, w + 2*inset, h + 2*inset, "CB1Accent",
-                        f"Control.HasFocus({cid})", border=22)
+            item += img("season-ring" if seasons else "episode-ring", 0, 0, w + 2*inset, h + 2*inset,
+                        "CB1Accent", f"Control.HasFocus({cid})")
         item += label("$INFO[ListItem.Label]", inset, h+16, step-20, 29, 20 if seasons else 18,
                       "CB1Accent" if focus else "CB1Text", extra="<scroll>true</scroll>" if focus else "")
         if seasons:

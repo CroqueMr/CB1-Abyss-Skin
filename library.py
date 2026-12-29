@@ -136,12 +136,12 @@ def gallery(base):
             "<orientation>vertical</orientation>" + motion(340) + PENDING_PARENT)
     for focused in (False, True):
         kind = "focusedlayout" if focused else "itemlayout"
-        card = img("corner", 0, 0, 264, 395, "FF171921", border=12)
+        card = img("poster", 0, 0, 264, 395, "FF171921")
         card += first(art("ListItem", "poster", "tvshow.poster", "thumb"),
                       lambda t, c: img(t, 0, 0, 264, 395, test=c, aspect="scale", mask="poster"),
                       lambda c: img("$INFO[ListItem.Icon]", 80, 148, 104, 104, test=c, aspect="keep"))
         if not focused:
-            card += img("corner", 0, 0, 264, 395, "40000000", border=12)
+            card += img("poster", 0, 0, 264, 395, "40000000")
         title = "[B]$INFO[ListItem.Label][/B]"
         if focused:
             card += img("round", 0, 420, 11, 11, WHITE, "Control.HasFocus(51)")
@@ -176,11 +176,19 @@ def show_gallery(video):
     ET.SubElement(poster, "onclick").text = "Action(Info)"
     ET.SubElement(poster, "content", target="videos", sortby="title", sortorder="ascending",
                   limit="0", browse="never").text = "videodb://tvshows/titles/"
-    body = backdrop() + header(2, 8370, shows=True)
+    body = backdrop() + header(2, 8370, shows=True).replace(
+        "<ondown>8370</ondown>", '<ondown condition="Library.HasContent(tvshows)">8370</ondown>'
+        '<ondown condition="!Library.HasContent(tvshows)">8375</ondown>')
     body += label("[B]$LOCALIZE[31735][/B]", 100, 130, 1137, 62, 39, SECONDARY)
+    has_shows = "Library.HasContent(tvshows)"
     body += library_tool(8370, 14022, "Rows3", nav(51, 51, 8601, 51),
-                         "ActivateWindow(Videos,videodb://tvshows/titles/,return)", tools=SHOW_TOOLS)
+                         "ActivateWindow(Videos,videodb://tvshows/titles/,return)", has_shows, tools=SHOW_TOOLS)
+    empty = label(20094, 103, 250, 1050, 52, 23, MUTED)
+    empty += btn(8375, 10048, 100, 328, 580, 68, "ActivateWindow(Videos,sources://video/,return)",
+                 nav(8600, 8601, 8601, 8601), icon="ListVideo", icon_x=18, offset=62, surface="CB1Panel")
+    body += group(empty, "!" + has_shows)
     return ('<window id="1126"><defaultcontrol>51</defaultcontrol><menucontrol>8370</menucontrol>'
+            '<onload condition="!Library.HasContent(tvshows)">SetFocus(8375)</onload>'
             '<onload>RunScript(skin.abyss,glass)</onload><controls>' + body
             + ET.tostring(poster, encoding="unicode") + '</controls></window>')
 

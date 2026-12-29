@@ -396,6 +396,10 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
         # getCondVisibility enters Kodi's frame-move guard. Polling it can
         # extend the external-call window on every frame during navigation.
         window = xbmcgui.getCurrentWindowId()
+        if window == 12005:  # Fullscreen video keeps the last Home ribbon cached.
+            if monitor.waitForAbort(.35):
+                break
+            continue
         if window not in HEADERS:
             break
         # A regional setting can change without reopening the current page.

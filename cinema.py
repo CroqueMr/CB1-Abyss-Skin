@@ -5,7 +5,8 @@ from layout import (BOXES, DARK, MUTED, WHITE, btn, control, divider, group, hea
                     header_clock, img, label,
                     loc, motion, nav, panel, synopsis, tab_type, tag, visible, window)
 
-ROW_MS = 170
+ROW_MS = 131
+RAIL_MS = 200
 SCROLL_SETTING = "Skin.HasSetting(Abyss.Scroller)"
 # Kodi defers ReloadSkin until the drawer closes. Bind live effects to the
 # layout loaded by Home, so neither changes ahead of the other.
@@ -126,7 +127,7 @@ def drop(delay):
 def home_button(name, clock_width, body):
     left, right = home_glass_parts(clock_width)[name]
     glass = img(f"$INFO[{glass_source(0)},,.{name}.png]", left, 0, right-left, 125,
-                extra="<fadetime>140</fadetime>")
+                extra="<fadetime>60</fadetime>")
     delay = {"menu": 52, "search": 72, "profile": 51, "clock": 77}[name]
     return group(drop(delay) + glass + body)
 
@@ -178,7 +179,7 @@ def glass_source(active):
 
 
 def top_bar(buttons, *, active):
-    glass = img(f"$VAR[AbyssRibbon{active}]", 0, 0, 1920, 125, extra="<fadetime>140</fadetime>")
+    glass = img(f"$VAR[AbyssRibbon{active}]", 0, 0, 1920, 125, extra="<fadetime>60</fadetime>")
     fallback = f"String.IsEmpty({glass_source(active)})"
     body = header_clock(fallback, decorate=home_button if active == 0 else None)
     for i, (cid, icon, action, links) in enumerate(buttons):
@@ -248,19 +249,17 @@ def header(active, down, defs=None, *, shows=False):
             if name in PROVIDERS:
                 extra = provider_actions(name, actions)
                 actions = ""
-            if i in (1, 2):
-                has = "Library.HasContent(" + ("movies" if i == 1 else "tvshows") + ")"
+            if i == 2:
+                actions = "ActivateWindow(1126)"
+            elif i == 1:
+                has = "Library.HasContent(movies)"
                 empty = ("Container.Update(sources://video/,replace)" if active in (1, 7, 8, 11)
                          else "ActivateWindow(Videos,sources://video/,return)")
-                if i == 2:
-                    actions = "ActivateWindow(1126)"
                 extra = (f'<onclick condition="{has}">{actions}</onclick>'
-                         f'<onclick condition="!{has}">{empty}</onclick>')
-                if i == 1:
-                    extra += f'<onclick condition="{has}">Container.SetViewMode(51)</onclick>'
+                         f'<onclick condition="!{has}">{empty}</onclick>'
+                         f'<onclick condition="{has}">Container.SetViewMode(51)</onclick>')
                 if active in (1, 7, 8, 11):
-                    if i == 1:
-                        extra += f'<onclick condition="{has}">SetFocus(51)</onclick>'
+                    extra += f'<onclick condition="{has}">SetFocus(51)</onclick>'
                     extra += f'<onclick condition="!{has}">SetFocus(50)</onclick>'
                 actions = ""
             extra += ('<texturefocus border="24,0,24,0" colordiffuse="FFF5F5F7">'
@@ -336,7 +335,7 @@ def shift(effect, end, condition=EXPANDED, center=None):
     return "".join(
         f'<animation effect="{effect}" condition="{condition} + {prefix}Skin.HasSetting(Abyss.Reduce)"'
         f'{start} end="{end}" time="{time}" tween="cubic" easing="out">Conditional</animation>'
-        for prefix, time in (("!", 310), ("", 0)))
+        for prefix, time in (("!", 238), ("", 0)))
 
 
 def backdrop():
@@ -344,7 +343,7 @@ def backdrop():
     # remains on screen while the next fanart is being loaded.
     fade = ('<include condition="Skin.HasSetting(Abyss.Reduce)">AbyssFade125</include>'
             '<include condition="!Skin.HasSetting(Abyss.Reduce)">AbyssFade220</include>')
-    back = img("$VAR[AbyssBackdrop]", 0, 0, 1920, 1080, aspect="scale", extra=fade)
+    back = img("$VAR[AbyssBackdrop]", 0, 0, 1920, 1080, "FFE6E6E6", aspect="scale", extra=fade)
     # Keep both edges covered as the second row rises. Shade only from below.
     layers = back + img("floor", 0, -160, 1920, 1240)
     return (group(shift("slide", "0,-24") + layers)
@@ -432,10 +431,10 @@ def hero(cid):
 
 def tile_art():
     p = "ListItem"
-    out = img("corner", 0, 0, 329, 185, "FF172027", border=14)
+    out = img("tile", 0, 0, 329, 185, "FF172027")
     out += first(art(p, "landscape", "tvshow.landscape", "thumb", "fanart", "tvshow.fanart", "poster") + ["ListItem.Icon"],
                  lambda t, c: img(t, 0, 0, 329, 185, test=c, aspect="scale", mask="tile"))
-    out += img("floor", 0, 90, 329, 95, "B0FFFFFF")
+    out += img("floor", 0, 90, 329, 95, "B0FFFFFF", mask="tile-bottom")
     out += first(art(p, "clearlogo", "tvshow.clearlogo"),
                  lambda t, c: control("image", 37, 51, 255, 78, f'<texture background="true">{t}</texture>' +
                                        visible(c + " + String.IsEmpty(ListItem.Art(landscape))") +
@@ -454,7 +453,7 @@ def tile_art():
 def tile(focused, cid):
     out = tile_art()
     if not focused:
-        out += img("corner", 0, 0, 329, 185, "33000000", border=14)
+        out += img("tile", 0, 0, 329, 185, "33000000")
     out += label("[B]$INFO[ListItem.Label][/B]", 0, 191, 329, 43, 18, WHITE if focused else "D9FFFFFF",
                  test=f"String.IsEqual(Window(Home).Property(Abyss.Row),{cid}) | {SCROLLER}",
                  extra="<scroll>true</scroll>" if focused else "")
@@ -464,9 +463,9 @@ def tile(focused, cid):
 
 def edges(cid):
     # Keep the outline outside the list's clipping rectangle.
-    return "".join(img("tab-ring", 102 + 345*i, 15, 339, 195, WHITE,
+    return "".join(img("rail-ring", 102 + 345*i, 15, 339, 195, WHITE,
                        f"{SCROLLER} + Control.HasFocus({cid}) + Container({cid}).Position({i+1})",
-                       extra=f"<include>AbyssEdgeEntry{i}</include>", border=22) for i in range(5))
+                       extra=f"<include>AbyssEdgeEntry{i}</include>") for i in range(5))
 
 
 def arrows(cid, top):
@@ -591,7 +590,7 @@ def empty_library(empty):
 
 def home(defs):
     row_geometry(defs)
-    fast = "String.IsEqual(Window(Home).Property(Abyss.QuickHome),1)"
+    fast = "[String.IsEqual(Window(Home).Property(Abyss.QuickHome),1) + !Window.Previous(fullscreenvideo)]"
     defs["HeadingEntry"] = (enter("full", 188, 262, y=12, fade=225, shared=True)
                             + enter("tab", 76, 145, y=5, fade=125, shared=True))
     defs["TileEntry"] = tile_cascade()
@@ -622,7 +621,7 @@ def home(defs):
         body = (sideways + vertical_nav() + tag("onfocus", f"SetProperty(Abyss.Row,{cid},home)") +
                 tag("onfocus", "SetProperty(Abyss.Slot,$PARAM[slot],home)") +
                 "<orientation>horizontal</orientation><focusposition>1</focusposition>"
-                "<endmovement>4</endmovement><aligny>top</aligny>" + motion(260, rail=True))
+                "<endmovement>4</endmovement><aligny>top</aligny>" + motion(RAIL_MS, rail=True))
         # Kodi treats a series as a folder even with "Show information" enabled.
         # Route library shows into seasons. Files keep the native OK action.
         if row == "Music":
