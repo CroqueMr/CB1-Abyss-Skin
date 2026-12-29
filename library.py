@@ -3,6 +3,7 @@
 from xml.etree import ElementTree as ET
 
 import scene
+import variant
 from cinema import art, first, format_badges, header
 from layout import (MUTED, WHITE, btn, control, divider, glass, group, img,
                     label, motion, nav, synopsis, tag, visible)
@@ -32,7 +33,7 @@ def title_variable():
 # A slow or unavailable script must never leave the library hidden.
 PENDING_PARENT = ('<animation effect="fade" start="100" end="0" time="1" '
                   'condition="Container.HasParent + !Integer.IsGreaterOrEqual('
-                  'Skin.TimerElapsedSecs(abysslibraryparent),1)">Conditional</animation>')
+                  'Skin.TimerElapsedSecs(abysslibraryparent),1)">Conditional</animation>') if variant.HIDE_PENDING_PARENT else ""
 
 
 def video_view(view):
@@ -41,7 +42,8 @@ def video_view(view):
         if control_node.find("viewtype") is not None:
             for route in control_node.findall("onup"):
                 route.text = "8374"
-            control_node.append(ET.fromstring(PENDING_PARENT))
+            if PENDING_PARENT:
+                control_node.append(ET.fromstring(PENDING_PARENT))
     if view.get("name") == "BreadcrumbsLabel":
         ET.SubElement(view, "textcolor").text = "$VAR[AbyssVideoTitleInk]"
 

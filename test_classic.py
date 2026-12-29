@@ -25,7 +25,7 @@ class Classic(unittest.TestCase):
 
     def test_isolated(self):
         for marker in ("System.CB1", "cb1.palette", "CB1.Lldv", "PlaybackModeMenu", "Abyss.Analysis",
-                       "CanRestartInto", "/storage", "myvideos.selectaction", "filelists.showparentdiritems",
+                       "CanRestartInto", "abysslibraryparent", "Window.IsVisible(1128)", "/storage", "myvideos.selectaction", "filelists.showparentdiritems",
                        "CB1.AddFrame", "skin.abyss.classic.classic", "$LOCALIZE[4275", "# @"):
             self.assertNotIn(marker, self.xml + self.scripts)
         self.assertNotRegex(self.xml + self.scripts, r"skin\.abyss(?!\.classic)")

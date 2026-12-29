@@ -211,11 +211,12 @@ def build(base, dest):
         ET.SubElement(timer, "start").text = start
         ET.SubElement(timer, "stop").text = f"![{start}]"
         ET.SubElement(timer, "onstart").text = f"SetFocus({cid})"
-    timer = ET.SubElement(timers, "timer")
-    ET.SubElement(timer, "name").text = "abysslibraryparent"
-    start = "Window.IsActive(videos) + !System.HasActiveModalDialog + Container.HasParent"
-    ET.SubElement(timer, "start").text = start
-    ET.SubElement(timer, "stop").text = f"![{start}]"
+    if variant.HIDE_PENDING_PARENT:
+        timer = ET.SubElement(timers, "timer")
+        ET.SubElement(timer, "name").text = "abysslibraryparent"
+        start = "Window.IsActive(videos) + !System.HasActiveModalDialog + Container.HasParent"
+        ET.SubElement(timer, "start").text = start
+        ET.SubElement(timer, "stop").text = f"![{start}]"
     timer = ET.SubElement(timers, "timer")
     # Kodi can replace the selected video inside the existing info dialog.
     ET.SubElement(timer, "name").text = "AbyssNewVideo"

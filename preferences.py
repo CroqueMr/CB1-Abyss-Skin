@@ -280,7 +280,7 @@ def drawer():
                         icon=icon, size=20, offset=56, icon_x=18)
             body += img("ChevronRight", 535, y+23, 17, 17, MUTED)
     active = "Window.IsModalDialogTopmost(1120)"
-    backdrop = group(backdrop, active + " | Window.IsVisible(shutdownmenu) | Window.IsVisible(1128)")
+    backdrop = group(backdrop, active + " | Window.IsVisible(shutdownmenu)" + variant.SYSTEM_DIALOG)
     fade = '<animation effect="fade" time="85">VisibleChange</animation>'
     return window(32, backdrop + group(fade + body, active), 1120, '<animation effect="fade" time="160">WindowOpen</animation>'
                   '<animation effect="slide" start="-45,0" time="210" tween="cubic" easing="out" condition="!Skin.HasSetting(Abyss.Reduce)">WindowOpen</animation>'
