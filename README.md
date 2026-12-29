@@ -14,29 +14,9 @@ Captured in [LibreELEC × CB1](https://github.com/CroqueMr/libreelec-CB1). The b
 
 ![Ink — Movie library](docs/screens/ink-movies.jpg)
 
-### Movie details
-
-![Ink — Movie details](docs/screens/ink-movie.jpg)
-
 ### TV shows
 
 ![Ink — TV shows](docs/screens/ink-shows.jpg)
-
-### Series details
-
-![Ink — Series details](docs/screens/ink-series.jpg)
-
-### Season details
-
-![Ink — Season details](docs/screens/ink-season.jpg)
-
-### Episode browser
-
-![Ink — Episode browser](docs/screens/ink-episodes.jpg)
-
-### Episode details
-
-![Ink — Episode details](docs/screens/ink-episode.jpg)
 
 ### Playback controls
 
@@ -45,6 +25,22 @@ Captured in [LibreELEC × CB1](https://github.com/CroqueMr/libreelec-CB1). The b
 ### Home menu
 
 ![Ink — Home menu](docs/screens/ink-menu.jpg)
+
+### Player settings
+
+![Ink — Player settings](docs/screens/ink-settings.jpg)
+
+### Skin preferences
+
+![Ink — Skin preferences](docs/screens/ink-preferences.jpg)
+
+### Theme preview
+
+![Ink — Theme preview](docs/screens/ink-theme.jpg)
+
+### Quick Switch in LibreELEC × CB1
+
+![Ink — Quick Switch in LibreELEC × CB1](docs/screens/ink-switch.jpg)
 
 ## Build and verify
 

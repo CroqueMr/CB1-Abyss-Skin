@@ -408,16 +408,16 @@ def select_dialog(base):
 
 
 def palette_menu():
+    from palettes import NAMES, colors, preview, swatches
+
     # Keep Kodi's selection, confirmation and Back handling on its standard list.
     items = nav(9002, 9002, 3, 3) + motion(210)
     for focus in (False, True):
         kind = "focusedlayout" if focus else "itemlayout"
         line = img("corner", 0, 3, 584, 76, "CB1Focus", "Control.HasFocus(3)", border=12) if focus else ""
-        for name, colours in (("Ink", ("FF081830", "FF8AAACA", "FFD9EAFF")),
-                              ("Slate", ("FF0E141E", "FF293947", "FF72E79D")),
-                              ("Altair", ("FF060E1C", "FF497AA4", "FFEBC887")),
-                              ("Frost", ("FF0D2340", "FF8CB4E1", "FF51E3C2")),
-                              ("Boreal", ("FF081B35", "FF408DCB", "FF50E6C6"))):
+        for key in NAMES:
+            name = "Slate" if key == "Vert" else key
+            colours = swatches(colors(key))
             cond = f"String.IsEqual(ListItem.Label,{name})"
             line += img("round", 19, 24, 34, 34, "FF53627A", cond)
             for i, colour in enumerate(colours):
@@ -428,7 +428,6 @@ def palette_menu():
         items += f'<{kind} width="584" height="82">{line}</{kind}>'
     body = img("colors/white.png", 0, 0, "100%", "100%", "CB1Base")
     body += img("sheet-wash", 0, 0, 1920, 1080, "CB1Bottom")
-    from palettes import preview
     body += img("corner", 210, 261, 648, 558, "CB1Panel", border=20)
     body += label("[B]$LOCALIZE[31751][/B]", 254, 282, 490, 60, 29, "CB1Text")
     body += btn(9002, "", 772, 289, 46, 46, "Back", nav(3, 3, 3, 3), icon="X", color="CB1Muted")

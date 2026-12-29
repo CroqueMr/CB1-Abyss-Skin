@@ -17,6 +17,12 @@ def colors(name):
     return {a.get("name")[3:]: a.text for a in doc.findall("color") if a.get("name").startswith("CB1")}
 
 
+def swatches(palette):
+    if palette["Track"] == palette["Accent"]:
+        return palette["Base"], palette["Active"], palette["Accent"]
+    return palette["Active"], palette["Track"], palette["Accent"]
+
+
 def header_colors():
     # Native Kodi windows have no artwork worker. A flat field is unchanged
     # by blur, so evaluate the same saturation matrix on the sheet locally.
@@ -53,12 +59,13 @@ def preview(x, y, visible="", *, selecting=False):
         card += img("sheet-wash", 1, 1, 808, 478, c["Top"], mask="round-mask")
         card += img("Palette", 52, 45, 37, 37, c["Tool"])
         card += label("[B]" + caption + "[/B]", 110, 30, 450, 64, 34, c["Text"])
-        for j, k in enumerate(("Focus", "Track", "Tool")):
-            card += img("round", 659+j*34, 51, 24, 24, c[k])
+        for j, colour in enumerate(swatches(c)):
+            card += img("round", 659+j*34, 51, 24, 24, colour)
         card += divider(50, 112, 710)
         step = 240 // len(variant.SAMPLES)
-        card += img("corner", 46, 151, 718, step - 6, c["Focus"], border=14)
         for i, (icon, caption) in enumerate(variant.SAMPLES):
+            y0 = 151 + i * step
+            card += img("corner", 46, y0, 718, step - 6, c["Active" if i else "Focus"], border=14)
             ink = c["Text" if i else "FocusText"]
             card += img(icon, 75, 151+i*step+(step-40)//2, 34, 34, c["Tool"], aspect="keep")
             card += label(caption, 140, 151+i*step, 520, step - 6, 25, ink)
