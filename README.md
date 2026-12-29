@@ -40,6 +40,8 @@ Captured in [LibreELEC × CB1](https://github.com/CroqueMr/libreelec-CB1). The b
 
 ### Quick Switch in LibreELEC × CB1
 
+The check mark stays on the active circuit as you move through the list.
+
 ![Ink — Quick Switch in LibreELEC × CB1](docs/screens/ink-switch.jpg)
 
 ## Build and verify
