@@ -338,6 +338,11 @@ class Frames:
         self.serial = 0
         self.pending = {}
         self.ready = OrderedDict()
+        self.published = {}
+
+    def pin(self, prop, path):
+        # A hidden window still holds the path and its numbered tab pages.
+        self.published[prop] = path
 
     @staticmethod
     def discard(path):
@@ -359,7 +364,8 @@ class Frames:
                 output = None
             self.ready[key] = output
             if len(self.ready) > 12:
-                _, expired = self.ready.popitem(last=False)
+                oldest = next(k for k, path in self.ready.items() if path not in self.published.values())
+                expired = self.ready.pop(oldest)
                 if expired:
                     self.discard(expired)
 
@@ -401,7 +407,13 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                 break
             continue
         if window not in HEADERS:
-            break
+            # TV and settings temporarily hide the strip. Its textures must
+            # already exist when Kodi draws the first frame on return.
+            if xbmc.getSkinDir() != "skin.abyss" or not home.getProperty("Abyss.Worker"):
+                break
+            if monitor.waitForAbort(.15):
+                break
+            continue
         # A regional setting can change without reopening the current page.
         # Only enter Kodi's visibility guard when the format actually changes.
         current_format = xbmc.getRegion("timeraw")
@@ -525,6 +537,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                 key = (dest, page, widths, 0, clock_width)
                 output = frames.get(key, render, page, profile_width, widths, 0, clock_width)
                 if output:
+                    frames.pin(SURFACES[dest], output)
                     home.setProperty(SURFACES[dest], str(output))
                 if key in frames.ready:
                     warm.pop()
@@ -538,10 +551,11 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
         frame = previous if picture else (window, None, widths, 0, clock_width)
         output = frames.get(frame, render, picture, profile_width, widths, offset, clock_width)
         if output and (gallery or xbmc.getInfoLabel("Control.GetLabel(5192)") == url):
+            frames.pin(prop, output)
             home.setProperty(prop, str(output))
             retry = float("inf")
         elif frame in frames.ready:
-            home.clearProperty(prop)
+            # Keep the last complete surface if the new artwork is unreadable.
             retry = float("inf")
 
 

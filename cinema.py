@@ -126,8 +126,7 @@ def drop(delay):
 
 def home_button(name, clock_width, body):
     left, right = home_glass_parts(clock_width)[name]
-    glass = img(f"$INFO[{glass_source(0)},,.{name}.png]", left, 0, right-left, 125,
-                extra="<fadetime>60</fadetime>")
+    glass = img(f"$INFO[{glass_source(0)},,.{name}.png]", left, 0, right-left, 125)
     delay = {"menu": 52, "search": 72, "profile": 51, "clock": 77}[name]
     return group(drop(delay) + glass + body)
 
@@ -179,7 +178,7 @@ def glass_source(active):
 
 
 def top_bar(buttons, *, active):
-    glass = img(f"$VAR[AbyssRibbon{active}]", 0, 0, 1920, 125, extra="<fadetime>60</fadetime>")
+    glass = img(f"$VAR[AbyssRibbon{active}]", 0, 0, 1920, 125)
     fallback = f"String.IsEmpty({glass_source(active)})"
     body = header_clock(fallback, decorate=home_button if active == 0 else None)
     for i, (cid, icon, action, links) in enumerate(buttons):
