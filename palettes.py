@@ -56,12 +56,13 @@ def preview(x, y, visible="", *, selecting=False):
         for j, k in enumerate(("Focus", "Track", "Tool")):
             card += img("round", 659+j*34, 51, 24, 24, c[k])
         card += divider(50, 112, 710)
-        card += img("corner", 46, 151, 718, 74, c["Focus"], border=14)
+        step = 240 // len(variant.SAMPLES)
+        card += img("corner", 46, 151, 718, step - 6, c["Focus"], border=14)
         for i, (icon, caption) in enumerate(variant.SAMPLES):
             ink = c["Text" if i else "FocusText"]
-            card += img(icon, 75, 171+i*80, 34, 34, c["Tool"], aspect="keep")
-            card += label(caption, 140, 151+i*80, 520, 74, 25, ink)
-            card += img("ChevronRight", 705, 178+i*80, 19, 19, ink)
+            card += img(icon, 75, 151+i*step+(step-40)//2, 34, 34, c["Tool"], aspect="keep")
+            card += label(caption, 140, 151+i*step, 520, step - 6, 25, ink)
+            card += img("ChevronRight", 705, 151+i*step+(step-26)//2, 19, 19, ink)
         card += img("colors/white.png", 53, 417, 704, 6, c["Rule"])
         card += img("colors/white.png", 53, 417, 386, 6, c["Track"])
         card += img("round", 427, 408, 24, 24, c["Track"])
