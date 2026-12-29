@@ -6,6 +6,8 @@ Install the single skin. Choose Ink, Slate, Altair, Frost or Boreal in **Configu
 
 Captured in [LibreELEC × CB1](https://github.com/CroqueMr/libreelec-CB1). The built-in edition adds playback shortcuts to the shared Kodi skin.
 
+[Compare all five themes in the screenshot gallery](https://croquemr.github.io/CB1-Gallery/)
+
 ### Continue watching
 
 ![Ink — Continue watching](docs/screens/ink-home.webp)
