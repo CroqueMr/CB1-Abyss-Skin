@@ -53,6 +53,12 @@ Use Python 3.11 or later. Download the [pinned Kodi Piers source](https://codelo
 
 In Kodi select **Add-ons → Install from zip file** and choose the zip in dist. Requires xbmc.gui 5.18, Python 3 and the Kodi PIL module. Keep Estuary installed for fallback. Select it again in Interface → Skin to switch back.
 
+## Contributing
+
+We accept pull requests that affect the appearance of the skin only when they fix a bug, improve performance or correct a significant UI problem. We do not accept changes to the colour palettes, visual style or art direction.
+
+See the [contribution guidelines](CONTRIBUTING.md) before opening a pull request.
+
 ## Maintenance
 
 The common generator is shared with the built-in version. Keep device-specific actions, settings, keymaps and branding in the consuming distribution. The Classic entry point supplies the portable behaviour through variant.py. Update the upstream archive and hashes together, then verify both consumers. Keep the two runtime images as loose files because the artwork helper reads them with Pillow.
