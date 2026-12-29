@@ -953,7 +953,8 @@ def apply(xml, write):
             if key not in templates:
                 continue
             nav = video and (key.startswith("View_") or key in
-                             {"ListContainer", "TopBar", "TopBarLabels", "BreadcrumbsLabel"})
+                             {"ListContainer", "TopBar", "TopBarLabels", "BreadcrumbsLabel",
+                              "MediaMenuCommon"})
             name = ("AbyssVideo" if nav else "AbyssNative") + key
             if name not in variants:
                 variant = deepcopy(templates[key])

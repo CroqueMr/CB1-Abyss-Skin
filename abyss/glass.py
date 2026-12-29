@@ -383,7 +383,7 @@ def profile_size():
 
 def follow(home, library, monitor, frames, first_genre, tab_order):
     previous = picture = video = drawer = layout = current_row = detail = None
-    home_tabs = None
+    warm = []
     profile_width = profile_size()
     clock_format = None
     measure_at = 0
@@ -443,34 +443,19 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
         if refresh:
             home.clearProperty("Abyss.RefreshGenres")
             monitor.genres.refresh = 0
-        # The selected tab has its own font. Measure again when the header
-        # changes, including in-place collection and music video navigation.
-        context = (window, xbmc.getInfoLabel("Container.FolderPath") if window == VIDEOS else "")
+        # Hidden buttons on a new page only expose their minimum width.
+        # Measure the full strip once and keep its geometry across windows.
         reflow = refresh or home.getProperty("Abyss.Reflow")
-        if layout is None or layout[2] != context or reflow:
+        if layout is None or layout[2] != window or reflow:
             home.clearProperty("Abyss.Reflow")
-            current = (tab_order(), xbmc.getInfoLabel("System.Language"), context)
-            # Returning to the same Home layout must not blank the tabs
-            # for a fresh measurement in the middle of a 230 ms transition.
-            if layout and current[:2] != layout[:2]:
-                home_tabs = None
-            if not gallery and home_tabs:
-                pages, widths, titles = home_tabs
-                for i, title in titles.items():
-                    home.setProperty(f"Abyss.NavTitle{i}", title)
-                publish_tabs(home, current[0], pages)
-                layout = current
-                measure_at = 0
-            elif current != layout or gallery or home.getProperty("Abyss.NavReady") == "native":
-                # Keep the last complete rail visible while the destination
-                # window measures its active label in the new font.
-                if not layout or current[:2] != layout[:2]:
-                    home.clearProperty("Abyss.NavReady")
-                    for i in current[0]:
-                        home.clearProperty(f"Abyss.NavTitle{i}")
-                layout = current
+            current = (tab_order(), xbmc.getInfoLabel("System.Language"), window)
+            if not layout or current[:2] != layout[:2] or home.getProperty("Abyss.NavReady") in ("", "native"):
+                home.clearProperty("Abyss.NavReady")
+                for i in current[0]:
+                    home.clearProperty(f"Abyss.NavTitle{i}")
                 measure_at = time.monotonic() + .10
                 measure_deadline = measure_at + 1.5
+            layout = current
             current_row = None
         if measure_at and time.monotonic() >= measure_at:
             try:
@@ -486,9 +471,6 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
             if measured:
                 pages, widths = measured
                 publish_tabs(home, layout[0], pages)
-                if not gallery:
-                    titles = {i: home.getProperty(f"Abyss.NavTitle{i}") for i in layout[0]}
-                    home_tabs = pages, widths, titles
                 measure_at = 0
             elif measure_at:
                 measure_at = time.monotonic() + .075
@@ -530,10 +512,22 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
             previous = (window, page or url, widths, offset, clock_width)
             picture, drawer = page, None
             home.clearProperty("Abyss.DrawerArt")
+            warm = [SHOWS, VIDEOS] if window == HOME else []
             retry = now
             busy_until = now + .45
             deadline = now + 1.4
         if now < retry:
+            # Prime the two library ribbons only after the Home art is
+            # ready. The first tab switch must not wait for a blur job.
+            if warm and retry == float("inf") and not frames.pending:
+                dest = warm[-1]
+                page = window_backdrop(dest)
+                key = (dest, page, widths, 0, clock_width)
+                output = frames.get(key, render, page, profile_width, widths, 0, clock_width)
+                if output:
+                    home.setProperty(SURFACES[dest], str(output))
+                if key in frames.ready:
+                    warm.pop()
             continue
         if url and not picture and now < deadline:
             picture = cached(url)

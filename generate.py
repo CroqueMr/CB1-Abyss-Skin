@@ -156,7 +156,6 @@ def build(base, dest):
     fonts = "".join(f"<font><name>abyss{size}</name><filename>NotoSans-Regular.ttf</filename>"
                     f"<size>{size}</size></font>" for size in (15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 36, 39, 42, 43, 45, 46, 53, 55))
     fonts += "<font><name>abyssTab</name><filename>AbyssTabs.ttf</filename><size>18</size></font>"
-    fonts += "<font><name>abyssTabActive</name><filename>AbyssTabs.ttf</filename><size>17</size></font>"
     fonts += "<font><name>abyssSection</name><filename>AbyssTabs.ttf</filename><size>21</size></font>"
     fonts += "<font><name>abyssSectionIntl</name><filename>NotoSans-Regular.ttf</filename><size>21</size><style>bold</style></font>"
     font.write_text(font.read_text(encoding="utf-8").replace("</fontset>", fonts + "</fontset>"), encoding="utf-8")
@@ -198,8 +197,6 @@ def build(base, dest):
     defs["SectionDefault"] = "<font>abyssSectionIntl</font>"
     defs["TabLatin"] = "<font>abyssTab</font>"
     defs["TabDefault"] = "<font>abyss18</font>"
-    defs["TabActiveLatin"] = "<font>abyssTabActive</font>"
-    defs["TabActiveDefault"] = defs["TabDefault"]
     write(xml, "Home", cinema.home(defs))
     for name in ("DialogButtonMenu", "Custom_1107_SearchDialog"):
         write(xml, name, preferences.commands(base / "xml", name, "Search" in name))

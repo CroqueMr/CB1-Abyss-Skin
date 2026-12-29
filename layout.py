@@ -199,11 +199,11 @@ def header_button(cid, icon, x, action, links, fallback=""):
             + btn(cid, "", x, 23, 48, 48, action, links, icon=icon, color="E0FFFFFF", focus="FF101115"))
 
 
-def tab_type(xml, *, home=False, active=False):
+def tab_type(xml, *, home=False):
     # The bundled Google Sans Semibold is a Latin subset. Keep Kodi's full
     # fallback coverage for other languages and preserve the home pill size.
     latin = "String.IsEqual(System.Language,French) | String.StartsWith(System.Language,English)"
-    face, size = ("TabActive" if active else "Tab", 18) if home else ("Section", 21)
+    face, size = ("Tab", 18) if home else ("Section", 21)
     return xml.replace(f"<font>abyss{size}</font>",
                        f'<include condition="{latin}">Abyss{face}Latin</include>'
                        f'<include condition="![{latin}]">Abyss{face}Default</include>')

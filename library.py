@@ -45,6 +45,12 @@ def video_view(view):
                 route.text = "8374"
             if PENDING_PARENT:
                 control_node.append(ET.fromstring(PENDING_PARENT))
+    if view.get("name") == "MediaMenuCommon":
+        # The sidebar already slides on sidebar_visible. A second window
+        # animation delays navigation even when the sidebar is off screen.
+        motion = view.find("include[.='AbyssNativeOpenClose_Left']")
+        if motion is not None:
+            view.remove(motion)
     if view.get("name") == "BreadcrumbsLabel":
         ET.SubElement(view, "textcolor").text = "$VAR[AbyssVideoTitleInk]"
 
@@ -74,6 +80,16 @@ def gallery(base):
     ET.SubElement(doc.getroot(), "onload").text = "RunScript(skin.abyss,glass)"
     controls = doc.find("controls")
     views = controls.find("control")
+    # The poster and list views already supply a full-screen background.
+    # Do not keep invisible native layers animating behind them on exit.
+    for parent, key in ((controls, "DefaultBackground"), (views, "CommonScrollbars")):
+        ref = parent.find(f"include[.='{key}']")
+        if ref is not None:
+            wrapper = ET.Element("control", type="group")
+            ET.SubElement(wrapper, "visible").text = "!Control.IsVisible(51) + !Control.IsVisible(50)"
+            parent.insert(list(parent).index(ref), wrapper)
+            parent.remove(ref)
+            wrapper.append(ref)
     poster = views.find("include[.='View_51_Poster']")
     views.remove(poster)
     views.remove(views.find("include[.='View_50_List']"))

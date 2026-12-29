@@ -215,10 +215,10 @@ def header_variables():
     return xml
 
 
-def tab_button(item, active, cid=None):
+def tab_button(item, cid=None):
     tab = control("button", 0, 0, "auto", 48, item, cid)
     tab = tab.replace('<width>auto</width>', '<width min="80" max="220">auto</width>')
-    return tab_type(tab, home=True, active=active)
+    return tab_type(tab, home=True)
 
 
 def header(active, down, defs=None, *, shows=False):
@@ -283,14 +283,15 @@ def header(active, down, defs=None, *, shows=False):
                 '<onfocus>SetProperty(Abyss.NavFrom,$INFO[Window(Home).Property(Abyss.NavPage)],home)</onfocus>'
                 f'<onfocus>SetProperty(Abyss.NavPage,$INFO[{page}],home)</onfocus>'
                 + text + actions + extra + f'<textcolor>{ink}</textcolor>'
-                f'<focusedcolor>{focus}</focusedcolor><shadowcolor>{shadow}</shadowcolor>')
+                f'<focusedcolor>{focus}</focusedcolor><shadowcolor>{shadow}</shadowcolor>'
+                '<disabledcolor>E0FFFFFF</disabledcolor><selectedcolor>FF121212</selectedcolor>')
         if defs is not None:
-            defs[f"Tab{active}{name}"] = tab_button(item, i == active, base+10+i)
+            defs[f"Tab{active}{name}"] = tab_button(item, base+10+i)
             # Kodi offsets a hard shadow by (+1,+1). Spread it over adjacent
             # pixels using the same native glyphs, wrapping and page motion.
             shade = (visible(shown) + text + '<enable>false</enable><texturefocus/><texturenofocus/>'
                      '<disabledcolor>18000000</disabledcolor><shadowcolor>7C000000</shadowcolor>')
-            defs[f"Shade{active}{name}"] = tab_button(shade, i == active)
+            defs[f"Shade{active}{name}"] = tab_button(shade)
     if defs is not None:
         for kind in ("Tab", "Shade"):
             defs[f"{kind}s{active}"] = ordered("Tab", f"{kind}{active}")
@@ -303,8 +304,14 @@ def header(active, down, defs=None, *, shows=False):
         rail += drop(0)
     body += control("grouplist", 549, 23, 820, 48,
                     rail + f'<enable>false</enable><include>AbyssShades{active}</include>')
+    # Stock Kodi ignores the shared indicator and keeps the button textures.
+    if defs is not None:
+        defs[f"Indicator{active}"] = (
+            f'<activetab>{base+10+active}</activetab>'
+            '<texturefocus border="24,0,24,0" colordiffuse="FFF5F5F7">abyss/tab-active.png</texturefocus>')
     body += control("grouplist", 550, 23, 820, 48, nav(base+1, base, 0, down) +
                     '<defaultcontrol always="true">0</defaultcontrol>' + rail +
+                    f'<include condition="!Skin.HasSetting(Abyss.Reduce)">AbyssIndicator{active}</include>'
                     f'<include>AbyssTabs{active}</include>', base+2)
     return home_destinations(body) if active == 0 else body
 
