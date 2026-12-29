@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Skin the music OSD using Kodi's native controls."""
+from xml.etree import ElementTree as ET
+
+from layout import GREEN, WHITE, btn, control, group, img, label, nav, tab_type, tag, window
+
+
+def music(xml):
+    """Reuse the OSD and its focus graph, including the radio and timeshift controls."""
+    standard = "!MusicPlayer.Content(LiveTV)"
+    canvas = img("colors/white.png", 0, 0, 1920, 1080, "CB1Bottom")
+    canvas += img("sheet-wash", 0, 0, 1920, 1080, "CB1Top")
+    canvas += img("disc-light", 0, 0, 1920, 1080, "91FFFFFF")
+    canvas += img("kodi-white", 94, 70, 126, 36, aspect="keep")
+    canvas += img("ChevronRight", 250, 79, 19, 19, "CB1Muted")
+    canvas += label(2, 294, 58, 1100, 60, 25)
+    canvas += label("$INFO[System.Time(hh:mm)]", 1460, 58, 360, 60, 23, "CB1Muted", "right")
+    canvas += control("image", 135, 218, 650, 650,
+                      '<texture diffuse="abyss/round-mask.png">$INFO[MusicPlayer.Cover]</texture>'
+                      '<aspectratio align="center">keep</aspectratio>')
+    canvas += img("AudioWaveform", 892, 259, 30, 30, "CB1Tool")
+    canvas += label("$LOCALIZE[554]  $INFO[MusicPlayer.TrackNumber]$INFO[Playlist.Length(music), / ]",
+                    940, 243, 830, 64, 22, "CB1Muted")
+    canvas += label("[B]$INFO[MusicPlayer.Title][/B]", 892, 310, 888, 98, 55)
+    canvas += label("$INFO[MusicPlayer.Artist]", 892, 416, 888, 69, 34)
+    canvas += label("$INFO[MusicPlayer.Album]$INFO[MusicPlayer.Year,    ·    ]", 892, 480, 888, 62, 25, "CB1Muted")
+    canvas += control("progress", 897, 591, 882, 6, '<texturebg colordiffuse="44FFFFFF">colors/white.png</texturebg>'
+                      '<midtexture colordiffuse="CB1Track">colors/white.png</midtexture>'
+                      '<lefttexture/><righttexture/><overlaytexture/><info>Player.Progress</info>')
+    canvas += label("$INFO[Player.Time]", 897, 603, 250, 48, 21)
+    canvas += label("$INFO[Player.Duration]", 1529, 603, 250, 48, 21, "CB1Text", "right")
+    canvas += img("colors/white.png", 892, 761, 894, 1, "CB1Rule")
+    canvas += label("$VAR[OSDNextLabelVar]", 892, 774, 899, 70, 23, "CB1Muted",
+                    test="Integer.IsGreater(Playlist.Length(music),1)")
+    canvas += img("Disc3", 135, 981, 27, 27, "CB1Muted")
+    canvas += label("$INFO[MusicPlayer.Genre]", 181, 962, 580, 65, 20, "CB1Muted")
+    canvas += label("[UPPERCASE]$INFO[MusicPlayer.Codec][/UPPERCASE]$INFO[MusicPlayer.BitsPerSample,   ·   , bit]"
+                    "$INFO[MusicPlayer.SampleRate,   ·   , kHz]$INFO[MusicPlayer.Channels,   ·   ]",
+                    890, 962, 895, 65, 20, "CB1Muted", "right")
+    includes = xml / "Includes.xml"
+    doc = ET.parse(includes)
+    layout = ET.SubElement(doc.getroot(), "include", name="AbyssRecord")
+    layout.append(ET.fromstring(group(canvas, standard)))
+    visualisation = xml / "MusicVisualisation.xml"
+    view = ET.parse(visualisation)
+    # The native metadata group already carries the original transitions.
+    info = view.find("controls/control[last()]")
+    if info.find("height") is None or info.find("bottom") is None:
+        raise ValueError("Unexpected music window")
+    info.find("height").text = "1080"
+    for old in info.findall("control"):
+        ET.SubElement(old, "visible").text = "MusicPlayer.Content(LiveTV)"
+    ET.SubElement(info, "include").text = "AbyssRecord"
+    view.write(visualisation, encoding="utf-8", xml_declaration=True)
+
+    music_osd = xml / "MusicOSD.xml"
+    osd = ET.parse(music_osd)
+    # Keep Kodi's original coordinates for radio and add no focusable control.
+    def place(node, prop, value):
+        old = node.find(prop)
+        position = list(node).index(old)
+        node.remove(old)
+        name = "AbyssMusic" + node.get("id") + prop.title()
+        for suffix, condition, size in (("Radio", "MusicPlayer.Content(LiveTV)", old.text),
+                                        ("Music", standard, str(value))):
+            template = ET.SubElement(doc.getroot(), "include", name=name + suffix)
+            ET.SubElement(template, prop).text = size
+            node.insert(position, ET.fromstring(f'<include condition="{condition}">{name+suffix}</include>'))
+    bar = osd.find(".//control[@id='200']")
+    # Six native 76px slots per bank. Preserve every action and effect.
+    for cid in (201, 202):
+        place(bar.find(f"control[@id='{cid}']"), "itemgap", 0)
+    place(bar, "bottom", 331)
+    place(bar.find("control[@id='201']"), "left", 864)
+    place(bar.find("control[@id='201']"), "width", 456)
+    place(bar.find("control[@id='202']"), "right", 126)
+    place(bar.find("control[@id='202']"), "width", 456)
+    ET.SubElement(bar.find("control[@type='label']"), "visible").text = "MusicPlayer.Content(LiveTV)"
+    for slider in osd.findall(".//control[@type='slider']"):
+        if slider.findtext("action") == "seek":
+            for key, value in (("top","-379"), ("left","897"), ("width","882")):
+                slider.find(key).text = value
+            nib = slider.find("textureslidernib")
+            if "!Control.HasFocus(87)" in slider.findtext("visible"):
+                nib.text = "abyss/nub.png"
+                nib.set("colordiffuse","CB1Track")
+    osd.write(music_osd, encoding="utf-8", xml_declaration=True)
+    doc.write(includes, encoding="utf-8", xml_declaration=True)
+    seek = xml / "DialogSeekBar.xml"
+    doc = ET.parse(seek)
+    ET.SubElement(doc.getroot(),"visible").text = "![Window.IsActive(visualisation) + !MusicPlayer.Content(LiveTV) + [Window.IsActive(musicosd) | Player.ShowInfo]]"
+    doc.write(seek, encoding="utf-8", xml_declaration=True)

@@ -1,0 +1,429 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Retain the native video navigation window, its side menu and metadata actions."""
+from xml.etree import ElementTree as ET
+
+import scene
+from cinema import art, first, format_badges, header
+from layout import (MUTED, WHITE, btn, control, divider, glass, group, img,
+                    label, motion, nav, synopsis, tag, visible)
+
+MOVIES = "[Container.Content(movies) | Container.Content(tvshows)]"
+FILM_LIST = "Control.IsVisible(50) + " + MOVIES
+SECONDARY = "FFCACAD0"
+# The native parent entry can be hidden even deep inside the library.
+TAB_ROOT = " | ".join(["String.IsEmpty(Container.FolderPath)"] + [
+    f"String.IsEqual(Container.FolderPath,{path})" for path in
+    ("videodb://", "videodb://movies/titles/", "videodb://tvshows/titles/",
+     "videodb://movies/sets/", "videodb://musicvideos/titles/", "sources://video/")
+])
+
+
+def title_variable():
+    return ('<variable name="AbyssLibraryTitle">'
+            '<value condition="Container.Content(movies)">$LOCALIZE[342]</value>'
+            '<value condition="Container.Content(tvshows)">$LOCALIZE[31735]</value>'
+            '<value condition="!String.IsEmpty(Container.FolderName)">$INFO[Container.FolderName]</value>'
+            '<value>$LOCALIZE[3]</value></variable>'
+            '<variable name="AbyssVideoTitleInk">'
+            f'<value condition="Control.HasFocus(8374)">{WHITE}</value><value>FFCECED1</value></variable>')
+
+
+# Keep the focusable container alive while Kodi discards the parent item.
+# A slow or unavailable script must never leave the library hidden.
+PENDING_PARENT = ('<animation effect="fade" start="100" end="0" time="1" '
+                  'condition="Container.HasParent + !Integer.IsGreaterOrEqual('
+                  'Skin.TimerElapsedSecs(abysslibraryparent),1)">Conditional</animation>')
+
+
+def video_view(view):
+    # Only the video window gets this route. Music and file dialogs share the templates.
+    for control_node in view.iter("control"):
+        if control_node.find("viewtype") is not None:
+            for route in control_node.findall("onup"):
+                route.text = "8374"
+            control_node.append(ET.fromstring(PENDING_PARENT))
+    if view.get("name") == "BreadcrumbsLabel":
+        ET.SubElement(view, "textcolor").text = "$VAR[AbyssVideoTitleInk]"
+
+
+def backdrop():
+    base = img("colors/white.png", 0, 0, 1920, 1080, scene.BLACK)
+    base += img("$INFO[ListItem.Art(fanart)]", 0, 0, 1920, 1080, "09FFFFFF",
+                f"![{FILM_LIST}]", aspect="scale", extra="<fadetime>220</fadetime>")
+    # Keep the selected artwork on the poster side, away from the table.
+    poster = img("$INFO[ListItem.Art(fanart)]", 0, -44, 1920, 1080, "1CFFFFFF",
+                 aspect="scale", extra="<fadetime>245</fadetime>")
+    poster += img("floor", 0, 0, 1920, 1036, scene.BLACK)
+    poster += img("left", 150, 0, 962, 1080, "BB000000", flipx=True)
+    poster += img("colors/white.png", 1112, 0, 808, 1080, "BB000000")
+    base += group(poster, FILM_LIST)
+    base += img("colors/white.png", 0, 0, 1920, 1080, scene.INK_VEIL)
+    root = "String.IsEmpty(Container.Content) + !Container.HasParent"
+    base += img("colors/white.png", 0, 0, 1920, 1080, "CB1Bottom", root)
+    return base + img("sheet-wash", 0, 0, 1920, 1080, "CB1Top", root)
+
+
+def gallery(base):
+    doc = ET.parse(base / "MyVideoNav.xml")
+    ET.SubElement(doc.getroot(), "onload").text = "RunScript(skin.abyss,glass)"
+    controls = doc.find("controls")
+    views = controls.find("control")
+    poster = views.find("include[.='View_51_Poster']")
+    views.remove(poster)
+    views.remove(views.find("include[.='View_50_List']"))
+    for rule in views.findall("control/visible"):
+        rule.text = rule.text.replace("Control.IsVisible(50) | ", "")
+    down = '<ondown condition="Control.IsVisible(50)">50</ondown><ondown condition="Control.IsVisible(51)">51</ondown>'
+    other = [cid for cid in doc.findtext("views").split(",") if cid not in ("50", "51")]
+    return_to_view = "".join(f'<ondown condition="Control.IsVisible({cid})">{cid}</ondown>' for cid in other)
+    for node in list(views):
+        if node.get("content") in ("TopBar", "BottomBar") or node.find("include[.='MediaFlags']") is not None:
+            frame = ET.Element("control", type="group")
+            ET.SubElement(frame, "visible").text = "!Control.IsVisible(51) + !Control.IsVisible(50)"
+            views.insert(list(views).index(node), frame)
+            views.remove(node)
+            frame.append(node)
+            if node.get("content") == "TopBar":
+                frame.append(ET.fromstring(img("round", 41, 16, 50, 50, WHITE, "Control.HasFocus(8374)")))
+                arrow = btn(8374, "", 42, 13, 48, 57, "Action(Back)",
+                            "<onleft>9000</onleft>" + return_to_view, icon="ChevronLeft", color=MUTED,
+                            focus=scene.BUTTON_INK)
+                frame.append(ET.fromstring(arrow))
+    shows = "Container.Content(tvshows) | Container.Content(seasons) | Container.Content(episodes)"
+    sidebar = views.find("control[include='MediaMenuCommon']")
+    shelf = sidebar.find("control[@id='9000']")
+    shelf.find("top").text = "108"
+    shelf.insert(1, ET.fromstring("<left>23</left>"))
+    shelf.insert(2, ET.fromstring("<height>926</height>"))
+    sidebar.insert(1, ET.fromstring(label("[B]$VAR[AbyssLibraryTitle][/B]", 46, 25, 410, 66, 31)))
+    sidebar.insert(2, ET.fromstring(divider(45, 98, 424)))
+    chrome = backdrop()
+    chrome += label("[B]$VAR[AbyssLibraryTitle][/B]", 100, 130, 1137, 62, 39, SECONDARY, test=TAB_ROOT)
+    chrome += btn(8370, "[B]$VAR[AbyssLibraryTitle][/B]", 92, 130, 1137, 62, "Action(Back)",
+                  nav(9000, 8373, 8101, 51), f"![{TAB_ROOT}]", icon="ChevronLeft", icon_x=3, offset=54,
+                  size=39, color="FFCECED1", focus=WHITE)
+    chrome += group(img("round", 80, 133, 56, 56, scene.PAPER) +
+                    img("ChevronLeft", 95, 148, 26, 26, scene.BUTTON_INK), "Control.HasFocus(8370)")
+    for cid, left, width in ((8373, 1426, 146), (8371, 1577, 185), (8372, 1771, 56)):
+        chrome += img("pill", left, 134, width, 54, scene.PAPER, f"Control.HasFocus({cid})", border=26)
+    chrome += btn(8373, 31737, 1438, 136, 146, 51, "Filter", nav(8370, 8371, 8101, 51),
+                  "Container.CanFilterAdvanced", icon="ListFilter", size=20, offset=33, color=SECONDARY, focus=scene.BUTTON_INK)
+    chrome += btn(8371, "$INFO[Container.SortMethod]", 1589, 136, 185, 51, "",
+                  nav(8373, 8372, 8101, 51), icon="ArrowDownUp", offset=33, size=20, color=SECONDARY, focus=scene.BUTTON_INK,
+                  extra=('<onclick condition="Control.IsEnabled(3)">SetProperty(Abyss.Sort,1)</onclick>'
+                         '<onclick condition="Control.IsEnabled(3)">SendClick(3)</onclick>'
+                         '<onclick condition="!Control.IsEnabled(3)">SetFocus(9000)</onclick>'))
+    chrome += btn(8372, "", 1777, 136, 43, 51, "",
+                  nav(8371, 8370, 8101, 51), icon="Rows3", color=SECONDARY, focus=scene.BUTTON_INK,
+                  extra=('<onclick condition="Control.IsVisible(51)">Container.SetViewMode(50)</onclick>'
+                         '<onclick condition="Control.IsVisible(50)">Container.SetViewMode(51)</onclick>'))
+    movies = "Container.Content(movies) | Container.Content(sets)"
+    files = f"![{shows}] + ![{movies}]"
+    tabs = [(1, movies, 8101), (2, shows, 8601), (7, files, 8701)]
+    up = "".join(f'<onup condition="{condition}">{cid}</onup>' for _, condition, cid in tabs)
+    chrome = chrome.replace("<onup>8101</onup>", up)
+    chrome += "".join(group(header(i, 8370), condition) for i, condition, _ in tabs)
+    # Keep the filter, sort and view controls reachable when the title is a label.
+    to_tools = ('<onup condition="Control.IsVisible(8370)">8370</onup>'
+                '<onup condition="!Control.IsVisible(8370) + Container.CanFilterAdvanced">8373</onup>'
+                '<onup condition="!Control.IsVisible(8370) + !Container.CanFilterAdvanced">8371</onup>')
+    body = (visible("Container.Content(movies) | Container.Content(sets) | " + shows + " | $EXP[videoasset_true]") +
+            "<viewtype label=\"20021\">icon</viewtype>" + nav(9000, 51, 8370, 51) +
+            "<orientation>vertical</orientation>" + motion(340) + PENDING_PARENT)
+    for focused in (False, True):
+        kind = "focusedlayout" if focused else "itemlayout"
+        card = img("corner", 0, 0, 264, 395, "FF171921", border=12)
+        card += first(art("ListItem", "poster", "tvshow.poster", "thumb"),
+                      lambda t, c: img(t, 0, 0, 264, 395, test=c, aspect="scale", mask="poster"),
+                      lambda c: img("$INFO[ListItem.Icon]", 80, 148, 104, 104, test=c, aspect="keep"))
+        if not focused:
+            card += img("corner", 0, 0, 264, 395, "40000000", border=12)
+        title = "[B]$INFO[ListItem.Label][/B]"
+        if focused:
+            card += img("round", 0, 420, 11, 11, WHITE, "Control.HasFocus(51)")
+            card += label(title, 21, 406, 243, 39, 20, scene.PAPER, test="Control.HasFocus(51)",
+                          extra="<scroll>true</scroll>")
+        card += label(title, 0, 406, 264, 39, 20, "FFABABB1", test="!Control.HasFocus(51)" if focused else "")
+        card += label("$INFO[ListItem.Year]$INFO[ListItem.Duration(hh:mm),  ·  ]", 0, 445, 264, 32, 18,
+                      SECONDARY if focused else "FFABABB1")
+        card += img("CircleCheck", 215, 15, 33, 33, WHITE, "ListItem.IsPlayed")
+        card += img("CirclePlay", 215, 15, 33, 33, WHITE, "ListItem.IsResumable")
+        body += f'<{kind} width="291" height="515">{card}</{kind}>'
+    # View visibility is controlled by CGUIMediaWindow, outside the chrome group.
+    views.insert(1, ET.fromstring(group(chrome.replace("<ondown>51</ondown>", down) + preview(),
+                                      "Control.IsVisible(51) | Control.IsVisible(50)")))
+    views.insert(2, ET.fromstring(listing().replace("<onup>8370</onup>", to_tools)))
+    views.insert(2, ET.fromstring(control("panel", 100, 218, 1746, 862, body.replace("<onup>8370</onup>", to_tools), 51)))
+    return ET.tostring(doc.getroot(), encoding="unicode")
+
+
+def show_gallery(video):
+    # Kodi treats a TV show as a directory in MyVideoNav, regardless of the
+    # file selection preference. A directory provider supports Info on OK.
+    # Share the poster layout and leave the full native library accessible.
+    poster = ET.fromstring(video).find(".//control[@id='51'][@type='panel']")
+    for key in ("visible", "viewtype", "animation"):
+        for node in poster.findall(key):
+            poster.remove(node)
+    poster.find("onleft").text = "8370"
+    for route in poster.findall("onup"):
+        poster.remove(route)
+    ET.SubElement(poster, "onup").text = "8370"
+    ET.SubElement(poster, "onclick").text = "Action(Info)"
+    ET.SubElement(poster, "content", target="videos", sortby="title", sortorder="ascending",
+                  limit="0", browse="never").text = "videodb://tvshows/titles/"
+    body = backdrop() + header(2, 8370)
+    body += label("[B]$LOCALIZE[31735][/B]", 100, 130, 1137, 62, 39, SECONDARY)
+    body += btn(8370, 14022, 1498, 136, 322, 51, "ActivateWindow(Videos,videodb://tvshows/titles/,return)",
+                nav(51, 51, 8601, 51), icon="Rows3", icon_x=22, offset=64, size=20)
+    return ('<window id="1126"><defaultcontrol>51</defaultcontrol><menucontrol>8370</menucontrol>'
+            '<onload>RunScript(skin.abyss,glass)</onload><controls>' + body
+            + ET.tostring(poster, encoding="unicode") + '</controls></window>')
+
+
+def details(base):
+    doc = ET.parse(base / "DialogVideoInfo.xml")
+    controls = doc.find("controls")
+    commands = controls.find(".//control[@id='5000']/content")
+    primary = ET.Element("content")
+    for item in list(commands):
+        if item.findtext("onclick") == "SendClick(8)":
+            commands.remove(item)
+            primary.append(item)
+    meta = controls.find(".//control[@id='4000']")
+    for key, value in (("left", 1021), ("top", 314), ("height", 508), ("onleft", 5010),
+                       ("onright", 5010), ("onup", 5010), ("ondown", 5010)):
+        meta.find(key).text = str(value)
+    ET.SubElement(meta, "onback").text = "5002"
+    for el in list(controls):
+        if el.get("type") == "group":
+            controls.remove(el)
+    root = doc.getroot()
+    ET.SubElement(root, "defaultcontrol", always="true").text = "5000"
+    for action in scene.details_actions():
+        ET.SubElement(root, "onload").text = action
+    ET.SubElement(root, "onload", condition=scene.LIBRARY_SEASON).text = "SetFocus(5101)"
+    body = scene.backdrop() + group(scene.fade(125, 70, 105) + scene.header()) + scene.title()
+    copy = scene.summary() + scene.story(True) + scene.story(False)
+
+    # The first command is still Kodi's DB-aware play or browse action.
+    actions = visible(f"![{scene.NO_BROWSE}]") + nav(5002, 5001, 170, 5100) + "<orientation>horizontal</orientation>"
+    # Prefer the visible season/episode rail. The original content commands
+    # remain the fallback for plugins, collections and libraries without rows.
+    for cid in (5106, 5104):
+        available = f"Control.IsVisible({cid}) + Integer.IsGreater(Container({cid}).NumItems,0)"
+        actions += f'<onclick condition="{available}">SetFocus({cid})</onclick>'
+    actions += f'<onclick condition="{scene.PREVIEW}">Action(Play)</onclick>'
+    # A selected Kodi list item can retain focusedlayout after focus leaves its container.
+    chips = []
+    for focus in (False, True):
+        chip = img("corner", 0, 0, 212, 56, scene.PAPER if focus else "FF26262B", border=12)
+        ink = scene.BUTTON_INK if focus else scene.PAPER
+        chip += img("Play", 23, 15, 26, 26, ink)
+        chip += label("[B]$INFO[ListItem.Label][/B]", 56, 0, 144, 56, 20, ink, "center",
+                      test=f"![{scene.PREVIEW}]")
+        chip += label("[B]$LOCALIZE[208][/B]", 56, 0, 144, 56, 20, ink, "center",
+                      test=scene.PREVIEW)
+        chips.append(chip)
+    idle, active = chips
+    selected = group(idle, "!Control.HasFocus(5000)", w=212, h=56)
+    selected += group(active, "Control.HasFocus(5000)", w=212, h=56)
+    actions += f'<itemlayout width="212" height="56">{idle}</itemlayout>'
+    actions += f'<focusedlayout width="212" height="56">{selected}</focusedlayout>'
+    copy += control("list", 640, 451, 212, 56, actions + ET.tostring(primary, encoding="unicode"), 5000)
+    buttons = f'<animation effect="slide" end="-230,0" time="0" condition="{scene.NO_BROWSE}">Conditional</animation>'
+    buttons += scene.disc(5001, "Heart", 870, 451, 56, "RunScript(skin.abyss,favourite)",
+                          nav(5000, 5002, 170, 5100))
+    buttons += img("Check", 908, 449, 21, 21, scene.PAPER, "String.IsEqual(Window.Property(Abyss.Star),yes)")
+    buttons += scene.disc(5002, "Ellipsis", 950, 451, 56, ["SetProperty(Abyss.More,1)", "SetFocus(5010)"],
+                          nav(5001, 5000, 170, 5100), extra="<onfocus>ClearProperty(Abyss.More)</onfocus>")
+    copy += group(buttons)
+    body += group(scene.fade(228, 87, 144) + copy + scene.lower())
+    body += scene.artwork()
+    # Native metadata and all additional Kodi actions share one secondary sheet.
+    close = "<onback>5002</onback>"
+    extra = nav(4000, 4000, 5010, 5010) + close + motion(220)
+    for focus in (False, True):
+        kind = "focusedlayout" if focus else "itemlayout"
+        ink = "CB1FocusText" if focus else "CB1Muted"
+        line = img("corner", 0, 3, 537, 55, "CB1Focus", "Control.HasFocus(5010)", border=12) if focus else ""
+        line += img("$INFO[ListItem.Icon]", 15, 16, 29, 29, ink, aspect="keep")
+        line += label("$INFO[ListItem.Label]", 64, 0, 456, 61, 21, ink)
+        extra += f'<{kind} width="548" height="61">{line}{divider(0,60,537)}</{kind}>'
+    # Reuse the active movie dialog rather than changing the default Play action.
+    for view, title, icon, key, show in (
+            ("collection", 31746, "Grid3X3", "SetID", "Integer.IsGreater(ListItem.SetID,0)"),
+            ("versions", 31748, "ListVideo", "DBID", "ListItem.HasVideoVersions"),
+            ("cast", 31732, "Users", "DBID", "!String.IsEmpty(ListItem.Cast)")):
+        entry = ET.Element("item")
+        ET.SubElement(entry, "visible").text = "String.IsEqual(ListItem.DBType,movie) + " + show
+        ET.SubElement(entry, "label").text = f"$LOCALIZE[{title}]"
+        ET.SubElement(entry, "icon").text = "abyss/" + icon + ".png"
+        ET.SubElement(entry, "onclick").text = f"RunScript(skin.abyss,{view},$INFO[ListItem.{key}])"
+        commands.insert(0, entry)
+    extra += ET.tostring(commands, encoding="unicode")
+    menu = img("colors/white.png", 0, 0, 1920, 1080, "AD030809")
+    menu += glass(340, 193, 1240, 694)
+    menu += label("[B]$LOCALIZE[31734][/B]", 394, 205, 1050, 80, 31)
+    menu += divider(394, 283, 1132)
+    menu += control("list", 394, 308, 548, 549, extra, 5010)
+    menu += ET.tostring(meta, encoding="unicode")
+    body += group(menu, "String.IsEqual(Window.Property(Abyss.More),1)")
+    down = (f'<ondown condition="{scene.SEASONS_OPEN}">5107</ondown>'
+            f'<ondown condition="{scene.EPISODES_OPEN}">5101</ondown>'
+            '<ondown condition="Control.IsVisible(5102)">5102</ondown>'
+            '<ondown condition="Control.IsVisible(5125)">5125</ondown>')
+    body = body.replace("<ondown>5100</ondown>", down)
+    body = body.replace("<ondown>5000</ondown>",
+                        '<ondown condition="Control.IsVisible(5000)">5000</ondown>'
+                        '<ondown condition="!Control.IsVisible(5000)">5001</ondown>')
+    controls.insert(8, ET.fromstring(group(body)))
+    return ET.tostring(root, encoding="unicode")
+
+
+def movie_row(focused):
+    line = img("corner", 0, 1, 1059, 78, "FFF2F2F4", border=16) if focused else ""
+    ink = "FF0F1012" if focused else "FFD6D5DD"
+    secondary = "FF353539" if focused else "FFB2B0B5"
+    title = "[B]$INFO[ListItem.Label][/B]" if focused else "$INFO[ListItem.Label]"
+    line += first(art("ListItem", "thumb", "landscape", "fanart"),
+                  lambda t, c: img(t, 13, 9, 108, 60, "FFFFFFFF" if focused else "CFFFFFFF",
+                                   c, aspect="scale", mask="tile"),
+                  lambda c: img("$INFO[ListItem.Icon]", 13, 9, 108, 60, test=c, aspect="keep"))
+    line += control("progress", 20, 62, 94, 4,
+                    '<visible>ListItem.IsResumable</visible><info>ListItem.PercentPlayed</info>'
+                    '<texturebg colordiffuse="65FFFFFF">colors/white.png</texturebg>'
+                    '<lefttexture/><righttexture/><overlaytexture/><midtexture>colors/white.png</midtexture>')
+    line += img("CircleCheck", 94, 12, 23, 23, WHITE, "ListItem.IsPlayed")
+    line += label(title, 146, 0, 485, 80, 23, ink, extra="<scroll>true</scroll>" if focused else "")
+    line += label("$INFO[ListItem.Year]", 653, 0, 94, 80, 20, secondary, "center")
+    line += img("Star", 801, 29, 21, 21, secondary, "!String.IsEmpty(ListItem.Rating)")
+    line += label("$INFO[ListItem.Rating]", 831, 0, 66, 80, 21, ink)
+    line += label("$INFO[ListItem.Duration(hh:mm)]", 909, 0, 110, 80, 20, secondary, "right")
+    return line
+
+
+def listing():
+    body = (nav(9000, 9000, 8370, 50) + '<viewtype label="535">list</viewtype>'
+            '<orientation>vertical</orientation>' + motion(260) + PENDING_PARENT)
+    # One native view ID keeps Kodi's selection, sort and history for both layouts.
+    body += (f'<animation effect="slide" start="0,0" end="-674,-40" time="1" '
+             f'condition="!{MOVIES}">Conditional</animation>')
+    for focused in (False, True):
+        kind = "focusedlayout" if focused else "itemlayout"
+        row = movie_row(False)
+        if focused:
+            row = (group(row, "!Control.HasFocus(50)", w=1069, h=82)
+                   + group(movie_row(True), "Control.HasFocus(50)", w=1069, h=82))
+        body += f'<{kind} width="1069" height="82" condition="{MOVIES}">{row}</{kind}>'
+        line = img("corner", 0, 1, 880, 89, "CB1Focus", "Control.HasFocus(50)", border=14) if focused else ""
+        line += img("$INFO[ListItem.Icon]", 1, 10, 108, 72, aspect="keep")
+        line += label("$INFO[ListItem.Label]", 126, 0, 724, 92, 22, "CB1FocusText" if focused else SECONDARY)
+        line += img("CircleCheck", 853, 33, 25, 25, MUTED, "ListItem.IsPlayed")
+        line += img("CirclePlay", 853, 33, 25, 25, MUTED, "ListItem.IsResumable")
+        body += f'<{kind} width="897" height="92">{line}{divider(0,91,880)}</{kind}>'
+    body += ("<onfocus>SetProperty(Abyss.PosterSlot,list,videos)</onfocus>"
+             "<onunfocus>ClearProperty(Abyss.PosterSlot,videos)</onunfocus>")
+    return control("list", 773, 266, 1069, 9*82, body, 50)
+
+
+def movie_preview():
+    poster = first(art("ListItem", "poster"),
+                   lambda t, c: img(t, 102, 223, 341, 512, test=c, aspect="scale", mask="jacket",
+                                    extra="<fadetime>245</fadetime>"),
+                   lambda c: img("$INFO[ListItem.Icon]", 102, 223, 341, 512, test=c, aspect="keep"))
+    poster += label("[B]$INFO[ListItem.Label][/B]", 102, 755, 603, 57, 31, scene.PAPER,
+                    extra="<scroll>true</scroll>")
+    poster += control("grouplist", 102, 812, 615, 46, "<orientation>horizontal</orientation>"
+                      "<itemgap>12</itemgap>" + format_badges("ListItem"))
+    poster += synopsis("Table", 102, 878, "FFD6D5DD")
+    table = group(poster, "!ListItem.IsParentFolder")
+    for key, x, width, align in ((369, 919, 390, "left"), (562, 1426, 94, "center"),
+                                 (563, 1567, 90, "center"), (180, 1682, 115, "right")):
+        table += label(key, x, 205, width, 37, 18, "FFACABB2", align)
+    table += img("colors/white.png", 786, 250, 1010, 1, "22FFFFFF")
+    return group(table, FILM_LIST)
+
+
+def preview():
+    stock = ("String.StartsWith(ListItem.Icon,Default) + String.IsEmpty(ListItem.Art(landscape))"
+             " + String.IsEmpty(ListItem.Art(fanart)) + String.IsEmpty(ListItem.Art(poster))"
+             " + [String.IsEmpty(ListItem.Art(thumb)) | String.IsEqual(ListItem.Art(thumb),ListItem.Icon)]")
+    artbox = first(art("ListItem", "thumb", "landscape", "fanart", "poster") + ["ListItem.Icon"],
+                   lambda t, c: img(t, 1050, 238, 765, 427, test=c, aspect="keep",
+                                    extra="<fadetime>260</fadetime>"))
+    artbox = group(artbox, f"![{stock}]")
+    artbox += img("$INFO[ListItem.Icon]", 1050, 417, 186, 186, "CB1Muted", stock, aspect="keep",
+                  extra="<fadetime>260</fadetime>")
+    artbox += label("[B]$INFO[ListItem.Label][/B]", 1050, 686, 757, 61, 29)
+    artbox += synopsis("Video", 1050, 767)
+    parent = img("FolderOpen", 1374, 366, 110, 110, "CB1Muted")
+    parent += label(20094, 1050, 512, 765, 60, 30, "CB1Text", "center")
+    parent += label("$LOCALIZE[342]    ·    $LOCALIZE[20343]", 1050, 580, 765, 44, 21, "CB1Muted", "center")
+    preview = group(artbox, "!ListItem.IsParentFolder")
+    preview += group(parent, "ListItem.IsParentFolder + String.StartsWith(Container.FolderPath,sources://video)")
+    return movie_preview() + group(preview, f"Control.IsVisible(50) + !{MOVIES}")
+
+
+def select_dialog(base):
+    """Specialise the native list only while the matching chooser is open."""
+    doc = ET.parse(base / "DialogSelect.xml").getroot()
+    controls = doc.find("controls")
+    default = controls.find("include[.='DefaultDialogSelectLayout']")
+    test = "String.IsEqual(Window(Videos).Property(Abyss.Sort),1)"
+    palette = "String.IsEqual(Window(Home).Property(Abyss.ChoosingPalette),1)"
+    default.set("condition", default.get("condition") + " + !" + test + " + !" + palette)
+    controls.insert(0, ET.fromstring(f'<include condition="{palette}">AbyssPaletteMenu</include>'))
+    controls.insert(0, ET.fromstring(f'<include condition="{test} + !{palette}">AbyssSortMenu</include>'))
+    ET.SubElement(doc, "onunload", condition=test).text = "ClearProperty(Abyss.Sort,Videos)"
+    return ET.tostring(doc, encoding="unicode")
+
+
+def palette_menu():
+    # Keep Kodi's selection, confirmation and Back handling on its standard list.
+    items = nav(9002, 9002, 3, 3) + motion(210)
+    for focus in (False, True):
+        kind = "focusedlayout" if focus else "itemlayout"
+        line = img("corner", 0, 3, 584, 76, "CB1Focus", "Control.HasFocus(3)", border=12) if focus else ""
+        for name, colours in (("Ink", ("FF081830", "FF8AAACA", "FFD9EAFF")),
+                              ("Slate", ("FF0E141E", "FF293947", "FF72E79D")),
+                              ("Altair", ("FF060E1C", "FF497AA4", "FFEBC887")),
+                              ("Frost", ("FF0D2340", "FF8CB4E1", "FF51E3C2")),
+                              ("Boreal", ("FF081B35", "FF408DCB", "FF50E6C6"))):
+            cond = f"String.IsEqual(ListItem.Label,{name})"
+            line += img("round", 19, 24, 34, 34, "FF53627A", cond)
+            for i, colour in enumerate(colours):
+                line += img("round", 21 + i * 21, 26, 30, 30, colour, cond)
+        line += label("$INFO[ListItem.Label]", 116, 0, 390, 82, 25, "CB1FocusText" if focus else "CB1Text",
+                      extra=f"<selectedcolor>{'CB1FocusText' if focus else 'CB1Tool'}</selectedcolor>")
+        line += img("Check", 531, 27, 28, 28, "CB1Tool", "ListItem.IsSelected")
+        items += f'<{kind} width="584" height="82">{line}</{kind}>'
+    body = img("colors/white.png", 0, 0, "100%", "100%", "CB1Base")
+    body += img("sheet-wash", 0, 0, 1920, 1080, "CB1Bottom")
+    from palettes import preview
+    body += img("corner", 210, 261, 648, 558, "CB1Panel", border=20)
+    body += label("[B]$LOCALIZE[31751][/B]", 254, 282, 490, 60, 29, "CB1Text")
+    body += btn(9002, "", 772, 289, 46, 46, "Back", nav(3, 3, 3, 3), icon="X", color="CB1Muted")
+    body += divider(242, 362, 584)
+    body += control("list", 242, 378, 584, 410, items, 3)
+    body += preview(900, 300, selecting=True)
+    return group(body)
+
+
+def sort_menu():
+    items = nav(0, 9002, 3, 3) + motion(210)
+    for focus in (False, True):
+        kind = "focusedlayout" if focus else "itemlayout"
+        line = img("corner", 0, 1, 522, 66, "CB1Focus", "Control.HasFocus(3)", border=10) if focus else ""
+        line += label("$INFO[ListItem.Label]", 18, 0, 449, 68, 22, "CB1FocusText" if focus else "CB1Muted")
+        line += img("Check", 481, 22, 23, 23, "CB1Tool", "ListItem.IsSelected")
+        line += img("ChevronRight", 482, 23, 21, 21, MUTED, "!ListItem.IsSelected")
+        line += img("colors/white.png", 0, 67, 518, 1, "11C1DFD5")
+        items += f'<{kind} width="522" height="68">{line}</{kind}>'
+    body = img("colors/white.png", 0, 0, "100%", "100%", "AD030809")
+    body += img("sheet", 662, 206, 595, 668, border=22)
+    body += label("[B]$LOCALIZE[31736][/B]", 699, 226, 438, 60, 31)
+    body += btn(9002, "", 1182, 235, 43, 43, "Back", nav(3, 3, 3, 3), icon="X", color=MUTED)
+    body += divider(699, 294, 522) + control("list", 699, 299, 522, 544, items, 3)
+    body += img("ChevronDown", 948, 845, 23, 23, MUTED, "Container(3).HasNext")
+    return group(body)

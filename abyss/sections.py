@@ -1,0 +1,248 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Remote editor, loaded only when opening the section preferences."""
+import json
+from pathlib import Path
+import sys
+
+import xbmc
+import xbmcgui
+import xbmcaddon
+
+ROOT = Path(__file__).parent
+CONFIG = json.loads((ROOT / "sections.json").read_text(encoding="utf-8"))
+
+
+def slots(zone):
+    from genres import SLOTS
+    size = len(CONFIG[zone]) + (SLOTS if zone == "Row" else 0)
+    return [f"Abyss.{zone}Order{i}" for i in range(size)]
+
+
+def read(zone):
+    names = list(CONFIG[zone])
+    stored = [xbmc.getInfoLabel(f"Skin.String({slot})") for slot in slots(zone)]
+    ordered = [key for key in stored if key in names]
+    ordered = list(dict.fromkeys(ordered + names))
+    result = []
+    for key in ordered:
+        title, default = CONFIG[zone][key]
+        if isinstance(title, int):
+            title = xbmc.getLocalizedString(title)
+        changed = xbmc.getCondVisibility(f"Skin.HasSetting(Abyss.{zone}{key})")
+        result.append([key, title, default != changed])
+    if zone == "Row":
+        from genres import PREFERENCE, discover, order
+        try:
+            return order(result, discover(), xbmc.getInfoLabel(f"Skin.String({PREFERENCE})"))
+        except (ValueError, RuntimeError):
+            xbmc.log("CB1 Skins: video genres unavailable", xbmc.LOGWARNING)
+    return result
+
+
+def store_string(key, value):
+    if xbmc.getInfoLabel(f"Skin.String({key})") == value:
+        return False
+    command = f"Skin.SetString({key},{value})" if value else f"Skin.Reset({key})"
+    xbmc.executebuiltin(command, True)
+    return True
+
+
+def refresh(reordered):
+    xbmcgui.Window(10000).setProperty("Abyss.RefreshGenres", "1")
+    # Drawer dialogs leave the current window loaded. Its conditional XML
+    # includes must see the same order as the live up/down actions.
+    if reordered and xbmcgui.getCurrentWindowId() in (10000, 10025, 11126):
+        xbmc.executebuiltin("ReloadSkin()")
+
+
+def save(draft):
+    from genres import PREFERENCE, encode, physical
+    reordered = False
+    for zone, entries in draft.items():
+        if zone == "Row":
+            previous = xbmc.getInfoLabel(f"Skin.String({PREFERENCE})")
+            store_string(PREFERENCE, encode(entries, previous))
+            entries = list(physical(entries))
+        names = list(CONFIG[zone])
+        for i, slot in enumerate(slots(zone)):
+            default = names[i] if i < len(names) else f"Genre{i-len(names)}"
+            key = entries[i][0] if i < len(entries) else default
+            reordered |= store_string(slot, "" if key == default else key)
+        for key, _, checked in entries:
+            if key not in CONFIG[zone]:
+                continue
+            flag = f"Abyss.{zone}{key}"
+            hidden = checked != CONFIG[zone][key][1]
+            if xbmc.getCondVisibility(f"Skin.HasSetting({flag})") != hidden:
+                op = "SetBool" if hidden else "Reset"
+                xbmc.executebuiltin(f"Skin.{op}({flag})", True)
+    refresh(reordered)
+
+
+class Sections(xbmcgui.WindowXMLDialog):
+    def onInit(self):
+        self.zone = "Tab"
+        self.draft = {zone: read(zone) for zone in CONFIG}
+        self.initial = {z: [row[:] for row in rows] for z, rows in self.draft.items()}
+        self.positions = {"Tab": 1, "Row": 0}
+        self.apply = False
+        self.refresh(1)
+        self.setFocusId(91)
+
+    def refresh(self, pos):
+        listing = self.getControl(90)
+        listing.reset()
+        items = [xbmcgui.ListItem() for row in self.draft[self.zone]]
+        for i, item in enumerate(items):
+            self.fill(item, i)
+        listing.addItems(items)
+        listing.selectItem(pos)
+        self.setProperty("zone", self.zone)
+
+    def fill(self, item, i):
+        rows = self.draft[self.zone]
+        key, title, checked = rows[i]
+        item.setLabel(title)
+        item.setProperty("mark", "CircleCheck" if checked else "Circle")
+        item.setProperty("fixed", "1" if key == "Home" else "")
+        item.setProperty("up", "1" if i > int(self.zone == "Tab") else "")
+        item.setProperty("down", "1" if key != "Home" and i < len(rows)-1 else "")
+
+    def cancel(self):
+        if self.draft != self.initial:
+            prompt = xbmcaddon.Addon().getLocalizedString(31719)
+            if not xbmcgui.Dialog().yesno("CB1 Skins", prompt):
+                return
+        self.close()
+
+    def onClick(self, cid):
+        if cid in (91, 92):
+            zone = "Tab" if cid == 91 else "Row"
+            if self.zone != zone:
+                pos = self.getControl(90).getSelectedPosition()
+                if pos >= 0:
+                    self.positions[self.zone] = pos
+                self.zone = zone
+                self.refresh(self.positions[zone])
+            self.setFocusId(90)
+        elif cid in (93, 95):
+            self.cancel()
+        elif cid == 94:
+            self.apply = True
+            self.close()
+        elif cid == 90:
+            listing = self.getControl(90)
+            pos = listing.getSelectedPosition()
+            if not 0 <= pos < len(self.draft[self.zone]):
+                return
+            row = self.draft[self.zone][pos]
+            if row[0].startswith("g") and not row[2]:
+                from genres import SLOTS
+                if sum(k.startswith("g") and enabled for k, _, enabled in self.draft["Row"]) >= SLOTS:
+                    addon = xbmcaddon.Addon()
+                    xbmcgui.Dialog().notification("CB1 Skins", addon.getLocalizedString(31742))
+                    return
+            if row[0] != "Home":
+                row[2] = not row[2]
+                self.fill(listing.getListItem(pos), pos)
+
+    def onAction(self, action):
+        code = action.getId()
+        if code in (10, 92):
+            self.cancel()
+        elif code in (1, 2) and self.getFocusId() == 90:
+            listing = self.getControl(90)
+            start = listing.getSelectedPosition()
+            end = start + (-1 if code == 1 else 1)
+            rows = self.draft[self.zone]
+            if int(self.zone == "Tab") <= min(start, end) and max(start, end) < len(rows):
+                rows[start], rows[end] = rows[end], rows[start]
+                # Resetting a focused list gives Kodi a frame with no focusable item.
+                for pos in (start, end):
+                    self.fill(listing.getListItem(pos), pos)
+                listing.selectItem(end)
+
+
+# @library_hooks
+class Library:
+    """Track native navigation before the info dialog takes the container context."""
+
+    def __init__(self):
+        self.window = xbmcgui.Window(10025)
+        self.pending = None
+
+    def update(self, focused):
+        path = xbmc.getInfoLabel("Container.FolderPath")
+        if path and self.pending != path and xbmc.getInfoLabel("Container.NumItems"):
+            self.pending = path
+            # @list_ready
+        if focused == "51":
+            slot = xbmc.getInfoLabel("Container(51).Position")
+            if slot.isdigit() and self.window.getProperty("Abyss.PosterSlot") != slot:
+                self.window.setProperty("Abyss.PosterSlot", slot)
+
+
+def details(toggle):
+    if not xbmc.getCondVisibility("Window.IsActive(movieinformation)"):
+        return
+    window = xbmcgui.Window(xbmcgui.getCurrentWindowDialogId())
+    kind = xbmc.getInfoLabel("ListItem.DBType")
+    path = xbmc.getInfoLabel("ListItem.FileNameAndPath")
+    show = kind == "tvshow"
+    if show:
+        series = xbmc.getInfoLabel("ListItem.DBID")
+        if not series.isdigit():
+            return
+        path = f"videodb://tvshows/titles/{series}/"
+    if not path:
+        return
+    if toggle:
+        args = {"title": xbmc.getInfoLabel("ListItem.Title"), "thumbnail": xbmc.getInfoLabel("ListItem.Art(poster)")}
+        if show:
+            args.update(type="window", window="videos", windowparameter=path)
+        else:
+            args.update(type="media", path=path)
+        xbmc.executeJSONRPC(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "Favourites.AddFavourite", "params": args}))
+    query = {"jsonrpc": "2.0", "id": 1, "method": "Favourites.GetFavourites",
+             "params": {"properties": ["path", "windowparameter"]}}
+    saved = json.loads(xbmc.executeJSONRPC(json.dumps(query))).get("result", {}).get("favourites") or []
+    window.setProperty("Abyss.Star", "yes" if any(path in (f.get("path"), f.get("windowparameter"))
+                                                  for f in saved) else "")
+
+
+if __name__ == "__main__" and xbmc.getSkinDir() == "skin.abyss":
+    if len(sys.argv) > 1 and sys.argv[1] in ("search", "album", "versions", "cast", "collection"):
+        from sheets_runtime import open_sheet
+        open_sheet(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "")
+    # @system_info
+    elif sys.argv[1:] == ["palette"]:
+        from sheets_runtime import choose_theme
+        choose_theme()
+    elif sys.argv[1:] == ["glass"]:
+        # @initial_action
+        import glass
+        glass.run(Library, 5100 + len(CONFIG["Row"]))
+    elif sys.argv[1:] in (["details"], ["favourite"]):
+        details(sys.argv[1] == "favourite")
+    elif sys.argv[1:] == ["reset"]:
+        from genres import PREFERENCE
+        store_string(PREFERENCE, "")
+        reordered = False
+        for zone, entries in CONFIG.items():
+            for key in slots(zone):
+                reordered |= store_string(key, "")
+            for name in entries:
+                xbmc.executebuiltin(f"Skin.Reset(Abyss.{zone}{name})", True)
+        reordered |= xbmc.getCondVisibility("Skin.HasSetting(Abyss.Scroller)")
+        for key in ("Abyss.Scroller", "Abyss.Reduce", "no_slide_animations", "autoscroll", "touchmode", "show_weatherinfo",
+                    "hide_mediaflags", "circle_userrating", "circle_rating", "circle_none", "show_profilename",
+                    "show_profileavatar", "show_none", "OriginalTitleFormat_Default", "OriginalTitleFormat_Only",
+                    "OriginalTitleFormat_1st", "OriginalTitleFormat_2nd", "no_fanart", "OSDAutoClose", "OSDAutoCloseTime"):
+            xbmc.executebuiltin(f"Skin.Reset({key})", True)
+        refresh(reordered)
+    else:
+        dialog = Sections("AbyssSections.xml", str(ROOT), "Default", "1080i")
+        dialog.doModal()
+        if dialog.apply:
+            save({z: rows for z, rows in dialog.draft.items() if rows != dialog.initial[z]})
+        del dialog

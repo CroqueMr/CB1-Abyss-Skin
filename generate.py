@@ -1,0 +1,284 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Build the common skin against the supplied Estuary source tree."""
+import json
+from pathlib import Path
+import shutil
+import sys
+import xml.etree.ElementTree as ET
+
+import cinema
+import variant
+import layout
+import preferences
+import library
+import playback
+import scene
+import windows
+import sheets
+import surfaces
+
+STRINGS = [
+    ("Continue watching", "Reprendre la lecture"),
+    ("Next episodes", "Prochains épisodes"),
+    ("Recently added movies", "Films ajoutés récemment"),
+    ("Discover", "À découvrir"),
+    ("Recently added albums", "Albums ajoutés récemment"),
+    ("Configure skin", "Configurer l’habillage"),
+    ("All sections", "Toutes les rubriques"),
+    ("Customise sections", "Personnaliser les rubriques"),
+    ("Animations", "Animations"),
+    ("Smooth", "Fluides"),
+    ("Reduced", "Réduites"),
+    ("Restore defaults", "Rétablir les réglages par défaut"),
+    ("Reset CB1 Skins settings?", "Réinitialiser les réglages de CB1 Skins ?"),
+    ("Apply", "Appliquer"),
+    ("Top tabs", "Onglets du haut"),
+    ("Playback rows", "Bandeau de lecture"),
+    ("Fixed", "Fixe"),
+    ("Recent TV shows", "Séries récentes"),
+    ("OK   Show or hide       ← / →   Move", "OK   Afficher ou masquer       ← / →   Déplacer"),
+    ("Discard pending changes?", "Abandonner les modifications ?"),
+    ("CB1 Skins options", "Options CB1 Skins"),
+    ("TV guide", "Guide TV"),
+    ("Collections", "Collections"),
+    ("Music videos", "Clips musicaux"),
+    ("Photos", "Photos"),
+    ("Power", "Éteindre"),
+    ("Play queue", "File de lecture"),
+    ("System information", "Informations système"),
+    ("Power options", "Alimentation"),
+    ("Reset skin?", "Réinitialiser l’habillage ?"),
+    ("The top tabs and playback rows will return to their defaults. Your favourites and progress will be kept.",
+     "Les onglets du haut et le bandeau de lecture retrouveront leurs réglages par défaut. Vos favoris et votre progression seront conservés."),
+    ("Reset", "Réinitialiser"),
+    ("Cast", "Distribution"),
+    ("More like this", "À voir aussi"),
+    ("More actions", "Autres actions"),
+    ("TV shows", "Séries"),
+    ("Sort by", "Trier par"),
+    ("Genre", "Genre"),
+    ("Back", "Retour"),
+    ("Directed by", "Réalisation"),
+    ("Seasons", "Saisons"),
+    ("Synopsis", "Synopsis"),
+    ("Hide a genre to make room for another.", "Masquez un genre pour en afficher un autre."),
+    ("Animation", "Dessins animés"),
+    ("Results", "Résultats"),
+    ("In your library", "Dans la médiathèque"),
+    ("Collection", "Collection"),
+    ("Tracks", "Pistes"),
+    ("Choose a version", "Choisir la version"),
+    ("Source", "Source"),
+    ("Video", "Vidéo"),
+    ("CB1 theme", "Thème CB1"),
+    ("Home rows", "Bandeau d’accueil"),
+    ("Carousel", "Carrousel"),
+    ("Scroller", "Scroller"),
+    ("One row at a time. The artwork stays large.",
+     "Une rangée à la fois. Le décor reste en grand."),
+    ("Move down to shrink the artwork and see two rows.",
+     "Descendez pour réduire le décor et voir deux rangées."),
+    ("Choose how to browse your categories.", "Choisissez comment parcourir vos catégories."),
+    ("In Scroller, press Up on the first row or Back on any row to reach the tabs.",
+     "En mode Scroller, revenez aux onglets avec Haut sur la première rangée ou Retour sur toute rangée."),
+    ("Who’s watching?", "Qui regarde ?"),
+    ("More", "Plus"),
+    ("About", "À propos"),
+]
+
+# Home row picker, also shown by the first-run wizard.
+ROW_STRINGS = {
+    "de_de": ("Startseitenzeilen", "Karussell", "Scroller",
+              "Jeweils eine Zeile. Das Hintergrundbild bleibt groß.",
+              "Nach unten gehen, um zwei Zeilen anzuzeigen.",
+              "Wie möchtest du deine Kategorien durchsuchen?",
+              "Im Scroller gelangst du mit Hoch in der ersten Zeile oder jederzeit mit Zurück zu den Tabs.", "Wer schaut zu?", "Mehr", "Über"),
+    "es_es": ("Filas de inicio", "Carrusel", "Desplazamiento",
+              "Una fila a la vez. La imagen se mantiene grande.",
+              "Baja para reducir la imagen y ver dos filas.",
+              "Elige cómo recorrer las categorías.",
+              "Con desplazamiento, vuelve a las pestañas con Arriba en la primera fila o Atrás en cualquier fila.", "¿Quién está viendo?", "Más", "Acerca de"),
+    "hu_hu": ("Kezdőlap sorai", "Körhinta", "Görgetés",
+              "Egyszerre egy sor. A háttérkép nagy marad.",
+              "Lefelé lépve a kép kisebb lesz, és két sor látszik.",
+              "Válaszd ki, hogyan böngészel a kategóriák között.",
+              "Görgetéskor az első sorból a Fel, bármelyik sorból a Vissza gombbal térhetsz vissza a fülekhez.", "Ki nézi?", "Továbbiak", "Névjegy"),
+    "it_it": ("Righe della home", "Carosello", "Scorrimento",
+              "Una riga alla volta. Lo sfondo resta grande.",
+              "Scendi per ridurre lo sfondo e vedere due righe.",
+              "Scegli come sfogliare le categorie.",
+              "Con lo scorrimento, torna alle schede con Su dalla prima riga o Indietro da qualsiasi riga.", "Chi sta guardando?", "Altro", "Informazioni"),
+    "nl_nl": ("Rijen op startscherm", "Carrousel", "Scrollen",
+              "Eén rij tegelijk. De achtergrond blijft groot.",
+              "Ga omlaag om het beeld te verkleinen en twee rijen te zien.",
+              "Kies hoe je door de categorieën wilt bladeren.",
+              "Bij scrollen ga je met Omhoog op de eerste rij of Terug op elke rij naar de tabbladen.", "Wie kijkt er?", "Meer", "Over"),
+    "pl_pl": ("Wiersze na start", "Karuzela", "Przewijanie",
+              "Jeden wiersz naraz. Tło pozostaje duże.",
+              "Przejdź w dół, by zmniejszyć obraz i zobaczyć dwa wiersze.",
+              "Wybierz sposób przeglądania kategorii.",
+              "Podczas przewijania wrócisz do zakładek strzałką w górę w pierwszym wierszu lub przyciskiem Wstecz.", "Kto ogląda?", "Więcej", "Informacje"),
+    "ru_ru": ("Ряды на главной", "Карусель", "Прокрутка",
+              "Один ряд. Изображение остаётся крупным.",
+              "Нажмите вниз, чтобы уменьшить фон и увидеть два ряда.",
+              "Выберите способ просмотра категорий.",
+              "При прокрутке нажмите «Вверх» в первом ряду или «Назад» в любом ряду, чтобы вернуться к вкладкам.", "Кто смотрит?", "Ещё", "О программе"),
+}
+
+
+def write(folder, name, xml):
+    doc = ET.fromstring(xml)
+    ET.indent(doc, space="  ")
+    ET.ElementTree(doc).write(folder / (name + ".xml"), encoding="UTF-8", xml_declaration=True)
+
+
+def build(base, dest):
+    if base.resolve() == dest.resolve() or dest.name != variant.ID:
+        raise ValueError("Expected a separate destination named for this variant")
+    shutil.copytree(base, dest, dirs_exist_ok=True)
+    shutil.copytree(Path(__file__).parent / "abyss", dest, dirs_exist_ok=True)
+    variant.prepare(dest)
+    xml = dest / "xml"
+    playlists = dest / "playlists"
+    playlists.mkdir(exist_ok=True)
+    (playlists / "abyss_recent_shows.xsp").write_text(
+        '<smartplaylist type="tvshows"><name>CB1 Skins</name><match>all</match>'
+        '<order direction="descending">dateadded</order></smartplaylist>', encoding="utf-8")
+    resume = ET.parse(playlists / "inprogress_movies.xsp")
+    for limit in resume.findall("limit"):
+        resume.getroot().remove(limit)
+    resume.write(playlists / "inprogress_movies.xsp", encoding="utf-8")
+    resume.getroot().set("type", "episodes")
+    resume.find("name").text = "In-progress episodes"
+    resume.write(playlists / "abyss_resume_episodes.xsp", encoding="utf-8")
+    font = xml / "Font.xml"
+    fonts = "".join(f"<font><name>abyss{size}</name><filename>NotoSans-Regular.ttf</filename>"
+                    f"<size>{size}</size></font>" for size in (15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 36, 39, 42, 43, 45, 46, 53, 55))
+    fonts += "<font><name>abyssTab</name><filename>AbyssTabs.ttf</filename><size>17</size></font>"
+    fonts += "<font><name>abyssSection</name><filename>AbyssTabs.ttf</filename><size>21</size></font>"
+    fonts += "<font><name>abyssSectionIntl</name><filename>NotoSans-Regular.ttf</filename><size>21</size><style>bold</style></font>"
+    font.write_text(font.read_text(encoding="utf-8").replace("</fontset>", fonts + "</fontset>"), encoding="utf-8")
+    for lang in ("en_gb", "fr_fr", "fr_ca", *ROW_STRINGS):
+        po = dest / "language" / ("resource.language." + lang) / "strings.po"
+        if not po.exists():
+            continue
+        if lang in ("fr_fr", "fr_ca"):
+            # Fill the missing Estuary translation without overriding a later translation.
+            empty = 'msgctxt "#31597"\nmsgid "Player info"\nmsgstr ""'
+            catalog = po.read_text(encoding="utf-8")
+            if empty in catalog:
+                po.write_text(catalog.replace(empty, empty[:-1] + 'Informations de lecture"'), encoding="utf-8")
+        with po.open("a", encoding="utf-8") as file:
+            for i, (en, fr) in enumerate(STRINGS, 31700):
+                if lang in ROW_STRINGS:
+                    if not 31752 <= i <= 31761:
+                        continue
+                    text = ROW_STRINGS[lang][i - 31752]
+                else:
+                    text = fr if lang.startswith("fr") else ""
+                tr = json.dumps(text, ensure_ascii=False)
+                file.write(f'\nmsgctxt "#{i}"\nmsgid "{en}"\nmsgstr {tr}\n')
+    video = library.gallery(base / "xml")
+    write(xml, "MyVideoNav", video)
+    write(xml, "Custom_1126_Shows", library.show_gallery(video))
+    write(xml, "DialogVideoInfo", library.details(base / "xml"))
+    write(xml, "DialogSelect", library.select_dialog(base / "xml"))
+    variant.video(base, dest, write)
+    defs = {f"Time{ms}": f'<scrolltime tween="circle" easing="out">{ms}</scrolltime>'
+            for ms in (58, 105, 110, 113, 115, 130, cinema.ROW_MS, 260)}
+    defs.update({f"Fade{ms}": f"<fadetime>{ms}</fadetime>" for ms in (125, 220)})
+    cinema.header(1, 8370, defs)
+    cinema.header(2, 8370, defs)
+    cinema.header(7, 8370, defs)
+    guide_top = cinema.header(3, 50, defs)
+    defs["SortMenu"] = library.sort_menu()
+    defs["PaletteMenu"] = library.palette_menu()
+    defs["SectionLatin"] = "<font>abyssSection</font>"
+    defs["SectionDefault"] = "<font>abyssSectionIntl</font>"
+    defs["TabLatin"] = "<font>abyssTab</font>"
+    defs["TabDefault"] = "<font>abyss18</font>"
+    write(xml, "Home", cinema.home(defs))
+    for name in ("DialogButtonMenu", "Custom_1107_SearchDialog"):
+        write(xml, name, preferences.commands(base / "xml", name, "Search" in name))
+    # Kodi's directory providers resolve asynchronously. Only repair missing
+    # focus while the Home window itself owns input.
+    timers = ET.parse(base / "xml/Timers.xml").getroot()
+    for cid, check in [(516, "Control.IsVisible(515) + String.IsEmpty(System.CurrentControlID)"),
+                       (510, "!Control.IsVisible(515) + [String.IsEmpty(System.CurrentControlID) | Control.HasFocus(516)]")]:
+        timer = ET.SubElement(timers, "timer")
+        ET.SubElement(timer, "name").text = f"AbyssHomeFocus{cid}"
+        start = "Window.IsActive(home) + !System.HasActiveModalDialog + " + check
+        ET.SubElement(timer, "start").text = start
+        ET.SubElement(timer, "stop").text = f"![{start}]"
+        ET.SubElement(timer, "onstart").text = f"SetFocus({cid})"
+    timer = ET.SubElement(timers, "timer")
+    ET.SubElement(timer, "name").text = "abysslibraryparent"
+    start = "Window.IsActive(videos) + !System.HasActiveModalDialog + Container.HasParent"
+    ET.SubElement(timer, "start").text = start
+    ET.SubElement(timer, "stop").text = f"![{start}]"
+    timer = ET.SubElement(timers, "timer")
+    # Kodi can replace the selected video inside the existing info dialog.
+    ET.SubElement(timer, "name").text = "AbyssNewVideo"
+    start = ("Window.IsActive(movieinformation) + !String.IsEmpty(ListItem.DBID) + "
+             "[!String.IsEqual(Window(movieinformation).Property(Abyss.Kind),ListItem.DBType) | "
+             "!String.IsEqual(Window(movieinformation).Property(Abyss.Media),ListItem.DBID)]")
+    ET.SubElement(timer, "start").text = start
+    ET.SubElement(timer, "stop").text = f"![{start}]"
+    for action in scene.details_actions():
+        ET.SubElement(timer, "onstart").text = action
+    # The episode provider is asynchronous. Do not select an empty container
+    # or steal focus back after the user has left the episodes tab.
+    for tab, rail, name in ((5101, 5104, "Episodes"), (5107, 5106, "Seasons")):
+        timer = ET.SubElement(timers, "timer")
+        ET.SubElement(timer, "name").text = f"AbyssOpen{name}"
+        start = (f"Window.IsActive(movieinformation) + Control.HasFocus({tab}) + "
+                 f"String.IsEqual(Window(movieinformation).Property(Abyss.Open{name}),1) + "
+                 f"Control.IsVisible({rail}) + !Container({rail}).IsUpdating + Integer.IsGreater(Container({rail}).NumItems,0)")
+        ET.SubElement(timer, "start").text = start
+        ET.SubElement(timer, "stop").text = f"![{start}]"
+        ET.SubElement(timer, "onstart").text = f"ClearProperty(Abyss.Open{name},movieinformation)"
+        # A plain SetFocus restores the season list's original selection and scroll offset.
+        ET.SubElement(timer, "onstart").text = "SetFocus(5104,0,absolute)" if rail == 5104 else "SetFocus(5106)"
+    timer = ET.SubElement(timers, "timer")
+    ET.SubElement(timer, "name").text = "AbyssRestoreDrawer"
+    start = ("String.IsEqual(Window(Home).Property(Abyss.ReturnSettings),true) + "
+             "[Window.IsActive(home) | Window.IsActive(videos)] + !System.HasActiveModalDialog")
+    ET.SubElement(timer, "start").text = start
+    ET.SubElement(timer, "stop").text = f"![{start}]"
+    for menu in (8100, 8600, 8700):
+        ET.SubElement(timer, "onstart", condition=f"Control.IsVisible({menu})").text = f"SetFocus({menu})"
+    ET.SubElement(timer, "onstart").text = "ActivateWindow(1120)"
+    write(xml, "Timers", ET.tostring(timers, encoding="unicode"))
+    file = xml / "Includes.xml"
+    includes = "".join(f'<include name="Abyss{key}">{body}</include>' for key, body in defs.items())
+    includes += cinema.background_variable() + cinema.neighbors() + library.title_variable() + scene.variables()
+    includes += layout.plot_variables(len(cinema.ROWS))
+    file.write_text(file.read_text(encoding="utf-8").replace("</includes>", includes + "</includes>"), encoding="utf-8")
+    config = {zone: {entry[0]: [entry[1], True] for entry in entries}
+              for zone, entries in [("Tab", cinema.TABS), ("Row", cinema.STANDARD_ROWS)]}
+    (dest / "sections.json").write_text(json.dumps(config), encoding="utf-8")
+    editor = dest / "resources/skins/Default/1080i"
+    editor.mkdir(parents=True, exist_ok=True)
+    write(editor, "AbyssSections", preferences.editor())
+    write(xml, "SkinSettings", preferences.skin())
+    write(xml, "Custom_1125_Appearance", preferences.skin(dialog=True))
+    write(xml, "Custom_1127_HomeRows", preferences.home_rows())
+    write(xml, "Custom_1122_Reset", preferences.reset())
+    preferences.accounts(xml)
+    write(xml, "Settings", preferences.settings())
+    write(xml, "SettingsCategory", preferences.categories())
+    write(xml, "Custom_1120_Abyss", preferences.drawer())
+    write(xml, "Custom_1121_Sections", preferences.all_sections())
+    write(xml, "Custom_1123_Options", preferences.options(base / "xml"))
+    windows.apply(xml, write)
+    variant.system(xml, write)
+    for view in (sheets.search, sheets.cast, sheets.versions, sheets.collection, sheets.album):
+        write(editor, "Abyss" + view.__name__.title(), view())
+    playback.music(xml)
+    surfaces.apply(xml, editor)
+    sheets.guide(xml, guide_top)
+    variant.finish(dest)
+
+
+if __name__ == "__main__":
+    build(*map(Path, sys.argv[1:]))

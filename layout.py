@@ -1,0 +1,166 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Shared skin controls. Coordinates are Kodi's 1920 x 1080 reference units."""
+from xml.sax.saxutils import escape
+
+from abyss.excerpt import BOXES
+
+GREEN = "FF72E79D"
+WHITE = "FFF5F6F7"
+MUTED = "FFB5BFC1"
+DARK = "FF101417"
+
+
+def loc(key):
+    return f"$LOCALIZE[{key}]" if isinstance(key, int) else key
+
+
+def tag(name, value):
+    return f"<{name}>{escape(str(value))}</{name}>"
+
+
+def visible(test):
+    return tag("visible", test) if test else ""
+
+
+def control(kind, x, y, w, h, body, cid=None):
+    ident = f' id="{cid}"' if cid else ''
+    return (f'<control type="{kind}"{ident}><left>{x}</left><top>{y}</top>'
+            f'<width>{w}</width><height>{h}</height>{body}</control>')
+
+
+def group(body, test="", x=0, y=0, w=1920, h=1080, cid=None):
+    return control("group", x, y, w, h, visible(test) + body, cid)
+
+
+def img(texture, x, y, w, h, color="FFFFFFFF", test="", aspect="stretch", extra="", border=0, mask="", flipx=False):
+    path = texture if "/" in texture or texture.startswith("$") else f"abyss/{texture}.png"
+    diffuse = f' diffuse="abyss/{mask}.png"' if mask else ""
+    flip = ' flipx="true"' if flipx else ""
+    background = ' background="true"' if ".Art(" in texture or texture == "$VAR[AbyssBackdrop]" else ""
+    return control("image", x, y, w, h, visible(test) +
+                   f'<texture{background}{flip}{diffuse} border="{border}" colordiffuse="{color}">{path}</texture>'
+                   f'<aspectratio align="left" scalediffuse="false">{aspect}</aspectratio>' + extra)
+
+
+def glass(x, y, w, h, test="", *, flip=False):
+    # Kodi only resolves $INFO on textures, not on bordertexture. The glass
+    # covers all but one pixel of this nine-slice rim. Its light follows the wash.
+    import variant
+    mirror = "" if flip else ' flipx="true"'
+    edge = (f'<texture border="20" infill="false"{mirror}>'
+            f'{variant.EDGE}</texture>')
+    return (control("image", x, y, w, h, visible(test) + edge)
+            + img("corner", x+1, y+1, w-2, h-2, "CB1Bottom", test, border=20)
+            + img("sheet-wash", x+1, y+1, w-2, h-2, "CB1Top", test, mask="round-mask", flipx=flip))
+
+
+def rail_edge(x, height):
+    # This line is painted over the gradient, including at the screen edges.
+    return img("colors/white.png", x, 0, 1, height, "1DA0C1EB")
+
+
+def label(text, x, y, w, h, size=21, color=WHITE, align="left", test="", extra=""):
+    return control("label", x, y, w, h, visible(test) + tag("label", loc(text)) +
+                   f"<font>abyss{size}</font><align>{align}</align><aligny>center</aligny>"
+                   f"<textcolor>{color}</textcolor><shadowcolor>00000000</shadowcolor>" + extra)
+
+
+def synopsis(view, x, y, color=WHITE, test="", auto_height=False):
+    width, height, size, _ = BOXES[view]
+    body = (visible(test) + tag("label", f"$VAR[Abyss{view}Plot]") + tag("font", f"abyss{size}") +
+            tag("textcolor", color))
+    box = control("textbox", x, y, width, height, body)
+    if auto_height:
+        box = box.replace(tag("height", height), f'<height min="1" max="{height}">auto</height>', 1)
+    return box
+
+
+def plot_variables(rows):
+    out = '<variable name="AbyssActivePlot">'
+    for cid in range(5100, 5100 + rows):
+        current = f"String.IsEqual(Window(Home).Property(Abyss.Row),{cid})"
+        item = f"Container({cid}).ListItem"
+        out += (f'<value condition="{current} + !String.IsEmpty({item}.PlotOutline)">'
+                f'$INFO[{item}.PlotOutline]</value>'
+                f'<value condition="{current}">$INFO[{item}.Plot]</value>')
+    out += '</variable>'
+    for view in BOXES:
+        detail = view in ("Film", "Story")
+        source = {"Home": "Control.GetLabel(5193)", "Episode": "Container(5104).ListItem.Plot"}.get(
+            view, "ListItem.Plot")
+        native = "$VAR[VideoInfoPlotVar]" if detail else f"$INFO[{source}]"
+        prefix = f"Window(Home).Property(Abyss.{view}"
+        ready = f"String.IsEqual({prefix}Source),{source}) + !String.IsEmpty({source})"
+        out += (f'<variable name="Abyss{view}Plot"><value condition="{ready}">$INFO[{prefix}Text)]</value>'
+                f'<value>{native}</value></variable>')
+    return out
+
+
+def nav(left, right, up, down):
+    return "".join(tag("on" + k, v) for k, v in zip(("left", "right", "up", "down"),
+                                                   (left, right, up, down)) if v)
+
+
+def btn(cid, text, x, y, w, h, action, links, test="", icon="", extra="", color=WHITE,
+        align="left", size=21, focus=WHITE, icon_x=None, offset=45, ring=False, surface=""):
+    actions = [action] if isinstance(action, str) else action
+    highlight = (f'<texturefocus colordiffuse="FFF5F5F7">abyss/tab-focus-{w}.png</texturefocus>'
+                 if ring else "<texturefocus/>")
+    if not ring and focus == WHITE:
+        highlight = '<texturefocus border="12" colordiffuse="1FFFFFFF">abyss/corner.png</texturefocus>'
+        if color == WHITE:
+            color = "FFC4C6CC"
+    idle = f'<texturenofocus border="12" colordiffuse="{surface}">abyss/corner.png</texturenofocus>' if surface else "<texturenofocus/>"
+    body = (visible(test) + links + tag("label", loc(text)) +
+            "".join(tag("onclick", a) for a in actions if a) +
+            f"<align>{align}</align><aligny>center</aligny><font>abyss{size}</font>"
+            f"<textcolor>{color}</textcolor><focusedcolor>{focus}</focusedcolor>"
+            + highlight + idle + "<shadowcolor>00000000</shadowcolor>" + extra)
+    if icon:
+        body += tag("textoffsetx", offset if text else 0)
+    if not icon:
+        return control("button", x, y, w, h, body, cid)
+    if icon_x is None:
+        icon_x = 1 if text else (w-26)//2
+    body += tag("radioposx", icon_x) + tag("radioposy", (h-26)//2)
+    body += "<radiowidth>26</radiowidth><radioheight>26</radioheight><selected>false</selected>"
+    for state in ("on", "off"):
+        for suffix, ink in (("focus", focus), ("nofocus", color)):
+            name = "textureradio" + state + suffix
+            body += f'<{name} colordiffuse="{ink}">abyss/{icon}.png</{name}>'
+    return control("radiobutton", x, y, w, h, body, cid)
+
+
+def window(default, body, dialog=None, extra=""):
+    kind = f' type="dialog" id="{dialog}"' if dialog else ''
+    return (f'<window{kind}><defaultcontrol always="true">{default}</defaultcontrol>'
+            + extra + '<controls>' + body + '</controls></window>')
+
+
+def tab_type(xml, *, home=False):
+    # The bundled Google Sans Semibold is a Latin subset. Keep Kodi's full
+    # fallback coverage for other languages and preserve the home pill size.
+    latin = "String.IsEqual(System.Language,French) | String.StartsWith(System.Language,English)"
+    face, size = ("Tab", 18) if home else ("Section", 21)
+    return xml.replace(f"<font>abyss{size}</font>",
+                       f'<include condition="{latin}">Abyss{face}Latin</include>'
+                       f'<include condition="![{latin}]">Abyss{face}Default</include>')
+
+
+def back_button(dest, *, x=1580, y=32):
+    return btn(8320, 210, x, y, 225, 56, "PreviousMenu", nav(dest, dest, dest, dest),
+               icon="ArrowLeft", offset=49, icon_x=13, color="CB1Text", surface="CB1Active")
+
+
+def divider(x, y, width, height=1):
+    return img("colors/white.png", x, y, width, height, "21FFFFFF")
+
+
+def panel():
+    return img("studio", 0, 0, "100%", "100%")
+
+
+def motion(duration, *, rail=False):
+    normal, reduced = (duration, 115) if rail else ((duration + 1) // 2, 58)
+    return (f'<include condition="!Skin.HasSetting(Abyss.Reduce)">AbyssTime{normal}</include>'
+            f'<include condition="Skin.HasSetting(Abyss.Reduce)">AbyssTime{reduced}</include>')
