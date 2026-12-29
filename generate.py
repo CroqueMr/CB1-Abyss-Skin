@@ -210,11 +210,11 @@ def build(base, dest):
     ET.SubElement(entry, "start").text = (
         "!String.IsEmpty(Window(Home).Property(Abyss.Entry)) + "
         "[Integer.IsGreater(ListItem.CurrentItem,0) | Control.IsVisible(515) | Control.HasFocus(8100) | "
-        "Control.HasFocus(8101) | ControlGroup(8102).HasFocus]")
+        "Control.HasFocus(8101) | ControlGroup(8102).HasFocus | Control.HasFocus(8103)]")
     ET.SubElement(entry, "onstart").text = "SetProperty(Abyss.EntryIndex,$INFO[ListItem.CurrentItem],home)"
     ET.SubElement(entry, "stop").text = (
         "!Window.IsActive(home) | Integer.IsGreaterOrEqual(Skin.TimerElapsedSecs(abyssentry),1) | "
-        "Control.HasFocus(8100) | Control.HasFocus(8101) | ControlGroup(8102).HasFocus | "
+        "Control.HasFocus(8100) | Control.HasFocus(8101) | ControlGroup(8102).HasFocus | Control.HasFocus(8103) | "
         "Container(510).OnNext | Container(510).OnPrevious | "
         "[Integer.IsGreater(Window(Home).Property(Abyss.EntryIndex),0) + "
         "!Integer.IsEqual(ListItem.CurrentItem,Window(Home).Property(Abyss.EntryIndex))]")

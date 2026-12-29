@@ -236,10 +236,9 @@ def header(active, down, defs=None, *, shows=False):
     for i, (name, _, action) in enumerate(TABS):
         show = enabled("Tab", i)
         if i == active:
-            # The current tab stays on the remote's navigation path without
-            # reopening its window or resetting the selection in the library.
-            actions = '<onclick>noop</onclick>'
-            extra = ('<texturenofocus border="24,0,24,0" colordiffuse="FFF5F5F7">abyss/tab-active.png</texturenofocus>'
+            actions = ""
+            extra = ('<enable>false</enable>'
+                     '<texturenofocus border="24,0,24,0" colordiffuse="FFF5F5F7">abyss/tab-active.png</texturenofocus>'
                      '<texturefocus border="24,0,24,0" colordiffuse="FFFFFFFF">abyss/tab-active.png</texturefocus>')
         else:
             actions = f"ActivateWindow({action})"
@@ -258,13 +257,13 @@ def header(active, down, defs=None, *, shows=False):
                 extra = (f'<onclick condition="{has}">{actions}</onclick>'
                          f'<onclick condition="!{has}">{empty}</onclick>'
                          f'<onclick condition="{has}">Container.SetViewMode(51)</onclick>')
-                extra += f'<onclick condition="{has}">SetFocus(8111)</onclick>'
+                extra += f'<onclick condition="{has}">SetFocus(8103)</onclick>'
                 actions = ""
             extra += ('<texturefocus border="24,0,24,0" colordiffuse="FFF5F5F7">'
                       'abyss/tab-focus.png</texturefocus><texturenofocus/>')
             actions = tag("onclick", actions) if actions else ""
             if i in HEADER_IDS and i != 1:
-                target = HEADER_IDS[i] + 10 + i
+                target = HEADER_IDS[i] + 3
                 guard = ' condition="System.HasPVRAddon"' if i == 9 else ""
                 extra += f'<onclick{guard}>SetFocus({target})</onclick>'
         page = f"Window(Home).Property(Abyss.Page{i})"
@@ -275,15 +274,15 @@ def header(active, down, defs=None, *, shows=False):
         text = (tab_transition + tag("label", f"$VAR[AbyssTabText{i}]") +
                 '<align>center</align><aligny>center</aligny><font>abyss18</font>'
                 '<textoffsetx>26</textoffsetx>')
-        ink = "FF121212" if i == active else "E0FFFFFF"
+        disabled = "FF121212" if i == active else "E0FFFFFF"
         focus = "FF121212" if i == active else "FFF5F5F7"
         shadow = "00000000" if i == active else "38000000"
         item = (f'<visible allowhiddenfocus="{show}">{shown}</visible>'
                 '<onfocus>SetProperty(Abyss.NavFrom,$INFO[Window(Home).Property(Abyss.NavPage)],home)</onfocus>'
                 f'<onfocus>SetProperty(Abyss.NavPage,$INFO[{page}],home)</onfocus>'
-                + text + actions + extra + f'<textcolor>{ink}</textcolor>'
+                + text + actions + extra + f'<textcolor>E0FFFFFF</textcolor>'
                 f'<focusedcolor>{focus}</focusedcolor><shadowcolor>{shadow}</shadowcolor>'
-                '<disabledcolor>E0FFFFFF</disabledcolor><selectedcolor>FF121212</selectedcolor>')
+                f'<disabledcolor>{disabled}</disabledcolor><selectedcolor>FF121212</selectedcolor>')
         if defs is not None:
             defs[f"Tab{active}{name}"] = tab_button(item, base+10+i)
             # Kodi offsets a hard shadow by (+1,+1). Spread it over adjacent
@@ -312,6 +311,15 @@ def header(active, down, defs=None, *, shows=False):
                     '<defaultcontrol always="true">0</defaultcontrol>' + rail +
                     f'<include condition="!Skin.HasSetting(Abyss.Reduce)">AbyssIndicator{active}</include>'
                     f'<include>AbyssTabs{active}</include>', base+2)
+    # Land on the open page without making it a stop for the arrow keys.
+    # Kodi follows the disabled button's links in the configured tab order.
+    current = base + 10 + active
+    body += control("button", -10, 0, 1, 1,
+                    nav(current, current, 0, down) + '<texturefocus/><texturenofocus/>'
+                    f'<label>$VAR[AbyssTabText{active}]</label><textcolor>00000000</textcolor>'
+                    '<focusedcolor>00000000</focusedcolor><onclick>noop</onclick>'
+                    f'<onfocus>SetProperty(Abyss.NavPage,$INFO[Window(Home).Property(Abyss.Page{active})],home)</onfocus>',
+                    base+3)
     return home_destinations(body) if active == 0 else body
 
 
@@ -542,8 +550,7 @@ def vertical_nav():
     tab = " | ".join(enabled("Tab", i) for i in range(1, len(TABS)))
     return (actions + f'<onback condition="{tab}">8102</onback>'
             f'<onback condition="![{tab}]">8101</onback>'
-            + f'<onup condition="String.IsEmpty(Control.GetLabel(5190)) + [{tab}]">8102</onup>'
-            f'<onup condition="String.IsEmpty(Control.GetLabel(5190)) + ![{tab}]">8101</onup>'
+            '<onup condition="String.IsEmpty(Control.GetLabel(5190))">8101</onup>'
             '<ondown condition="String.IsEmpty(Control.GetLabel(5191))">noop</ondown>')
 
 
@@ -690,8 +697,7 @@ def home(defs):
     rows = ordered("Row", "Row")
     defs["Instant"] = "<scrolltime>1</scrolltime>"
     content += ('<control type="grouplist" id="510"><left>0</left><width>1920</width>' +
-                geometry("Viewport") + ('<onup condition="Control.IsEnabled(8102)">8102</onup>'
-                                     '<onup condition="!Control.IsEnabled(8102)">8101</onup><ondown>noop</ondown>') +
+                geometry("Viewport") + '<onup>8101</onup><ondown>noop</ondown>' +
                        "<orientation>vertical</orientation><usecontrolcoords>true</usecontrolcoords><itemgap>0</itemgap>" +
                        f'<include condition="!Skin.HasSetting(Abyss.Reduce)">AbyssTime{ROW_MS}</include>'
                        '<include condition="Skin.HasSetting(Abyss.Reduce)">AbyssInstant</include>' + rows + '</control>')
