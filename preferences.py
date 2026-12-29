@@ -330,9 +330,10 @@ def skin(dialog=False):
             (31751, "Palette", "RunScript(skin.abyss,palette)", 185),
             (31752, "Rows3", "ActivateWindow(1127)", 270),
             (31707, "Grid3X3", "RunScript(skin.abyss)", 355),
+            (34120, "AudioWaveform", "RunScript(skin.abyss,sounds)", 440),
             (31711, "RotateCcw", "ActivateWindow(1122)", 943))):
-        cid = (22, 23, 24, 26)[i]
-        links = nav(21, 0, (21, 22, 23, 24)[i], (23, 24, 26, 21)[i])
+        cid = (22, 23, 24, 27, 26)[i]
+        links = nav(21, 0, (21, 22, 23, 24, 27)[i], (23, 24, 27, 26, 21)[i])
         body += btn(cid, title, 67, y, 554, 84, command, links,
                     icon=icon, size=22, offset=55, icon_x=18)
         body += img("ChevronRight", 582, y+31, 21, 21, MUTED)
@@ -340,10 +341,12 @@ def skin(dialog=False):
         body += label(title, 408, 185, 160, 84, 21, "CB1Accent", "right", condition)
     for mode, check in ((31753, "!"), (31754, "")):
         body += label(mode, 394, 270, 174, 84, 21, "CB1Accent", "right", check + SCROLL_SETTING)
-    body += img("Info", 84, 563, 22, 22, MUTED, "Control.HasFocus(22) | Control.HasFocus(23)")
+    body += img("Info", 84, 563, 22, 22, MUTED,
+                "Control.HasFocus(22) | Control.HasFocus(23) | Control.HasFocus(27)")
     for title, condition in ((variant.THEME_HINT, "Control.HasFocus(22)"),
                              (31755, f"Control.HasFocus(23) + !{SCROLL_SETTING}"),
-                             (31756, f"Control.HasFocus(23) + {SCROLL_SETTING}")):
+                             (31756, f"Control.HasFocus(23) + {SCROLL_SETTING}"),
+                             (36373, "Control.HasFocus(27)")):
         body += control("textbox", 122, 559, 466, 138, visible(condition) +
                         "<font>abyss19</font><textcolor>CB1Muted</textcolor>" + tag("label", loc(title)))
     from palettes import preview

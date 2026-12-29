@@ -227,6 +227,9 @@ if __name__ == "__main__" and xbmc.getSkinDir() == "skin.abyss":
     elif sys.argv[1:] == ["palette"]:
         from sheets_runtime import choose_theme
         choose_theme()
+    elif sys.argv[1:] == ["sounds"]:
+        from sheets_runtime import choose_sounds
+        choose_sounds()
     elif sys.argv[1:] == ["glass"]:
         # @initial_action
         import glass

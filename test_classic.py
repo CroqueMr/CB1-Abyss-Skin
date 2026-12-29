@@ -47,6 +47,15 @@ class Classic(unittest.TestCase):
             self.assertTrue((self.skin / "media/abyss" / image).is_file(), image)
         self.assertTrue((self.skin / "fonts/AbyssTabs.ttf").is_file())
 
+    def test_sound_picker(self):
+        for name in ("SkinSettings", "Custom_1125_Appearance"):
+            root = ET.parse(self.skin / "xml" / (name + ".xml"))
+            row = root.find(".//control[label='$LOCALIZE[34120]']")
+            self.assertEqual(f"RunScript({variant.ID},sounds)", row.findtext("onclick"))
+            for direction, reverse in (("onup", "ondown"), ("ondown", "onup")):
+                other = root.find(f".//control[@id='{row.findtext(direction)}']")
+                self.assertEqual(row.get("id"), other.findtext(reverse))
+
     def test_native_video(self):
         for name in ("DialogSeekBar", "VideoOSD", "SettingsSystemInfo"):
             def controls(root):

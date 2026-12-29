@@ -271,6 +271,18 @@ class Sheet(xbmcgui.WindowXMLDialog):
                 self.close()
 
 
+def choose_sounds():
+    setting = "audiooutput.guisoundmode"
+    current = rpc("Settings.GetSettingValue", setting=setting).get("value")
+    # Keep Kodi's sound mode values as the indices, starting with Never.
+    labels = [xbmc.getLocalizedString(i) for i in (34123, 34121, 34122)]
+    if current not in range(len(labels)):
+        return
+    choice = xbmcgui.Dialog().select(xbmc.getLocalizedString(34120), labels, preselect=current)
+    if 0 <= choice < len(labels) and choice != current:
+        rpc("Settings.SetSettingValue", setting=setting, value=choice)
+
+
 # @theme_hooks
 def open_sheet(kind, key):
     if kind not in MODES or (kind!="search" and not key.isdecimal()):
