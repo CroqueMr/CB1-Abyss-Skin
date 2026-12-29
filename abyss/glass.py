@@ -462,9 +462,12 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                 layout = current
                 measure_at = 0
             elif current != layout or gallery or home.getProperty("Abyss.NavReady") == "native":
-                home.clearProperty("Abyss.NavReady")
-                for i in current[0]:
-                    home.clearProperty(f"Abyss.NavTitle{i}")
+                # Keep the last complete rail visible while the destination
+                # window measures its active label in the new font.
+                if not layout or current[:2] != layout[:2]:
+                    home.clearProperty("Abyss.NavReady")
+                    for i in current[0]:
+                        home.clearProperty(f"Abyss.NavTitle{i}")
                 layout = current
                 measure_at = time.monotonic() + .10
                 measure_deadline = measure_at + 1.5

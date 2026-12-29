@@ -228,19 +228,20 @@ def header(active, down, defs=None, *, shows=False):
                    active="Shows" if shows else active)
     ready = "Window(Home).Property(Abyss.NavReady)"
     backwards = "Integer.IsGreater(Window(Home).Property(Abyss.NavFrom),Window(Home).Property(Abyss.NavPage))"
+    paging = "!String.IsEqual(Window(Home).Property(Abyss.NavFrom),Window(Home).Property(Abyss.NavPage))"
     tab_transition = "".join(
-        f'<animation type="Visible" condition="ControlGroup({base+2}).HasFocus + !Skin.HasSetting(Abyss.Reduce) + {when}">'
+        f'<animation type="Visible" condition="ControlGroup({base+2}).HasFocus + !Skin.HasSetting(Abyss.Reduce) + {paging} + {when}">'
         '<effect type="fade" start="0" end="100" time="105"/>'
         f'<effect type="slide" start="{dx},0" time="150" tween="cubic" easing="out"/></animation>'
         for dx, when in ((-23, backwards), (23, "!" + backwards)))
     for i, (name, _, action) in enumerate(TABS):
         show = enabled("Tab", i)
         if i == active:
-            # Disabled buttons keep native text measurement without adding a remote stop.
-            actions = ""
-            extra = ('<enable>false</enable><disabledcolor>FF121212</disabledcolor>'
-                     '<texturenofocus border="24,0,24,0" colordiffuse="FFF5F5F7">abyss/tab-active.png</texturenofocus>'
-                     '<texturefocus/>')
+            # The current tab stays on the remote's navigation path without
+            # reopening its window or resetting the selection in the library.
+            actions = '<onclick>noop</onclick>'
+            extra = ('<texturenofocus border="24,0,24,0" colordiffuse="FFF5F5F7">abyss/tab-active.png</texturenofocus>'
+                     '<texturefocus border="24,0,24,0" colordiffuse="FFFFFFFF">abyss/tab-active.png</texturefocus>')
         else:
             actions = f"ActivateWindow({action})"
             if active in (1, 7, 8, 11) and action.startswith("Videos,"):
@@ -258,13 +259,15 @@ def header(active, down, defs=None, *, shows=False):
                 extra = (f'<onclick condition="{has}">{actions}</onclick>'
                          f'<onclick condition="!{has}">{empty}</onclick>'
                          f'<onclick condition="{has}">Container.SetViewMode(51)</onclick>')
-                if active in (1, 7, 8, 11):
-                    extra += f'<onclick condition="{has}">SetFocus(51)</onclick>'
-                    extra += f'<onclick condition="!{has}">SetFocus(50)</onclick>'
+                extra += f'<onclick condition="{has}">SetFocus(8111)</onclick>'
                 actions = ""
             extra += ('<texturefocus border="24,0,24,0" colordiffuse="FFF5F5F7">'
                       'abyss/tab-focus.png</texturefocus><texturenofocus/>')
             actions = tag("onclick", actions) if actions else ""
+            if i in HEADER_IDS and i != 1:
+                target = HEADER_IDS[i] + 10 + i
+                guard = ' condition="System.HasPVRAddon"' if i == 9 else ""
+                extra += f'<onclick{guard}>SetFocus({target})</onclick>'
         page = f"Window(Home).Property(Abyss.Page{i})"
         on_page = page_test(base, active, page)
         # A newly enabled tab must wait for its own width and page assignment.
@@ -273,12 +276,14 @@ def header(active, down, defs=None, *, shows=False):
         text = (tab_transition + tag("label", f"$VAR[AbyssTabText{i}]") +
                 '<align>center</align><aligny>center</aligny><font>abyss18</font>'
                 '<textoffsetx>26</textoffsetx>')
+        ink = "FF121212" if i == active else "E0FFFFFF"
+        focus = "FF121212" if i == active else "FFF5F5F7"
         shadow = "00000000" if i == active else "38000000"
         item = (f'<visible allowhiddenfocus="{show}">{shown}</visible>'
                 '<onfocus>SetProperty(Abyss.NavFrom,$INFO[Window(Home).Property(Abyss.NavPage)],home)</onfocus>'
                 f'<onfocus>SetProperty(Abyss.NavPage,$INFO[{page}],home)</onfocus>'
-                + text + actions + extra + '<textcolor>E0FFFFFF</textcolor>'
-                f'<focusedcolor>FFF5F5F7</focusedcolor><shadowcolor>{shadow}</shadowcolor>')
+                + text + actions + extra + f'<textcolor>{ink}</textcolor>'
+                f'<focusedcolor>{focus}</focusedcolor><shadowcolor>{shadow}</shadowcolor>')
         if defs is not None:
             defs[f"Tab{active}{name}"] = tab_button(item, i == active, base+10+i)
             # Kodi offsets a hard shadow by (+1,+1). Spread it over adjacent
