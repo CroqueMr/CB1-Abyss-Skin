@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Shared poster and title motion, expressed in Kodi's native coordinate space."""
 from cinema import LOGO_TOP, art, first, format_badges, rating_badge, tile_art
-from layout import (MUTED, WHITE, btn, control, group, header_button, header_clock, img, label,
+from layout import (LIST_POSTER, MUTED, WHITE, btn, control, group, header_button, header_clock, img, label,
                     motion, nav, tab_type, tag, visible)
 
 HOME = "Window.IsVisible(home)"
@@ -105,7 +105,7 @@ def jacket(wide):
     transform = travel("zoom", origin, destination, HOME)
     if not wide:
         listing = "String.IsEqual(Window(Videos).Property(Abyss.PosterSlot),list)"
-        transform += travel("zoom", "102,223,341,512", destination, f"{GRID} + [{MOVIE} | [{SHOW}]] + {listing}", 340, 280)
+        transform += travel("zoom", ",".join(map(str, LIST_POSTER)), destination, f"{GRID} + [{MOVIE} | [{SHOW}]] + {listing}", 340, 280)
         for index in range(12):
             pos = f"{100+291*(index%6)},{218+515*(index//6)},264,395"
             slot = f"String.IsEqual(Window(Videos).Property(Abyss.PosterSlot),{index})"

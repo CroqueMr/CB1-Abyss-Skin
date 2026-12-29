@@ -6,6 +6,8 @@ from abyss.excerpt import BOXES
 from abyss.header_metrics import (CLOCK_FORMATS, CLOCK_RIGHT, PROFILE_GAP, PROFILE_MAX, PROFILE_MIN,
                                   PROFILE_PADDING)
 
+LIST_POSTER = (238, 266, 341, 512)
+
 GREEN = "FF72E79D"
 WHITE = "FFF5F6F7"
 MUTED = "FFB5BFC1"

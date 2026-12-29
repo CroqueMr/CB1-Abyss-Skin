@@ -23,6 +23,15 @@ class Classic(unittest.TestCase):
         cls.xml = "\n".join(f.read_text(encoding="utf-8") for f in cls.skin.rglob("*.xml"))
         cls.scripts = "\n".join(f.read_text(encoding="utf-8") for f in cls.skin.glob("*.py"))
 
+    def test_library_list_preview(self):
+        nav = ET.parse(self.skin / "xml/MyVideoNav.xml")
+        for top in (797, 855, 917):
+            control = nav.find(f".//control[top='{top}'][left='103']")
+            self.assertEqual(control.findtext("align"), "center")
+            self.assertEqual(2*int(control.findtext("left")) + int(control.findtext("width")), 2*238+341)
+            self.assertLessEqual(top + int(control.findtext("height")), 1080)
+        self.assertIn("238,266,341,512", self.xml)
+
     def test_scroll_durations(self):
         required = set(re.findall(r">(AbyssTime[0-9]+)</include>", self.xml))
         defined = set(re.findall(r'<include name="(AbyssTime[0-9]+)"', self.xml))

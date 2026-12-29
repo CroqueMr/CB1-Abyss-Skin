@@ -6,7 +6,7 @@ import scene
 import variant
 from abyss.header_metrics import LUEUR_GAIN, SHOW_TOOLS, VIDEO_TOOLS
 from cinema import HEADER_IDS, ROW_MS, art, first, format_badges, glass_source, header
-from layout import (MUTED, WHITE, btn, control, divider, glass, group, header_button,
+from layout import (LIST_POSTER, MUTED, WHITE, btn, control, divider, glass, group, header_button,
                     header_surface, img, label, motion, nav, synopsis, tab_type, tag, visible)
 
 MOVIES = "[Container.Content(movies) | Container.Content(tvshows)]"
@@ -341,14 +341,14 @@ def listing():
 
 def movie_preview():
     poster = first(art("ListItem", "poster"),
-                   lambda t, c: img(t, 102, 223, 341, 512, test=c, aspect="scale", mask="jacket",
+                   lambda t, c: img(t, *LIST_POSTER, test=c, aspect="scale", mask="jacket",
                                     extra="<fadetime>245</fadetime>"),
-                   lambda c: img("$INFO[ListItem.Icon]", 102, 223, 341, 512, test=c, aspect="keep"))
-    poster += label("[B]$INFO[ListItem.Label][/B]", 102, 755, 603, 57, 31, scene.PAPER,
+                   lambda c: img("$INFO[ListItem.Icon]", *LIST_POSTER, test=c, aspect="keep"))
+    poster += label("[B]$INFO[ListItem.Label][/B]", 103, 797, 611, 57, 31, scene.PAPER, "center",
                     extra="<scroll>true</scroll>")
-    poster += control("grouplist", 102, 812, 615, 46, "<orientation>horizontal</orientation>"
+    poster += control("grouplist", 103, 855, 611, 46, "<orientation>horizontal</orientation><align>center</align>"
                       "<itemgap>12</itemgap>" + format_badges("ListItem"))
-    poster += synopsis("Table", 102, 878, "FFD6D5DD")
+    poster += synopsis("Table", 103, 917, "FFD6D5DD", extra="<align>center</align>")
     table = group(poster, "!ListItem.IsParentFolder")
     for key, x, width, align in ((369, 919, 390, "left"), (562, 1426, 94, "center"),
                                  (563, 1567, 90, "center"), (180, 1682, 115, "right")):

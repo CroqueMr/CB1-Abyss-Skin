@@ -7,7 +7,7 @@ import re
 import unicodedata
 
 # Width, available height, font size, whole lines in a 1080p reference window.
-BOXES = {"Home": (936, 52, 19, 2), "Table": (611, 174, 21, 6), "Video": (764, 242, 22, 8),
+BOXES = {"Home": (936, 52, 19, 2), "Table": (611, 145, 21, 5), "Video": (764, 242, 22, 8),
          "Film": (1070, 312, 22, 10), "Story": (1070, 93, 22, 3), "Episode": (1070, 93, 22, 3)}
 END = re.compile(r'(?:[.!?…]+(?: ?»|[”’"\')\]])*(?=\s|$)|[。！？]+[」』】”]*)')
 ABBR = re.compile(r'(?:^|\s)(?:[A-Z]|Mlle|Mme|Mr|Mrs|Ms|Dr|Prof|St|Sr|Jr|e\.g|i\.e)\.$')
