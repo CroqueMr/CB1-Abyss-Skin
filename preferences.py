@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 from xml.etree import ElementTree as ET
 
 from layout import (MUTED, WHITE, btn, control, divider, glass, group, header_clock, img,

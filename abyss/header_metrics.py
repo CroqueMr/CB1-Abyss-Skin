@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Shared 1080p coordinates for the skin XML and its cached glass textures."""
 
 CLOCK_RIGHT = 1874

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Bind each skin integration hook once and validate the Kodi script before install."""
 from textwrap import indent
 

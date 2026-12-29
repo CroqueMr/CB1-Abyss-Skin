@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Size a preview with the same font and reference coordinates as the skin."""
 from functools import lru_cache
 import json

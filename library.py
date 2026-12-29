@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Retain the native video navigation window, its side menu and metadata actions."""
 from xml.etree import ElementTree as ET
 

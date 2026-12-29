@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Remote editor, loaded only when opening the section preferences."""
 import json
 from pathlib import Path

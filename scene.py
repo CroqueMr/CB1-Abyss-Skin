@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Shared poster and title motion, expressed in Kodi's native coordinate space."""
 from cinema import LOGO_TOP, art, first, format_badges, rating_badge, tile_art
 from layout import (LIST_POSTER, MUTED, WHITE, btn, control, group, header_button, header_clock, img, label,

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 from abyss.genres import SLOTS
 from abyss.header_metrics import home_glass_parts
 from layout import (BOXES, DARK, MUTED, WHITE, btn, control, divider, group, header_button,

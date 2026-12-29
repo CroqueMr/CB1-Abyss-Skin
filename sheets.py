@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Abyss library sheets, in the same 1080p coordinates as the home strip."""
 from xml.etree import ElementTree as ET
 

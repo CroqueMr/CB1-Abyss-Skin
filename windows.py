@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Skin the native Kodi windows without rebuilding their input graphs."""
 from copy import deepcopy
 from xml.etree import ElementTree as ET

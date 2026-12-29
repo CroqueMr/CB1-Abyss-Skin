@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Backdrop-filter for the header. Only read art already cached by Kodi."""
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Shared skin controls. Coordinates are Kodi's 1920 x 1080 reference units."""
 from xml.sax.saxutils import escape
 

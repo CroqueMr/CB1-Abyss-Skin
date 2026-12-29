@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Colour roles shared with the three players. Leave the home glass and timing alone."""
 import variant
 from xml.etree import ElementTree as ET

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Library-backed dialogs. Only local database IDs pass through skin actions."""
 from pathlib import Path
 from xml.etree import ElementTree as ET
