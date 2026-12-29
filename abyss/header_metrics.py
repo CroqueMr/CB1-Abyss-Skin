@@ -13,7 +13,7 @@ PROFILE_MAX = 332
 PROFILE_PADDING = 80  # Inset, name-to-icon gap, icon and trailing inset
 # Kodi's RGB modulation uses 8-bit channels. Sample the identical value
 # under the glass, without dimming labels, posters or the glass reflection.
-LUEUR_GAIN = round(255 * .90 * .90)
+LUEUR_GAIN = round(255 * .69)
 
 
 def home_glass_parts(clock_width):
