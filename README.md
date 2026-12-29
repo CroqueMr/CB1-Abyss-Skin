@@ -28,6 +28,10 @@ Captured in [LibreELEC × CB1](https://github.com/CroqueMr/libreelec-CB1). The b
 
 ![Ink — Home menu](docs/screens/ink-menu.jpg)
 
+### Power options
+
+![Ink — Power options](docs/screens/ink-power.jpg)
+
 ### Player settings
 
 ![Ink — Player settings](docs/screens/ink-settings.jpg)
