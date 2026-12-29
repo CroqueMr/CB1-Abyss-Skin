@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 from abyss.genres import SLOTS
-from layout import (BOXES, DARK, MUTED, WHITE, btn, control, divider, group, img, label,
+from abyss.header_metrics import home_glass_parts
+from layout import (BOXES, DARK, MUTED, WHITE, btn, control, divider, group, header_button,
+                    header_clock, img, label,
                     loc, motion, nav, panel, synopsis, tab_type, tag, visible, window)
 
 ROW_MS = 170
@@ -100,54 +102,147 @@ def home_destinations(xml):
                        '<ondown condition="!Control.IsVisible(515)">510</ondown>')
 
 
-def top_bar(buttons, *, tabs=True):
-    glass = img("$INFO[Window(Home).Property(Abyss.Glass)]", 0, 0, 1920, 125,
-                extra="<fadetime>220</fadetime>") + img("ribbon", 0, 0, 1920, 125)
-    if not tabs:
-        # Keep the two original glass discs and clip the tab strip off the right.
-        glass = control("grouplist", 0, 0, 192, 125,
-                        "<orientation>vertical</orientation>" + group(glass, w=192, h=125))
-    body = glass + label("[B]$INFO[System.Time(hh:mm)][/B]", 1640, 18, 234, 58, 19, WHITE, "right")
-    accounts = "System.HasLoginScreen | Integer.IsGreater(System.ProfileCount,1)"
-    body += label("$INFO[System.ProfileName]", 1470, 18, 272, 58, 19, WHITE, "right", accounts)
-    body += img("Users", 1758, 35, 24, 24, WHITE, accounts)
+HEADER_IDS = {0: 8100, 1: 8100, 2: 8600, 7: 8700, 8: 8800, 9: 8100, 11: 8900}
+
+
+def enter(mode, delay, duration, x=0, y=0, *, fade=None, when="", easing="cubic", shared=False):
+    """Final milliseconds. quick_motion halves window XML, not shared includes."""
+    cue = f"String.IsEqual(Window(Home).Property(Abyss.Entry),{mode})"
+    if when:
+        cue += " + " + when
+    scale = 1 if shared else 2
+    effects = (f'<effect type="fade" start="0" end="100" delay="{delay*scale}" '
+               f'time="{(fade or duration)*scale}" tween="sine" easing="inout"/>')
+    if x or y:
+        effects += (f'<effect type="slide" start="{x},{y}" end="0,0" time="{duration*scale}" '
+                    f'delay="{delay*scale}" tween="{easing}" easing="out"/>')
+    return f'<animation type="Conditional" condition="{cue}" reversible="false">{effects}</animation>'
+
+
+def drop(delay):
+    return enter("full", delay, 288, y=-78, fade=202, easing="quadratic")
+
+
+def home_button(name, clock_width, body):
+    left, right = home_glass_parts(clock_width)[name]
+    glass = img(f"$INFO[{glass_source(0)},,.{name}.png]", left, 0, right-left, 125,
+                extra="<fadetime>140</fadetime>")
+    delay = {"menu": 52, "search": 72, "profile": 51, "clock": 77}[name]
+    return group(drop(delay) + glass + body)
+
+
+def copy_entry(delay, quick):
+    return enter("full", delay, 262, x=22, fade=225) + enter("tab", quick, 145, x=8, fade=125)
+
+
+def tile_entry(index, when=""):
+    # First five visible columns. The last finishes at 692 ms / 230 ms.
+    # Cold library providers create their item layouts after WindowOpen.
+    # Arm the individual cells once the first selected item is bound.
+    ready = "Skin.TimerIsRunning(abyssentry)"
+    when = f"{ready} + {when}" if when else ready
+    return (enter("full", (227, 272, 316, 361, 405)[index], 287, y=40, fade=232, when=when, shared=True)
+            + enter("tab", (66, 74, 82, 91, 99)[index], 131, y=13, fade=106, when=when, shared=True))
+
+
+def visible_tiles(cid):
+    # Inside a list layout Kodi resolves both ListItem operands against
+    # the current item. Read the shelf's visible positions outside it.
+    # Slots 0 and 6 are the cropped neighbours when the shelf is scrolled.
+    slots = "".join(control("label", -100, 0, 1, 1,
+                            tag("label", f"$INFO[Container({cid}).ListItemPosition({slot}).CurrentItem]") +
+                            "<font>abyss16</font><textcolor>00FFFFFF</textcolor>", cid*10+slot)
+                    for slot in range(7))
+    return group(slots, "!String.IsEmpty(Window(Home).Property(Abyss.Entry))")
+
+
+def tile_cascade():
+    motion = ""
+    # On a cold start the list assigns CurrentItem while rendering its
+    # first frame. Until then the first shelf starts at item one.
+    shifted = "Integer.IsGreater(Control.GetLabel($PARAM[rail]1),1)"
+    for i, slots in enumerate(((0, 1), (2,), (3,), (4,), (5, 6))):
+        test = " | ".join(f"Integer.IsEqual(ListItem.CurrentItem,Control.GetLabel($PARAM[rail]{s}))"
+                          for s in slots)
+        initial = f"String.IsEqual(ListItem.CurrentItem,{i+1})"
+        if i == 4:
+            initial = f"[{initial} | String.IsEqual(ListItem.CurrentItem,6)]"
+        motion += tile_entry(i, f"[[!{shifted} + {initial}] | [{shifted} + [{test}]]]")
+    return motion
+
+
+def glass_source(active):
+    # The incoming page must never inherit the outgoing home image.
+    prop = {0: "Abyss.Glass", "Shows": "Abyss.ShowsGlass", 9: "Abyss.GuideGlass"}.get(active, "Abyss.LibraryGlass")
+    return f"Window(Home).Property({prop})"
+
+
+def top_bar(buttons, *, active):
+    glass = img(f"$VAR[AbyssRibbon{active}]", 0, 0, 1920, 125, extra="<fadetime>140</fadetime>")
+    fallback = f"String.IsEmpty({glass_source(active)})"
+    body = header_clock(fallback, decorate=home_button if active == 0 else None)
     for i, (cid, icon, action, links) in enumerate(buttons):
-        x = 46 + 58*i
-        body += img("round", x-2, 21, 51, 51, WHITE, f"Control.HasFocus({cid})")
-        body += btn(cid, "", x, 23, 47, 47, action, links, icon=icon, color="AFFFFFFF", focus="FF101115")
-    return body
+        button = header_button(cid, icon, 46 + 58*i, action, links, fallback)
+        body += home_button(icon.lower(), 0, button) if active == 0 else button
+    return (group(drop(0) + glass) if active == 0 else glass) + body
 
 
-def header(active, down, defs=None):
-    # The current tab is a label, never a stop for the remote.
-    base = {2: 8600, 7: 8700}.get(active, 8100)
+def page_test(base, active, value):
+    focus = f"ControlGroup({base+2}).HasFocus"
+    return (f"[[{focus} + String.IsEqual(Window(Home).Property(Abyss.NavPage),{value})] | "
+            f"[!{focus} + String.IsEqual(Window(Home).Property(Abyss.Page{active}),{value})]]")
+
+
+def header_variables():
+    xml = ""
+    for i, (_, title, _) in enumerate(TABS):
+        text = f"Window(Home).Property(Abyss.NavTitle{i})"
+        xml += (f'<variable name="AbyssTabText{i}"><value condition="!String.IsEmpty({text})">$INFO[{text}]</value>'
+                f'<value>{loc(title)}</value></variable>')
+    # Even the widest labels fit three per page. Switch the glass on the
+    # very same frame as the focus, without any artwork work on a keypress.
+    # Both the show shelf and Kodi's video library select tab 2. They
+    # have distinct backgrounds, including while one fades into the other.
+    for ribbon in (*HEADER_IDS, "Shows"):
+        active = 2 if ribbon == "Shows" else ribbon
+        base = HEADER_IDS[active]
+        xml += f'<variable name="AbyssRibbon{ribbon}">'
+        for page in range(1, (len(TABS)+2)//3):
+            xml += (f'<value condition="{page_test(base, active, page)}">'
+                    f'$INFO[{glass_source(ribbon)},,.{page}.png]</value>')
+        xml += f'<value>$INFO[{glass_source(ribbon)}]</value></variable>'
+    return xml
+
+
+def tab_button(item, active, cid=None):
+    tab = control("button", 0, 0, "auto", 48, item, cid)
+    tab = tab.replace('<width>auto</width>', '<width min="80" max="220">auto</width>')
+    return tab_type(tab, home=True, active=active)
+
+
+def header(active, down, defs=None, *, shows=False):
+    base = HEADER_IDS[active]
     body = top_bar(((base, "Menu", "ActivateWindow(1120)", nav(base+2, base+1, 0, down)),
-                    (base+1, "Search", "ActivateWindow(1107)", nav(base, base+2, 0, down))))
-    widths = (151, 133, 142, 112, 125, 161, 119, 125, 153, 136, 107, 184, 153, 136, 185, 201, 149)
-    fixed = []
-    for i, (name, title, action) in enumerate(TABS):
-        # Short labels should not occupy as much space as Music or Collections.
-        width = widths[i]
-        items = ""
+                    (base+1, "Search", "ActivateWindow(1107)", nav(base, base+2, 0, down))),
+                   active="Shows" if shows else active)
+    ready = "Window(Home).Property(Abyss.NavReady)"
+    backwards = "Integer.IsGreater(Window(Home).Property(Abyss.NavFrom),Window(Home).Property(Abyss.NavPage))"
+    tab_transition = "".join(
+        f'<animation type="Visible" condition="ControlGroup({base+2}).HasFocus + !Skin.HasSetting(Abyss.Reduce) + {when}">'
+        '<effect type="fade" start="0" end="100" time="105"/>'
+        f'<effect type="slide" start="{dx},0" time="150" tween="cubic" easing="out"/></animation>'
+        for dx, when in ((-23, backwards), (23, "!" + backwards)))
+    for i, (name, _, action) in enumerate(TABS):
         show = enabled("Tab", i)
         if i == active:
-            # Symmetric inset. The 2x mask is the exact size of the tab at 2160p.
-            # Travel between tab centres only on a deliberate tab change.
-            # No animation between pages or across a customised order.
-            moves = ""
-            for source in range(active//6*6, min(len(TABS), active//6*6+6)):
-                if source == active:
-                    continue
-                dx = sum(widths[:source])-sum(widths[:active]) + (widths[source]-width)//2
-                test = (f"String.IsEqual(Window(Home).Property(Abyss.TabMove),{source}-{active})"
-                        " + String.IsEmpty(Skin.String(Abyss.TabOrder0))")
-                moves += (f'<animation effect="slide" start="{dx},0" time="175" tween="cubic" '
-                          f'easing="out" condition="{test}">Visible</animation>')
-            items += group(img(f"tab-active-{width-6}", 3, 0, width-6, 43, "FFF5F5F7", extra=moves) +
-                           label(loc(title), 0, 0, width, 43, 18, "FF121212", "center"), w=width, h=43, cid=base+10+i)
+            # Disabled buttons keep native text measurement without adding a remote stop.
+            actions = ""
+            extra = ('<enable>false</enable><disabledcolor>FF121212</disabledcolor>'
+                     '<texturenofocus border="24,0,24,0" colordiffuse="FFF5F5F7">abyss/tab-active.png</texturenofocus>'
+                     '<texturefocus/>')
         else:
             actions = f"ActivateWindow({action})"
-            if active in (1, 7) and action.startswith("Videos,"):
+            if active in (1, 7, 8, 11) and action.startswith("Videos,"):
                 actions = f"Container.Update({action.split(',')[1]},replace)"
             extra = ""
             if name in PROVIDERS:
@@ -155,7 +250,7 @@ def header(active, down, defs=None):
                 actions = ""
             if i in (1, 2):
                 has = "Library.HasContent(" + ("movies" if i == 1 else "tvshows") + ")"
-                empty = ("Container.Update(sources://video/,replace)" if active in (1, 7)
+                empty = ("Container.Update(sources://video/,replace)" if active in (1, 7, 8, 11)
                          else "ActivateWindow(Videos,sources://video/,return)")
                 if i == 2:
                     actions = "ActivateWindow(1126)"
@@ -163,49 +258,51 @@ def header(active, down, defs=None):
                          f'<onclick condition="!{has}">{empty}</onclick>')
                 if i == 1:
                     extra += f'<onclick condition="{has}">Container.SetViewMode(51)</onclick>'
-                if active in (1, 7):
+                if active in (1, 7, 8, 11):
                     if i == 1:
                         extra += f'<onclick condition="{has}">SetFocus(51)</onclick>'
                     extra += f'<onclick condition="!{has}">SetFocus(50)</onclick>'
                 actions = ""
-            actions = [f"SetProperty(Abyss.TabMove,{active}-{i},home)", actions]
-            items += btn(base+10+i, loc(title), 0, 0, width, 43, actions, "", show,
-                         align="center", extra=extra + "<scroll>true</scroll>", size=18, color="ADFFFFFF",
-                         focus=WHITE, ring=True)
-        items = tab_type(items, home=True)
+            extra += ('<texturefocus border="24,0,24,0" colordiffuse="FFF5F5F7">'
+                      'abyss/tab-focus.png</texturefocus><texturenofocus/>')
+            actions = tag("onclick", actions) if actions else ""
+        page = f"Window(Home).Property(Abyss.Page{i})"
+        on_page = page_test(base, active, page)
+        # A newly enabled tab must wait for its own width and page assignment.
+        shown = (f'{show} + [String.IsEmpty({ready}) | String.IsEqual({ready},native) | '
+                 f'[String.Contains({ready},/{i}/) + {on_page}]]')
+        text = (tab_transition + tag("label", f"$VAR[AbyssTabText{i}]") +
+                '<align>center</align><aligny>center</aligny><font>abyss18</font>'
+                '<textoffsetx>26</textoffsetx>')
+        shadow = "00000000" if i == active else "38000000"
+        item = (f'<visible allowhiddenfocus="{show}">{shown}</visible>'
+                '<onfocus>SetProperty(Abyss.NavFrom,$INFO[Window(Home).Property(Abyss.NavPage)],home)</onfocus>'
+                f'<onfocus>SetProperty(Abyss.NavPage,$INFO[{page}],home)</onfocus>'
+                + text + actions + extra + '<textcolor>E0FFFFFF</textcolor>'
+                f'<focusedcolor>FFF5F5F7</focusedcolor><shadowcolor>{shadow}</shadowcolor>')
         if defs is not None:
-            defs[f"Tab{active}{name}"] = items
-            # A horizontal grouplist overwrites its children's left/right
-            # actions. Position the tabs within a page and scroll whole pages.
-            x = sum(widths[i//6*6:i])
-            if i != active:
-                left = i-2 if i-1 == active else i-1
-                right = i+2 if i+1 == active else i+1
-                links = nav(base+10+left if left >= 0 else base+1,
-                            base+10+right if right < len(TABS) else base, 0, down)
-                items = items.replace("</control>", links + "</control>", 1)
-            fixed.append(items.replace("<left>0</left>", tag("left", x), 1))
+            defs[f"Tab{active}{name}"] = tab_button(item, i == active, base+10+i)
+            # Kodi offsets a hard shadow by (+1,+1). Spread it over adjacent
+            # pixels using the same native glyphs, wrapping and page motion.
+            shade = (visible(shown) + text + '<enable>false</enable><texturefocus/><texturenofocus/>'
+                     '<disabledcolor>18000000</disabledcolor><shadowcolor>7C000000</shadowcolor>')
+            defs[f"Shade{active}{name}"] = tab_button(shade, i == active)
     if defs is not None:
-        # sizeTabs() divides the 17 default destinations into 6 / 6 / 5.
-        # Scroll a whole page at a time.
-        pages = ""
-        for page, start in enumerate(range(0, len(TABS), 6)):
-            pages += group("".join(fixed[start:start+6]), w=824, h=44, cid=base+40+page)
-        defs[f"Pages{active}"] = pages
-        defs[f"CustomTabs{active}"] = ordered("Tab", f"Tab{active}")
-    items = (f'<include condition="String.IsEmpty(Skin.String(Abyss.TabOrder0))">AbyssPages{active}</include>'
-             f'<include condition="!String.IsEmpty(Skin.String(Abyss.TabOrder0))">AbyssCustomTabs{active}</include>')
-    body += control("grouplist", 548, 25, 824, 44, nav(base+1, base, 0, down) +
-                    '<defaultcontrol always="true">0</defaultcontrol><orientation>horizontal</orientation>'
-                    '<align>center</align><scrolltime tween="cubic" easing="out">220</scrolltime>' + items, base+2)
-    for x, icon, direction in [(512, "Left", "Previous"), (1386, "Right", "Next")]:
-        body += img("Chevron" + icon, x, 35, 22, 22, "DCFFFFFF",
-                    f"Container({base+2}).Has{direction}")
+        for kind in ("Tab", "Shade"):
+            defs[f"{kind}s{active}"] = ordered("Tab", f"{kind}{active}")
+    # Centre whole pages. No fractional distribution of leftover space between tabs.
+    rail = ('<orientation>horizontal</orientation><align>center</align><itemgap>6</itemgap>'
+            '<animation effect="fade" start="100" end="0" time="1" '
+            'condition="!String.IsEmpty(Window(Home).Property(Abyss.Worker)) + '
+            'String.IsEmpty(Window(Home).Property(Abyss.NavReady))">Conditional</animation>')
     if active == 0:
-        if defs is not None:
-            defs["Pages0"] = home_destinations(defs["Pages0"])
-        return home_destinations(body)
-    return body
+        rail += drop(0)
+    body += control("grouplist", 549, 23, 820, 48,
+                    rail + f'<enable>false</enable><include>AbyssShades{active}</include>')
+    body += control("grouplist", 550, 23, 820, 48, nav(base+1, base, 0, down) +
+                    '<defaultcontrol always="true">0</defaultcontrol>' + rail +
+                    f'<include>AbyssTabs{active}</include>', base+2)
+    return home_destinations(body) if active == 0 else body
 
 
 def art(prefix, *names):
@@ -247,13 +344,10 @@ def backdrop():
     # remains on screen while the next fanart is being loaded.
     fade = ('<include condition="Skin.HasSetting(Abyss.Reduce)">AbyssFade125</include>'
             '<include condition="!Skin.HasSetting(Abyss.Reduce)">AbyssFade220</include>')
-    back = img("$VAR[AbyssBackdrop]", 294, 0, 1920, 1080, aspect="scale", extra=fade)
-    # One precomposed shade replaces three full-width translucent layers.
-    # Scale the fanart together with its left mask. The lower shade rises
-    # independently, without stretching the image or dimming the menu.
-    layers = back + img("hero-shade", 0, 0, 1920, 1080)
-    return (img("hero-shade", 0, -24, 328, 897, test=SCROLLER, aspect="scale")
-            + group(shift("zoom", 83, center="1920,0") + shift("slide", "0,-24") + layers)
+    back = img("$VAR[AbyssBackdrop]", 0, 0, 1920, 1080, aspect="scale", extra=fade)
+    # Keep both edges covered as the second row rises. Shade only from below.
+    layers = back + img("floor", 0, -160, 1920, 1240)
+    return (group(shift("slide", "0,-24") + layers)
             + group(shift("slide", "0,-898") + img("floor", 0, 1080, 1920, 278)
                     + img("colors/white.png", 0, 1358, 1920, 620, "FF080A0E"), SCROLLER))
 
@@ -310,7 +404,7 @@ def hero(cid):
     copy = first(art(p, "clearlogo", "tvshow.clearlogo"),
                  lambda t, c: img(t, 99, LOGO_TOP, 493, 119, test=c, aspect="keep"),
                  lambda c: label(f"[B]$INFO[{p}.Label][/B]", 99, LOGO_TOP-30, 1060, 147, 55, test=c))
-    copy = group('<include>AbyssScaleLogo</include>' + copy)
+    copy = group('<include>AbyssScaleLogo</include>' + copy_entry(86, 59) + copy)
     facts = ""
     for kind, title, size in (("movie", 20338, 60), ("episode", 20359, 86), ("tvshow", 20364, 76)):
         facts += badge(f"[UPPERCASE]{loc(title)}[/UPPERCASE]", size, f"String.IsEqual({p}.DBType,{kind})", True)
@@ -319,9 +413,21 @@ def hero(cid):
                    test=f"!String.IsEmpty({p}.Genre)")
     facts += rating_badge(p)
     copy += control("grouplist", 99, LOGO_TOP+115, 1560, 46,
-                    "<orientation>horizontal</orientation><itemgap>12</itemgap>" + facts + format_badges(p))
-    copy += synopsis("Home", 99, LOGO_TOP+162, "FFF1F1F1")
-    return copy
+                    "<orientation>horizontal</orientation><itemgap>12</itemgap>" +
+                    copy_entry(122, 67) + facts + format_badges(p))
+    copy += synopsis("Home", 99, LOGO_TOP+162, "FFF1F1F1", extra=copy_entry(155, 72))
+    # Kodi reports a single movement frame, even when a short shelf wraps.
+    # Seed that frame, then ease the entire copy in together. Never reverse
+    # the previous slide when another key arrives during the transition.
+    step = (f"Control.HasFocus({cid}) + [Container({cid}).OnNext | Container({cid}).OnPrevious]"
+            " + !Skin.HasSetting(Abyss.Reduce)")
+    return (f'<animation type="Conditional" condition="{step}" reversible="false">'
+            '<effect type="slide" end="22,0" time="0"/>'
+            '<effect type="fade" end="40" time="0"/></animation>'
+            f'<animation type="Conditional" condition="![{step}]" reversible="false">'
+            '<effect type="slide" start="22,0" end="0,0" time="360" tween="cubic" easing="out"/>'
+            '<effect type="fade" start="40" end="100" time="360" tween="quadratic" easing="out"/>'
+            '</animation>' + copy)
 
 
 def tile_art():
@@ -349,18 +455,18 @@ def tile(focused, cid):
     out = tile_art()
     if not focused:
         out += img("corner", 0, 0, 329, 185, "33000000", border=14)
-    title = "[B]$INFO[ListItem.Label][/B]" if focused else "$INFO[ListItem.Label]"
-    out += label(title, 0, 191, 329, 43, 18, WHITE if focused else "BFFFFFFF",
+    out += label("[B]$INFO[ListItem.Label][/B]", 0, 191, 329, 43, 18, WHITE if focused else "D9FFFFFF",
                  test=f"String.IsEqual(Window(Home).Property(Abyss.Row),{cid}) | {SCROLLER}",
                  extra="<scroll>true</scroll>" if focused else "")
-    return out
+    return group(f'<include content="AbyssTileEntry"><param name="rail" value="{cid}"/></include>' + out,
+                 w=329, h=238)
 
 
 def edges(cid):
     # Keep the outline outside the list's clipping rectangle.
     return "".join(img("tab-ring", 102 + 345*i, 15, 339, 195, WHITE,
                        f"{SCROLLER} + Control.HasFocus({cid}) + Container({cid}).Position({i+1})",
-                       border=22) for i in range(5))
+                       extra=f"<include>AbyssEdgeEntry{i}</include>", border=22) for i in range(5))
 
 
 def arrows(cid, top):
@@ -410,7 +516,8 @@ def row_heading(cid, title, defs):
     defs[f"Still{cid}"] = effects.replace(f'time="{ROW_MS}"', 'time="0"').replace('time="105"', 'time="0"')
     title = f"[B]{loc(title)}[/B]"
     return label(title, 99, 715, 1400, 54, 28, test=f"!{SCROLLER}",
-                 extra=(f'<include condition="!Skin.HasSetting(Abyss.Reduce)" content="AbyssRoll{cid}">'
+                 extra=('<include>AbyssHeadingEntry</include>'
+                        f'<include condition="!Skin.HasSetting(Abyss.Reduce)" content="AbyssRoll{cid}">'
                         '<param name="slot" value="$PARAM[slot]"/></include>'
                         f'<include condition="Skin.HasSetting(Abyss.Reduce)" content="AbyssStill{cid}">'
                         '<param name="slot" value="$PARAM[slot]"/></include>' ))
@@ -451,7 +558,8 @@ def scroll_heading(title, cid, active):
                     extra=f'<animation effect="fade" condition="!{active}" start="100" end="76" '
                           'time="100">Conditional</animation>')
     heading += arrows(cid, -29)
-    return group(heading, f"{SCROLLER} + [{active} | !String.IsEmpty(Control.GetLabel(5190))]")
+    return group("<include>AbyssHeadingEntry</include>" + heading,
+                 f"{SCROLLER} + [{active} | !String.IsEmpty(Control.GetLabel(5190))]")
 
 
 def empty_library(empty):
@@ -483,9 +591,21 @@ def empty_library(empty):
 
 def home(defs):
     row_geometry(defs)
+    fast = "String.IsEqual(Window(Home).Property(Abyss.QuickHome),1)"
+    defs["HeadingEntry"] = (enter("full", 188, 262, y=12, fade=225, shared=True)
+                            + enter("tab", 76, 145, y=5, fade=125, shared=True))
+    defs["TileEntry"] = tile_cascade()
+    for i in range(5):
+        defs[f"EdgeEntry{i}"] = tile_entry(i)
     details = ""
-    bg = group(panel(), "Control.IsVisible(515) | String.IsEmpty(Control.GetLabel(5192))")
-    bg += group(backdrop(), '!Control.IsVisible(515)')
+    # Keep a painted surface under the fanart while it fades in. Never
+    # fade the whole window through black on a return from another tab.
+    bg = group(panel(), "Control.IsVisible(515) | String.IsEmpty(Control.GetLabel(5192)) | "
+               "!String.IsEmpty(Window(Home).Property(Abyss.Entry))")
+    bg += group(f'<animation effect="fade" condition="!{fast}" start="0" end="100" '
+                'time="738" tween="quadratic" easing="out">WindowOpen</animation>'
+                f'<animation effect="fade" condition="{fast}" start="55" end="100" '
+                'time="380">WindowOpen</animation>' + backdrop(), '!Control.IsVisible(515)')
     content = control("label", -100, 0, 1, 1, "<label>$VAR[AbyssBackdrop]</label><textcolor>00FFFFFF</textcolor>", 5192)
     content += control("label", -100, 0, 1, 1, "<label>$VAR[AbyssActivePlot]</label><textcolor>00FFFFFF</textcolor>", 5193)
 
@@ -523,7 +643,9 @@ def home(defs):
                               'time="115">Conditional</animation>')
         body += (f'<include condition="!Skin.HasSetting(Abyss.Reduce)">AbyssOpacity{cid}</include>'
                  f'<include condition="Skin.HasSetting(Abyss.Reduce)">AbyssShort{cid}</include>')
-        body += (f'<animation effect="fade" condition="{SCROLLER} + !{active}" start="100" end="83" '
+        body += ('<animation effect="fade" condition="!String.IsEmpty(Window(Home).Property(Abyss.Entry)) + '
+                 '!Skin.TimerIsRunning(abyssentry)" start="100" end="0" time="0">Conditional</animation>'
+                 f'<animation effect="fade" condition="{SCROLLER} + !{active}" start="100" end="83" '
                  'time="110">Conditional</animation>')
         for kind in ("itemlayout", "focusedlayout"):
             body += f'<{kind} width="345" height="238">{tile(kind=="focusedlayout", cid)}</{kind}>'
@@ -543,16 +665,18 @@ def home(defs):
             show += f" + [Integer.IsGreater(Container({cid}).NumItems,0) | Container({cid}).IsUpdating]"
         defs["Row" + row] = (f'<control type="group" id="{5400+i}">' + geometry("Origin")
                              + tag("width", 1920) + tag("height", 262) + visible(show)
-                             + scroll_heading(title, cid, active) + rail + edges(cid)
+                             + scroll_heading(title, cid, active) + visible_tiles(cid) + rail + edges(cid)
                              + '</control>')
     content += group(shift("slide", "0,-308") + details)
-    content += group("".join(arrows(5100+i, 726) for i in range(len(ROWS))), f"!{SCROLLER}")
+    content += group("<include>AbyssHeadingEntry</include>" + "".join(
+        arrows(5100+i, 726) for i in range(len(ROWS))), f"!{SCROLLER}")
     for y, icon, name in ((687, "Up", "Previous"), (1027, "Down", "Next")):
         content += control("label", -100, 0, 1, 1, tag("label", f"$VAR[Abyss{name}]") +
                            "<font>abyss16</font><textcolor>00FFFFFF</textcolor>",
                            5190 if icon == "Up" else 5191)
         content += img("Chevron" + icon, 99, y+7, 19, 19, MUTED,
-                       f"!{SCROLLER} + !String.IsEmpty(Control.GetLabel({5190 if icon == 'Up' else 5191}))")
+                       f"!{SCROLLER} + !String.IsEmpty(Control.GetLabel({5190 if icon == 'Up' else 5191}))",
+                       extra="<include>AbyssHeadingEntry</include>")
     rows = ordered("Row", "Row")
     defs["Instant"] = "<scrolltime>1</scrolltime>"
     content += ('<control type="grouplist" id="510"><left>0</left><width>1920</width>' +
@@ -567,8 +691,17 @@ def home(defs):
     hide = ('<animation effect="fade" condition="Window.IsVisible(movieinformation)" '
             'start="100" end="0" time="42">Conditional</animation>')
     setup = ('<menucontrol>8100</menucontrol>'
+             f'<onload condition="{fast}">SetProperty(Abyss.Entry,tab,home)</onload>'
+             f'<onload condition="!{fast}">SetProperty(Abyss.Entry,full,home)</onload>'
+             '<onload>ClearProperty(Abyss.QuickHome,home)</onload>'
+             '<onunload>ClearProperty(Abyss.Entry,home)</onunload>'
              f'<onload condition="{SCROLL_SETTING}">SetProperty(Abyss.ScrollLayout,true,home)</onload>'
              f'<onload condition="!{SCROLL_SETTING}">ClearProperty(Abyss.ScrollLayout,home)</onload>'
              '<onload condition="Skin.HasSetting(Abyss.Reduce)">Skin.Reset(Abyss.Reduce)</onload>'
              '<onload>RunScript(skin.abyss,glass)</onload>')
-    return window(510, bg + group(hide + content + header(0, 510, defs)), extra=setup)
+    # WindowOpen runs before onload. Mask the cached frame until Kodi has
+    # evaluated the entry conditions, leaving an existing header in place.
+    start = '<animation effect="fade" start="0" end="100" time="112">WindowOpen</animation>'
+    chrome = group(f'<animation condition="!{fast}" effect="fade" start="0" end="100" '
+                   'time="112">WindowOpen</animation>' + header(0, 510, defs))
+    return window(510, bg + group(hide + group(start + content) + chrome), extra=setup)

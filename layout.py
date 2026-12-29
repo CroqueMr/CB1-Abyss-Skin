@@ -3,6 +3,8 @@
 from xml.sax.saxutils import escape
 
 from abyss.excerpt import BOXES
+from abyss.header_metrics import (CLOCK_FORMATS, CLOCK_RIGHT, PROFILE_GAP, PROFILE_MAX, PROFILE_MIN,
+                                  PROFILE_PADDING)
 
 GREEN = "FF72E79D"
 WHITE = "FFF5F6F7"
@@ -59,17 +61,17 @@ def rail_edge(x, height):
     return img("colors/white.png", x, 0, 1, height, "1DA0C1EB")
 
 
-def label(text, x, y, w, h, size=21, color=WHITE, align="left", test="", extra=""):
+def label(text, x, y, w, h, size=21, color=WHITE, align="left", test="", extra="", shadow="00000000"):
     return control("label", x, y, w, h, visible(test) + tag("label", loc(text)) +
                    f"<font>abyss{size}</font><align>{align}</align><aligny>center</aligny>"
-                   f"<textcolor>{color}</textcolor><shadowcolor>00000000</shadowcolor>" + extra)
+                   f"<textcolor>{color}</textcolor><shadowcolor>{shadow}</shadowcolor>" + extra)
 
 
-def synopsis(view, x, y, color=WHITE, test="", auto_height=False):
+def synopsis(view, x, y, color=WHITE, test="", auto_height=False, extra=""):
     width, height, size, _ = BOXES[view]
     body = (visible(test) + tag("label", f"$VAR[Abyss{view}Plot]") + tag("font", f"abyss{size}") +
             tag("textcolor", color))
-    box = control("textbox", x, y, width, height, body)
+    box = control("textbox", x, y, width, height, body + extra)
     if auto_height:
         box = box.replace(tag("height", height), f'<height min="1" max="{height}">auto</height>', 1)
     return box
@@ -102,11 +104,10 @@ def nav(left, right, up, down):
 
 
 def btn(cid, text, x, y, w, h, action, links, test="", icon="", extra="", color=WHITE,
-        align="left", size=21, focus=WHITE, icon_x=None, offset=45, ring=False, surface=""):
+        align="left", size=21, focus=WHITE, icon_x=None, offset=45, surface=""):
     actions = [action] if isinstance(action, str) else action
-    highlight = (f'<texturefocus colordiffuse="FFF5F5F7">abyss/tab-focus-{w}.png</texturefocus>'
-                 if ring else "<texturefocus/>")
-    if not ring and focus == WHITE:
+    highlight = "<texturefocus/>"
+    if focus == WHITE:
         highlight = '<texturefocus border="12" colordiffuse="1FFFFFFF">abyss/corner.png</texturefocus>'
         if color == WHITE:
             color = "FFC4C6CC"
@@ -137,11 +138,70 @@ def window(default, body, dialog=None, extra=""):
             + extra + '<controls>' + body + '</controls></window>')
 
 
-def tab_type(xml, *, home=False):
+def header_surface(x, y, width, fallback=""):
+    # Static windows and uncached art use the renderer's no-art glass.
+    texture = "header-icon" if width == 48 else "header-clock"
+    tint = "$VAR[AbyssGlassLeft]" if width == 48 and x < 960 else "$VAR[AbyssGlassRight]"
+    return (img("tab-active", x, y, width, 48, tint, fallback, border="24,0,24,0")
+            + img(texture, x-15, y-15, width+30, 80, test=fallback, border="39,0,39,0"))
+
+
+PROFILE_VISIBLE = "System.HasLoginScreen | Integer.IsGreater(System.ProfileCount,1)"
+
+
+def profile_backdrop(clock_x, y, fallback=""):
+    # Let Kodi size the background to its own typeface on native windows.
+    # This disabled, inkless control measures only. It cannot take focus.
+    def layer(texture, height, margin, radius, color):
+        inset = PROFILE_PADDING//2 + margin
+        left = clock_x - PROFILE_GAP - PROFILE_MAX - margin
+        width = PROFILE_MAX + 2*margin
+        measure = (f'<control type="button"><width min="{PROFILE_MIN+2*margin}" max="{width}">auto</width>'
+                   f'<height>{height}</height><font>abyss19</font><textoffsetx>{inset}</textoffsetx>'
+                   '<label>$INFO[System.ProfileName]</label><enable>false</enable>'
+                   '<disabledcolor>00000000</disabledcolor><shadowcolor>00000000</shadowcolor>'
+                   f'<texturefocus/><texturenofocus border="{radius},0,{radius},0" colordiffuse="{color}">'
+                   f'abyss/{texture}.png</texturenofocus></control>')
+        return control("grouplist", left, y-margin, width, height,
+                       "<orientation>horizontal</orientation><align>right</align>" + measure)
+    return group(layer("tab-active", 48, 0, 24, "$VAR[AbyssGlassRight]")
+                 + layer("header-clock", 80, 15, 39, "FFFFFFFF"), fallback)
+
+
+def clock_face(width, right, y, fallback, profile, decorate=None):
+    x = right - width
+    body = header_surface(x, y, width, fallback)
+    body += label("[B]$INFO[System.Time][/B]", x, y, width, 48, 19, "E0FFFFFF", "center", shadow="7C000000")
+    if decorate:
+        body = decorate("clock", width, body)
+    if profile:
+        show = f"[{PROFILE_VISIBLE}] + {fallback}" if fallback else PROFILE_VISIBLE
+        account = profile_backdrop(x, y, show)
+        account += label("$INFO[System.ProfileName]", x-PROFILE_GAP-PROFILE_MAX+24, y, PROFILE_MAX-PROFILE_PADDING,
+                         48, 19, WHITE, "right", PROFILE_VISIBLE, shadow="7C000000")
+        account += img("Users", x-PROFILE_GAP-44, y+12, 24, 24, WHITE, PROFILE_VISIBLE)
+        body += decorate("profile", width, account) if decorate else account
+    return body
+
+
+def header_clock(fallback="", *, right=CLOCK_RIGHT, y=23, profile=True, decorate=None):
+    return "".join(group(clock_face(width, right, y, fallback, profile, decorate), test)
+                   for width, test in CLOCK_FORMATS)
+
+
+def header_button(cid, icon, x, action, links, fallback=""):
+    focused = f"Control.HasFocus({cid})"
+    return (header_surface(x, 23, 48, fallback)
+            + img("round", x-2, 21, 52, 52, "FFF5F5F7", focused)
+            + img(icon, x+11, 35, 26, 26, "7C000000", "!" + focused)
+            + btn(cid, "", x, 23, 48, 48, action, links, icon=icon, color="E0FFFFFF", focus="FF101115"))
+
+
+def tab_type(xml, *, home=False, active=False):
     # The bundled Google Sans Semibold is a Latin subset. Keep Kodi's full
     # fallback coverage for other languages and preserve the home pill size.
     latin = "String.IsEqual(System.Language,French) | String.StartsWith(System.Language,English)"
-    face, size = ("Tab", 18) if home else ("Section", 21)
+    face, size = ("TabActive" if active else "Tab", 18) if home else ("Section", 21)
     return xml.replace(f"<font>abyss{size}</font>",
                        f'<include condition="{latin}">Abyss{face}Latin</include>'
                        f'<include condition="![{latin}]">Abyss{face}Default</include>')

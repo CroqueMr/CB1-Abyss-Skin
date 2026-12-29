@@ -3,19 +3,51 @@
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+from abyss.header_metrics import FILTER_ALPHA, MATRIX
 from layout import divider, group, img, label
 
 import variant
 
 
+NAMES = ("Ink", "Vert", "Altair", "Frost", "Boreal")
+
+
+def colors(name):
+    doc = ET.parse(variant.COLORS / (name + ".xml"))
+    return {a.get("name")[3:]: a.text for a in doc.findall("color") if a.get("name").startswith("CB1")}
+
+
+def header_colors():
+    # Native Kodi windows have no artwork worker. A flat field is unchanged
+    # by blur, so evaluate the same saturation matrix on the sheet locally.
+    xml = ""
+    for side, weight in (("Left", 1), ("Right", .4)):
+        xml += f'<variable name="AbyssGlass{side}">'
+        if side == "Right":
+            # The shelf art is already diffuse. Let it show through the clock
+            # and account reflection. Kodi treats an all-zero diffuse colour
+            # as unspecified, so use zero alpha with non-zero RGB.
+            xml += ('<value condition="Window.IsActive(music) | Window.IsActive(pictures) | '
+                    'Window.IsActive(videoplaylist) | Window.IsActive(musicplaylist) | '
+                    'Window.IsActive(favouritesbrowser)">00FFFFFF</value>')
+        for name in NAMES:
+            palette = colors(name)
+            top, bottom = (bytes.fromhex(palette[key])[1:] for key in ("Top", "Bottom"))
+            field = [b + (a-b)*weight for a, b in zip(top, bottom)]
+            result = [round(sum(v*k for v, k in zip(field, MATRIX[i:i+3]))) for i in (0, 4, 8)]
+            tint = bytes([FILTER_ALPHA] + [max(0, min(255, v)) for v in result]).hex().upper()
+            xml += f'<value condition="{variant.palette_active(name)}">{tint}</value>'
+        xml += '<value>00FFFFFF</value></variable>'
+    return xml
+
+
 def preview(x, y, visible="", *, selecting=False):
     pages = ""
-    for name in ("Ink", "Vert", "Altair", "Frost", "Boreal"):
+    for name in NAMES:
         caption = "Slate" if name == "Vert" else name
         active = (f"String.IsEqual(Container(3).ListItem.Label,{caption})" if selecting
                   else variant.palette_active(name))
-        doc = ET.parse(variant.COLORS / (name + ".xml"))
-        c = {a.get("name")[3:]: a.text for a in doc.findall("color") if a.get("name").startswith("CB1")}
+        c = colors(name)
         card = img("corner", 0, 0, 810, 480, c["Edge"], border=20)
         card += img("corner", 1, 1, 808, 478, c["Bottom"], border=20)
         card += img("sheet-wash", 1, 1, 808, 478, c["Top"], mask="round-mask")

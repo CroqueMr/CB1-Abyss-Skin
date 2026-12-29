@@ -4,9 +4,10 @@ from xml.etree import ElementTree as ET
 
 import scene
 import variant
-from cinema import art, first, format_badges, header
-from layout import (MUTED, WHITE, btn, control, divider, glass, group, img,
-                    label, motion, nav, synopsis, tag, visible)
+from abyss.header_metrics import LUEUR_GAIN, SHOW_TOOLS, VIDEO_TOOLS
+from cinema import HEADER_IDS, art, first, format_badges, glass_source, header
+from layout import (MUTED, WHITE, btn, control, divider, glass, group, header_button,
+                    header_surface, img, label, motion, nav, synopsis, tab_type, tag, visible)
 
 MOVIES = "[Container.Content(movies) | Container.Content(tvshows)]"
 FILM_LIST = "Control.IsVisible(50) + " + MOVIES
@@ -49,20 +50,23 @@ def video_view(view):
 
 
 def backdrop():
-    base = img("colors/white.png", 0, 0, 1920, 1080, scene.BLACK)
-    base += img("$INFO[ListItem.Art(fanart)]", 0, 0, 1920, 1080, "09FFFFFF",
-                f"![{FILM_LIST}]", aspect="scale", extra="<fadetime>220</fadetime>")
-    # Keep the selected artwork on the poster side, away from the table.
-    poster = img("$INFO[ListItem.Art(fanart)]", 0, -44, 1920, 1080, "1CFFFFFF",
-                 aspect="scale", extra="<fadetime>245</fadetime>")
-    poster += img("floor", 0, 0, 1920, 1036, scene.BLACK)
-    poster += img("left", 150, 0, 962, 1080, "BB000000", flipx=True)
-    poster += img("colors/white.png", 1112, 0, 808, 1080, "BB000000")
-    base += group(poster, FILM_LIST)
-    base += img("colors/white.png", 0, 0, 1920, 1080, scene.INK_VEIL)
-    root = "String.IsEmpty(Container.Content) + !Container.HasParent"
-    base += img("colors/white.png", 0, 0, 1920, 1080, "CB1Bottom", root)
-    return base + img("sheet-wash", 0, 0, 1920, 1080, "CB1Top", root)
+    return img(variant.LUEUR, 0, 0, 1920, 1080, "FF" + f"{LUEUR_GAIN:02X}"*3)
+
+
+def tool_glass(cid, tools=VIDEO_TOOLS):
+    x, y, width = tools[cid]
+    prop = glass_source("Shows" if tools is SHOW_TOOLS else 1)
+    return (header_surface(x, y, width, f"String.IsEmpty({prop})")
+            + img(f"$INFO[{prop},,.{cid}.png]", x-15, y-15, width+30, 80, test=f"!String.IsEmpty({prop})"))
+
+
+def library_tool(cid, text, icon, links, action="", test="", extra="", tools=VIDEO_TOOLS):
+    x, y, width = tools[cid]
+    button = btn(cid, text, x, y, width, 48, action, links, icon=icon, extra=extra,
+                 icon_x=18 if text else None, offset=50, size=18, color="E0FFFFFF", focus=scene.BUTTON_INK)
+    return group(tool_glass(cid, tools)
+                 + img("tab-active", x, y, width, 48, scene.PAPER, f"Control.HasFocus({cid})", border="24,0,24,0")
+                 + tab_type(button, home=True), test)
 
 
 def gallery(base):
@@ -86,11 +90,8 @@ def gallery(base):
             views.remove(node)
             frame.append(node)
             if node.get("content") == "TopBar":
-                frame.append(ET.fromstring(img("round", 41, 16, 50, 50, WHITE, "Control.HasFocus(8374)")))
-                arrow = btn(8374, "", 42, 13, 48, 57, "Action(Back)",
-                            "<onleft>9000</onleft>" + return_to_view, icon="ChevronLeft", color=MUTED,
-                            focus=scene.BUTTON_INK)
-                frame.append(ET.fromstring(arrow))
+                arrow = header_button(8374, "ChevronLeft", 34, "Action(Back)", "<onleft>9000</onleft>" + return_to_view)
+                frame.append(ET.fromstring(group(arrow)))
     shows = "Container.Content(tvshows) | Container.Content(seasons) | Container.Content(episodes)"
     sidebar = views.find("control[include='MediaMenuCommon']")
     shelf = sidebar.find("control[@id='9000']")
@@ -101,30 +102,31 @@ def gallery(base):
     sidebar.insert(2, ET.fromstring(divider(45, 98, 424)))
     chrome = backdrop()
     chrome += label("[B]$VAR[AbyssLibraryTitle][/B]", 100, 130, 1137, 62, 39, SECONDARY, test=TAB_ROOT)
+    chrome += group(tool_glass(8370), f"![{TAB_ROOT}]")
     chrome += btn(8370, "[B]$VAR[AbyssLibraryTitle][/B]", 92, 130, 1137, 62, "Action(Back)",
                   nav(9000, 8373, 8101, 51), f"![{TAB_ROOT}]", icon="ChevronLeft", icon_x=3, offset=54,
                   size=39, color="FFCECED1", focus=WHITE)
     chrome += group(img("round", 80, 133, 56, 56, scene.PAPER) +
                     img("ChevronLeft", 95, 148, 26, 26, scene.BUTTON_INK), "Control.HasFocus(8370)")
-    for cid, left, width in ((8373, 1426, 146), (8371, 1577, 185), (8372, 1771, 56)):
-        chrome += img("pill", left, 134, width, 54, scene.PAPER, f"Control.HasFocus({cid})", border=26)
-    chrome += btn(8373, 31737, 1438, 136, 146, 51, "Filter", nav(8370, 8371, 8101, 51),
-                  "Container.CanFilterAdvanced", icon="ListFilter", size=20, offset=33, color=SECONDARY, focus=scene.BUTTON_INK)
-    chrome += btn(8371, "$INFO[Container.SortMethod]", 1589, 136, 185, 51, "",
-                  nav(8373, 8372, 8101, 51), icon="ArrowDownUp", offset=33, size=20, color=SECONDARY, focus=scene.BUTTON_INK,
-                  extra=('<onclick condition="Control.IsEnabled(3)">SetProperty(Abyss.Sort,1)</onclick>'
-                         '<onclick condition="Control.IsEnabled(3)">SendClick(3)</onclick>'
-                         '<onclick condition="!Control.IsEnabled(3)">SetFocus(9000)</onclick>'))
-    chrome += btn(8372, "", 1777, 136, 43, 51, "",
-                  nav(8371, 8370, 8101, 51), icon="Rows3", color=SECONDARY, focus=scene.BUTTON_INK,
-                  extra=('<onclick condition="Control.IsVisible(51)">Container.SetViewMode(50)</onclick>'
-                         '<onclick condition="Control.IsVisible(50)">Container.SetViewMode(51)</onclick>'))
-    movies = "Container.Content(movies) | Container.Content(sets)"
-    files = f"![{shows}] + ![{movies}]"
-    tabs = [(1, movies, 8101), (2, shows, 8601), (7, files, 8701)]
-    up = "".join(f'<onup condition="{condition}">{cid}</onup>' for _, condition, cid in tabs)
+    chrome += library_tool(8373, 31737, "ListFilter", nav(8370, 8371, 8101, 51),
+                           "Filter", "Container.CanFilterAdvanced")
+    chrome += library_tool(8371, "$INFO[Container.SortMethod]", "ArrowDownUp", nav(8373, 8372, 8101, 51),
+                           extra=('<onclick condition="Control.IsEnabled(3)">SetProperty(Abyss.Sort,1)</onclick>'
+                                  '<onclick condition="Control.IsEnabled(3)">SendClick(3)</onclick>'
+                                  '<onclick condition="!Control.IsEnabled(3)">SetFocus(9000)</onclick>'))
+    chrome += library_tool(8372, "", "Rows3", nav(8371, 8370, 8101, 51),
+                           extra=('<onclick condition="Control.IsVisible(51)">Container.SetViewMode(50)</onclick>'
+                                  '<onclick condition="Control.IsVisible(50)">Container.SetViewMode(51)</onclick>'))
+    # Sets and music videos share MyVideoNav. Keep their own page selected
+    # instead of jumping to Movies or Files after activating the tab.
+    sets = "[Container.Content(sets) | String.StartsWith(Container.FolderPath,videodb://movies/sets/)]"
+    clips = "[Container.Content(musicvideos) | String.StartsWith(Container.FolderPath,videodb://musicvideos/)]"
+    movies = f"Container.Content(movies) + !{sets}"
+    files = f"![{shows}] + !Container.Content(movies) + !{sets} + !{clips}"
+    tabs = [(1, movies), (2, shows), (7, files), (8, sets), (11, clips)]
+    up = "".join(f'<onup condition="{condition}">{HEADER_IDS[i]+1}</onup>' for i, condition in tabs)
     chrome = chrome.replace("<onup>8101</onup>", up)
-    chrome += "".join(group(header(i, 8370), condition) for i, condition, _ in tabs)
+    chrome += "".join(group(header(i, 8370), condition, cid=HEADER_IDS[i]+9) for i, condition in tabs)
     # Keep the filter, sort and view controls reachable when the title is a label.
     to_tools = ('<onup condition="Control.IsVisible(8370)">8370</onup>'
                 '<onup condition="!Control.IsVisible(8370) + Container.CanFilterAdvanced">8373</onup>'
@@ -174,10 +176,10 @@ def show_gallery(video):
     ET.SubElement(poster, "onclick").text = "Action(Info)"
     ET.SubElement(poster, "content", target="videos", sortby="title", sortorder="ascending",
                   limit="0", browse="never").text = "videodb://tvshows/titles/"
-    body = backdrop() + header(2, 8370)
+    body = backdrop() + header(2, 8370, shows=True)
     body += label("[B]$LOCALIZE[31735][/B]", 100, 130, 1137, 62, 39, SECONDARY)
-    body += btn(8370, 14022, 1498, 136, 322, 51, "ActivateWindow(Videos,videodb://tvshows/titles/,return)",
-                nav(51, 51, 8601, 51), icon="Rows3", icon_x=22, offset=64, size=20)
+    body += library_tool(8370, 14022, "Rows3", nav(51, 51, 8601, 51),
+                         "ActivateWindow(Videos,videodb://tvshows/titles/,return)", tools=SHOW_TOOLS)
     return ('<window id="1126"><defaultcontrol>51</defaultcontrol><menucontrol>8370</menucontrol>'
             '<onload>RunScript(skin.abyss,glass)</onload><controls>' + body
             + ET.tostring(poster, encoding="unicode") + '</controls></window>')

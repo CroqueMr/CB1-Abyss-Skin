@@ -6,7 +6,8 @@ from xml.etree import ElementTree as ET
 import variant
 import library
 import preferences
-from layout import MUTED, WHITE, back_button, divider, group, img, label, rail_edge
+from layout import (CLOCK_FORMATS, MUTED, PROFILE_VISIBLE, WHITE, back_button, clock_face, divider, group,
+                    header_clock, img, label, profile_backdrop, rail_edge)
 
 # The startup redirect and the player overlay keep their own include graphs.
 NATIVE = {"Startup", "DialogPlayerProcessInfo"}
@@ -272,9 +273,37 @@ def style(root):
         put(sub, "left", "96")
         put(sub, "font", "abyss17")
         put(sub, "textcolor", MUTED)
-        for group in root.findall(".//control[@type='grouplist']"):
-            if group.findtext("right") == "20":
-                put(group, "right", "72")
+        rail = root.find(".//control[@type='grouplist'][right='20']")
+        if rail is not None:
+            put(rail, "right", "46")
+            identity = rail.find("control/control[label='$INFO[System.ProfileName]']/..")
+            if identity is not None:
+                put(identity, "visible", f"[{PROFILE_VISIBLE}] + !Player.HasMedia")
+                put(identity, "width", "340")
+                # The native rail supplies a 10 px gap before the clock.
+                identity.insert(list(identity).index(identity.find("control")), ET.fromstring(profile_backdrop(350, 23)))
+                name_label = identity.find("control[@type='label']")
+                name_label.remove(name_label.find("visible"))
+                put(name_label, "left", "30")
+                put(name_label, "top", "23")
+                put(name_label, "width", "252").attrib.clear()
+                put(name_label, "height", "48")
+                put(name_label, "font", "abyss19")
+                avatar = identity.find("control[@type='image']")
+                put(avatar, "top", "35")
+                put(avatar, "left", "294")
+                put(avatar, "width", "24")
+                put(avatar, "height", "24")
+                identity.append(ET.fromstring(img("Users", 294, 35, 24, 24, WHITE,
+                                                  "!Skin.HasSetting(show_profileavatar)")))
+            clock = rail.find("control[label='$INFO[System.Time]']")
+            if clock is not None:
+                for width, test in CLOCK_FORMATS:
+                    face = clock_face(width, width, 23, "", False)
+                    capsule = ET.fromstring(group(face, test, w=width, h=200))
+                    capsule.extend(clock.findall("animation"))
+                    rail.insert(list(rail).index(clock), capsule)
+                rail.remove(clock)
     elif name == "FileManagerPanel":
         put(root.find("definition/control"), "onup", "8320")
     elif name == "MediaMenuCommon":
@@ -452,17 +481,12 @@ def style(root):
 
 
 
-def shelf_background():
-    return (img("colors/white.png", 0, 0, 1920, 1080, "CB1Bottom")
-            + img("sheet-wash", 0, 0, 1920, 1080, "CB1Top"))
-
-
 def shelf_header():
-    head = img("kodi-white", 116, 43, 117, 34, aspect="keep")
+    head = library.backdrop() + img("kodi-white", 116, 43, 117, 34, aspect="keep")
     head += img("ChevronRight", 262, 50, 20, 20, "CB1Muted")
     for test, title in (("pictures", 1213), ("videoplaylist", 31065), ("musicplaylist", 31066), ("music", 2), ("favouritesbrowser", 1036)):
         head += label(title, 309, 30, 1200, 60, 25, "CB1Text", test=f"Window.IsActive({test})")
-    head += label("$INFO[System.Time]", 1530, 30, 274, 60, 22, "CB1Muted", "right")
+    head += header_clock(right=1804, y=36)
     head += divider(116, 118, 1688) + divider(116, 960, 1688)
     head += img("ArrowLeft", 116, 1000, 23, 23, "CB1Muted", "!Window.IsActive(favouritesbrowser)")
     head += label(33063, 155, 985, 430, 52, 20, "CB1Muted", test="!Window.IsActive(favouritesbrowser)")
@@ -500,7 +524,7 @@ def picture_strip(variants):
             tile += img("corner", 0, 0, 224, 142, "57000000", border=12)
         row.extend(ET.fromstring("<tile>" + tile + "</tile>"))
 
-    view = shelf_background() + shelf_header()
+    view = shelf_header()
     view += picture(116, 161, 1060, 545)
     view += img("FolderOpen", 565, 355, 154, 154, "CB1Muted", "ListItem.IsFolder")
     view += label("[B]$INFO[ListItem.Label][/B]", 1230, 298, 572, 62, 32, "CB1Text", extra="<scroll>true</scroll>")
@@ -597,7 +621,7 @@ def shelf_view(doc, variants, window):
     placeholder = img("ListPlus", 912, 368, 96, 96, "CB1Tool")
     placeholder += label("[B]$LOCALIZE[31726][/B]  ·  $LOCALIZE[504]", 310, 493, 1300, 68, 32, "CB1Text", "center")
     placeholder += label("$LOCALIZE[31734]   ›   $LOCALIZE[13347]", 310, 583, 1300, 58, 23, "CB1Muted", "center")
-    chrome = shelf_background() + shelf_header()
+    chrome = shelf_header()
     chrome += group(head, f"![{empty}]") + group(placeholder, empty)
     parent.insert(0, ET.fromstring(group(chrome)))
 
@@ -609,7 +633,7 @@ def empty_favourites(doc, variants):
     text.remove(text.find("bottom"))
     for attr, value in (("top", "517"), ("height", "145"), ("left", "500"), ("width", "920")):
         put(text, attr, value)
-    chrome = shelf_background() + shelf_header() + img("Heart", 911, 373, 98, 98, "CB1Tool")
+    chrome = shelf_header() + img("Heart", 911, 373, 98, 98, "CB1Tool")
     variants["AbyssNoFavourites"] = ET.fromstring(f'<include name="AbyssNoFavourites">{chrome}</include>')
     empty.remove(top)
     empty.insert(1, ET.fromstring("<include>AbyssNoFavourites</include>"))

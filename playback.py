@@ -2,7 +2,7 @@
 """Skin the music OSD using Kodi's native controls."""
 from xml.etree import ElementTree as ET
 
-from layout import GREEN, WHITE, btn, control, group, img, label, nav, tab_type, tag, window
+from layout import GREEN, WHITE, btn, control, group, header_clock, img, label, nav, tab_type, tag, window
 
 
 def music(xml):
@@ -14,7 +14,7 @@ def music(xml):
     canvas += img("kodi-white", 94, 70, 126, 36, aspect="keep")
     canvas += img("ChevronRight", 250, 79, 19, 19, "CB1Muted")
     canvas += label(2, 294, 58, 1100, 60, 25)
-    canvas += label("$INFO[System.Time(hh:mm)]", 1460, 58, 360, 60, 23, "CB1Muted", "right")
+    canvas += header_clock(right=1820, y=64)
     canvas += control("image", 135, 218, 650, 650,
                       '<texture diffuse="abyss/round-mask.png">$INFO[MusicPlayer.Cover]</texture>'
                       '<aspectratio align="center">keep</aspectratio>')

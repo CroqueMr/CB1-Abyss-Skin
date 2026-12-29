@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 
 import cinema
 import variant
+import palettes
 import layout
 import preferences
 import library
@@ -79,8 +80,8 @@ STRINGS = [
     ("Move down to shrink the artwork and see two rows.",
      "Descendez pour réduire le décor et voir deux rangées."),
     ("Choose how to browse your categories.", "Choisissez comment parcourir vos catégories."),
-    ("In Scroller, press Up on the first row or Back on any row to reach the tabs.",
-     "En mode Scroller, revenez aux onglets avec Haut sur la première rangée ou Retour sur toute rangée."),
+    ("In both modes, press Up on the first row or Back on any row to reach the tabs.",
+     "Dans les deux modes, Haut depuis la première rangée ou Retour depuis n’importe quelle rangée ramène aux onglets."),
     ("Who’s watching?", "Qui regarde ?"),
     ("More", "Plus"),
     ("About", "À propos"),
@@ -92,37 +93,37 @@ ROW_STRINGS = {
               "Jeweils eine Zeile. Das Hintergrundbild bleibt groß.",
               "Nach unten gehen, um zwei Zeilen anzuzeigen.",
               "Wie möchtest du deine Kategorien durchsuchen?",
-              "Im Scroller gelangst du mit Hoch in der ersten Zeile oder jederzeit mit Zurück zu den Tabs.", "Wer schaut zu?", "Mehr", "Über"),
+              "In beiden Modi gelangst du mit Hoch in der ersten Zeile oder jederzeit mit Zurück zu den Tabs.", "Wer schaut zu?", "Mehr", "Über"),
     "es_es": ("Filas de inicio", "Carrusel", "Desplazamiento",
               "Una fila a la vez. La imagen se mantiene grande.",
               "Baja para reducir la imagen y ver dos filas.",
               "Elige cómo recorrer las categorías.",
-              "Con desplazamiento, vuelve a las pestañas con Arriba en la primera fila o Atrás en cualquier fila.", "¿Quién está viendo?", "Más", "Acerca de"),
+              "En ambos modos, vuelve a las pestañas con Arriba en la primera fila o Atrás en cualquier fila.", "¿Quién está viendo?", "Más", "Acerca de"),
     "hu_hu": ("Kezdőlap sorai", "Körhinta", "Görgetés",
               "Egyszerre egy sor. A háttérkép nagy marad.",
               "Lefelé lépve a kép kisebb lesz, és két sor látszik.",
               "Válaszd ki, hogyan böngészel a kategóriák között.",
-              "Görgetéskor az első sorból a Fel, bármelyik sorból a Vissza gombbal térhetsz vissza a fülekhez.", "Ki nézi?", "Továbbiak", "Névjegy"),
+              "Mindkét módban az első sorból a Fel, bármelyik sorból a Vissza gombbal térhetsz vissza a fülekhez.", "Ki nézi?", "Továbbiak", "Névjegy"),
     "it_it": ("Righe della home", "Carosello", "Scorrimento",
               "Una riga alla volta. Lo sfondo resta grande.",
               "Scendi per ridurre lo sfondo e vedere due righe.",
               "Scegli come sfogliare le categorie.",
-              "Con lo scorrimento, torna alle schede con Su dalla prima riga o Indietro da qualsiasi riga.", "Chi sta guardando?", "Altro", "Informazioni"),
+              "In entrambe le modalità, torna alle schede con Su dalla prima riga o Indietro da qualsiasi riga.", "Chi sta guardando?", "Altro", "Informazioni"),
     "nl_nl": ("Rijen op startscherm", "Carrousel", "Scrollen",
               "Eén rij tegelijk. De achtergrond blijft groot.",
               "Ga omlaag om het beeld te verkleinen en twee rijen te zien.",
               "Kies hoe je door de categorieën wilt bladeren.",
-              "Bij scrollen ga je met Omhoog op de eerste rij of Terug op elke rij naar de tabbladen.", "Wie kijkt er?", "Meer", "Over"),
+              "In beide modi ga je met Omhoog op de eerste rij of Terug op elke rij naar de tabbladen.", "Wie kijkt er?", "Meer", "Over"),
     "pl_pl": ("Wiersze na start", "Karuzela", "Przewijanie",
               "Jeden wiersz naraz. Tło pozostaje duże.",
               "Przejdź w dół, by zmniejszyć obraz i zobaczyć dwa wiersze.",
               "Wybierz sposób przeglądania kategorii.",
-              "Podczas przewijania wrócisz do zakładek strzałką w górę w pierwszym wierszu lub przyciskiem Wstecz.", "Kto ogląda?", "Więcej", "Informacje"),
+              "W obu trybach wrócisz do zakładek strzałką w górę w pierwszym wierszu lub przyciskiem Wstecz.", "Kto ogląda?", "Więcej", "Informacje"),
     "ru_ru": ("Ряды на главной", "Карусель", "Прокрутка",
               "Один ряд. Изображение остаётся крупным.",
               "Нажмите вниз, чтобы уменьшить фон и увидеть два ряда.",
               "Выберите способ просмотра категорий.",
-              "При прокрутке нажмите «Вверх» в первом ряду или «Назад» в любом ряду, чтобы вернуться к вкладкам.", "Кто смотрит?", "Ещё", "О программе"),
+              "В обоих режимах нажмите «Вверх» в первом ряду или «Назад» в любом ряду, чтобы вернуться к вкладкам.", "Кто смотрит?", "Ещё", "О программе"),
 }
 
 
@@ -154,7 +155,8 @@ def build(base, dest):
     font = xml / "Font.xml"
     fonts = "".join(f"<font><name>abyss{size}</name><filename>NotoSans-Regular.ttf</filename>"
                     f"<size>{size}</size></font>" for size in (15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 36, 39, 42, 43, 45, 46, 53, 55))
-    fonts += "<font><name>abyssTab</name><filename>AbyssTabs.ttf</filename><size>17</size></font>"
+    fonts += "<font><name>abyssTab</name><filename>AbyssTabs.ttf</filename><size>18</size></font>"
+    fonts += "<font><name>abyssTabActive</name><filename>AbyssTabs.ttf</filename><size>17</size></font>"
     fonts += "<font><name>abyssSection</name><filename>AbyssTabs.ttf</filename><size>21</size></font>"
     fonts += "<font><name>abyssSectionIntl</name><filename>NotoSans-Regular.ttf</filename><size>21</size><style>bold</style></font>"
     font.write_text(font.read_text(encoding="utf-8").replace("</fontset>", fonts + "</fontset>"), encoding="utf-8")
@@ -187,22 +189,40 @@ def build(base, dest):
     defs = {f"Time{ms}": f'<scrolltime tween="circle" easing="out">{ms}</scrolltime>'
             for ms in (58, 105, 110, 113, 115, 130, cinema.ROW_MS, 260)}
     defs.update({f"Fade{ms}": f"<fadetime>{ms}</fadetime>" for ms in (125, 220)})
-    cinema.header(1, 8370, defs)
-    cinema.header(2, 8370, defs)
-    cinema.header(7, 8370, defs)
-    guide_top = cinema.header(3, 50, defs)
+    for active in (1, 2, 7, 8, 11):
+        cinema.header(active, 8370, defs)
+    guide_top = cinema.header(9, 50, defs)
     defs["SortMenu"] = library.sort_menu()
     defs["PaletteMenu"] = library.palette_menu()
     defs["SectionLatin"] = "<font>abyssSection</font>"
     defs["SectionDefault"] = "<font>abyssSectionIntl</font>"
     defs["TabLatin"] = "<font>abyssTab</font>"
     defs["TabDefault"] = "<font>abyss18</font>"
+    defs["TabActiveLatin"] = "<font>abyssTabActive</font>"
+    defs["TabActiveDefault"] = defs["TabDefault"]
     write(xml, "Home", cinema.home(defs))
     for name in ("DialogButtonMenu", "Custom_1107_SearchDialog"):
         write(xml, name, preferences.commands(base / "xml", name, "Search" in name))
     # Kodi's directory providers resolve asynchronously. Only repair missing
     # focus while the Home window itself owns input.
     timers = ET.parse(base / "xml/Timers.xml").getroot()
+    seek_includes = variant.seek(timers)
+    # A newly focused item must not replay the entrance during navigation.
+    entry = ET.SubElement(timers, "timer")
+    ET.SubElement(entry, "name").text = "abyssentry"
+    ET.SubElement(entry, "start").text = (
+        "!String.IsEmpty(Window(Home).Property(Abyss.Entry)) + "
+        "[Integer.IsGreater(ListItem.CurrentItem,0) | Control.IsVisible(515) | Control.HasFocus(8100) | "
+        "Control.HasFocus(8101) | ControlGroup(8102).HasFocus]")
+    ET.SubElement(entry, "onstart").text = "SetProperty(Abyss.EntryIndex,$INFO[ListItem.CurrentItem],home)"
+    ET.SubElement(entry, "stop").text = (
+        "!Window.IsActive(home) | Integer.IsGreaterOrEqual(Skin.TimerElapsedSecs(abyssentry),1) | "
+        "Control.HasFocus(8100) | Control.HasFocus(8101) | ControlGroup(8102).HasFocus | "
+        "Container(510).OnNext | Container(510).OnPrevious | "
+        "[Integer.IsGreater(Window(Home).Property(Abyss.EntryIndex),0) + "
+        "!Integer.IsEqual(ListItem.CurrentItem,Window(Home).Property(Abyss.EntryIndex))]")
+    ET.SubElement(entry, "onstop").text = "ClearProperty(Abyss.Entry,home)"
+    ET.SubElement(entry, "onstop").text = "ClearProperty(Abyss.EntryIndex,home)"
     for cid, check in [(516, "Control.IsVisible(515) + String.IsEmpty(System.CurrentControlID)"),
                        (510, "!Control.IsVisible(515) + [String.IsEmpty(System.CurrentControlID) | Control.HasFocus(516)]")]:
         timer = ET.SubElement(timers, "timer")
@@ -246,17 +266,21 @@ def build(base, dest):
              "[Window.IsActive(home) | Window.IsActive(videos)] + !System.HasActiveModalDialog")
     ET.SubElement(timer, "start").text = start
     ET.SubElement(timer, "stop").text = f"![{start}]"
-    for menu in (8100, 8600, 8700):
+    for menu in sorted(set(cinema.HEADER_IDS.values())):
         ET.SubElement(timer, "onstart", condition=f"Control.IsVisible({menu})").text = f"SetFocus({menu})"
     ET.SubElement(timer, "onstart").text = "ActivateWindow(1120)"
     write(xml, "Timers", ET.tostring(timers, encoding="unicode"))
     file = xml / "Includes.xml"
     includes = "".join(f'<include name="Abyss{key}">{body}</include>' for key, body in defs.items())
-    includes += cinema.background_variable() + cinema.neighbors() + library.title_variable() + scene.variables()
-    includes += layout.plot_variables(len(cinema.ROWS))
+    includes += cinema.header_variables() + cinema.background_variable() + cinema.neighbors() + library.title_variable() + scene.variables()
+    includes += palettes.header_colors()
+    includes += layout.plot_variables(len(cinema.ROWS)) + seek_includes
     file.write_text(file.read_text(encoding="utf-8").replace("</includes>", includes + "</includes>"), encoding="utf-8")
     config = {zone: {entry[0]: [entry[1], True] for entry in entries}
               for zone, entries in [("Tab", cinema.TABS), ("Row", cinema.STANDARD_ROWS)]}
+    # Serialize the same drawing inputs used by the skin, not a second palette.
+    config["Backdrop"] = {name: {k: v for k, v in palettes.colors(name).items()
+                                 if k in ("Base", "SurfaceTint")} for name in palettes.NAMES}
     (dest / "sections.json").write_text(json.dumps(config), encoding="utf-8")
     editor = dest / "resources/skins/Default/1080i"
     editor.mkdir(parents=True, exist_ok=True)
@@ -278,6 +302,14 @@ def build(base, dest):
     playback.music(xml)
     surfaces.apply(xml, editor)
     sheets.guide(xml, guide_top)
+    # Only skip the drop if the outgoing page actually displayed our tabs.
+    for name, ids in (("MyVideoNav", (50, 51)), ("Custom_1126_Shows", (51,)), ("MyPVRGuide", (50,))):
+        path = xml / (name + ".xml")
+        doc = ET.parse(path)
+        shown = " | ".join(f"Control.IsVisible({cid})" for cid in ids)
+        ET.SubElement(doc.getroot(), "onunload", condition=f"Window.Next(home) + [{shown}]").text = (
+            "SetProperty(Abyss.QuickHome,1,home)")
+        doc.write(path, encoding="UTF-8", xml_declaration=True)
     variant.finish(dest)
 
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 from xml.etree import ElementTree as ET
 
-from layout import (MUTED, WHITE, btn, control, divider, glass, group, img,
+from layout import (MUTED, WHITE, btn, control, divider, glass, group, header_clock, img,
                     label, loc, motion, nav, panel, rail_edge, tab_type, tag, visible, window)
 import variant
 from cinema import SCROLL_SETTING, PROVIDERS, TABS, provider_actions
@@ -64,7 +64,7 @@ def accounts(folder):
     body += img("sheet-wash", 0, 0, 1920, 1080, "CB1Top")
     body += img("kodi-white", 88, 46, 118, 34, aspect="keep")
     body += img("ChevronRight", 227, 53, 20, 20, MUTED) + label(13200, 267, 35, 680, 56, 23, MUTED)
-    body += label("$INFO[System.Time(hh:mm)]", 1560, 35, 272, 56, 23, WHITE, "right")
+    body += header_clock(right=1832, y=39, profile=False)
     body += label("[B]$LOCALIZE[31759][/B]", 160, 268, 1600, 87, 45, WHITE, "center")
     body += label("$INFO[Container(52).ListItem.Label2]", 160, 717, 1600, 56, 20, MUTED, "center")
     controls = root.find("controls")

@@ -9,6 +9,7 @@ from runtime import include
 ID = "skin.abyss.classic"
 HERE = Path(__file__).resolve().parent
 COLORS = HERE / "palettes"
+LUEUR = "$VAR[AbyssLueurTexture]"
 EDGE = "$VAR[AbyssEdgeTexture]"
 SYSTEM_WINDOW = "SystemInfo"
 HIDE_PENDING_PARENT = False
@@ -41,6 +42,10 @@ def display_details(doc):
     pass
 
 
+def seek(timers):
+    return ""
+
+
 def video(base, dest, write):
     # Stock Kodi owns all transport, PVR, audio and seek controls.
     pass
@@ -52,6 +57,9 @@ def system(xml, write):
 
 
 def prepare(dest):
+    include(dest, "glass.py", {"palette_backdrop": (
+        'theme = xbmc.getInfoLabel("Skin.CurrentColourTheme").removesuffix(".xml")\n'
+        'return page_backdrop("Vert" if theme == "Slate" else theme, kind)\n')})
     include(dest, "sections.py", dict.fromkeys(
         ("library_hooks", "list_ready", "initial_action", "system_info"), ""))
     include(dest, "sheets_runtime.py", {"theme_hooks": (HERE / "theme_hooks.py").read_text(encoding="utf-8") + "\n"})
@@ -72,7 +80,12 @@ def prepare(dest):
 
 def finish(dest):
     path = dest / "xml/Includes.xml"
-    edge = '<variable name="AbyssEdgeTexture">'
+    edge = '<variable name="AbyssLueurTexture">'
+    for name in PALETTES:
+        if name != "Ink":
+            edge += f'<value condition="{palette_active(name)}">abyss/lueur-{name}.jpg</value>'
+    edge += '<value>abyss/lueur-Ink.jpg</value></variable>'
+    edge += '<variable name="AbyssEdgeTexture">'
     for name in PALETTES:
         if name != "Ink":
             edge += f'<value condition="{palette_active(name)}">abyss/edge-{name}.png</value>'

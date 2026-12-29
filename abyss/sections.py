@@ -21,6 +21,10 @@ def slots(zone):
 def read(zone):
     names = list(CONFIG[zone])
     stored = [xbmc.getInfoLabel(f"Skin.String({slot})") for slot in slots(zone)]
+    if zone == "Tab":
+        # save() leaves unchanged slots empty. Respect their position just
+        # like the conditional includes that build the Kodi grouplist.
+        stored = [key or default for key, default in zip(stored, names)]
     ordered = [key for key in stored if key in names]
     ordered = list(dict.fromkeys(ordered + names))
     result = []
@@ -39,6 +43,11 @@ def read(zone):
     return result
 
 
+def tab_order():
+    names = list(CONFIG["Tab"])
+    return [names.index(name) for name, _, enabled in read("Tab") if enabled or name == "Home"]
+
+
 def store_string(key, value):
     if xbmc.getInfoLabel(f"Skin.String({key})") == value:
         return False
@@ -51,7 +60,7 @@ def refresh(reordered):
     xbmcgui.Window(10000).setProperty("Abyss.RefreshGenres", "1")
     # Drawer dialogs leave the current window loaded. Its conditional XML
     # includes must see the same order as the live up/down actions.
-    if reordered and xbmcgui.getCurrentWindowId() in (10000, 10025, 11126):
+    if reordered and xbmcgui.getCurrentWindowId() in (10000, 10025, 10702, 11126):
         xbmc.executebuiltin("ReloadSkin()")
 
 
@@ -221,7 +230,7 @@ if __name__ == "__main__" and xbmc.getSkinDir() == "skin.abyss":
     elif sys.argv[1:] == ["glass"]:
         # @initial_action
         import glass
-        glass.run(Library, 5100 + len(CONFIG["Row"]))
+        glass.run(Library, 5100 + len(CONFIG["Row"]), tab_order)
     elif sys.argv[1:] in (["details"], ["favourite"]):
         details(sys.argv[1] == "favourite")
     elif sys.argv[1:] == ["reset"]:

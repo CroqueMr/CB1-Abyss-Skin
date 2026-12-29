@@ -13,10 +13,15 @@ import xbmc
 import xbmcgui
 import xbmcvfs
 
-from excerpt import episode_cast, publish
+from excerpt import advance, episode_cast, publish
+from header_metrics import (CLOCK_12H, CLOCK_24H, CLOCK_RIGHT, FILTER_ALPHA, HAS_MERIDIEM, LUEUR_GAIN, MATRIX,
+                            PROFILE_GAP, PROFILE_MAX, PROFILE_MIN, PROFILE_PADDING, SHOW_TOOLS,
+                            VIDEO_TOOLS, home_glass_parts)
 
 HOME, VIDEOS, NO_DIALOG, VIDEO_INFO, DRAWER = 10000, 10025, 9999, 12003, 11120
-SHOWS = 11126
+SHOWS, GUIDE = 11126, 10702
+SURFACES = {HOME: "Abyss.Glass", SHOWS: "Abyss.ShowsGlass", VIDEOS: "Abyss.LibraryGlass", GUIDE: "Abyss.GuideGlass"}
+HEADERS = {HOME: (8100,), SHOWS: (8600,), VIDEOS: (8100, 8600, 8700, 8800, 8900), GUIDE: (8100,)}
 
 
 def worker_limit(cpus, pixels, dedicated):
@@ -52,7 +57,7 @@ def cached(url):
     return None
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=12)
 def glass_mask(width, height):
     from PIL import Image, ImageDraw
     mask = Image.new("L", (width*4, height*4))
@@ -60,65 +65,255 @@ def glass_mask(width, height):
     return mask.resize((width, height), Image.Resampling.LANCZOS)
 
 
-@lru_cache(maxsize=2)
-def shade(header):
-    from PIL import Image
-    with Image.open(Path(__file__).parent / "media" / "abyss" / "hero-shade.png") as layer:
-        if header:
-            return layer.crop((0, 0, 1920, 125))
-        return layer.resize((480, 270))
+def tab_pages(tabs, limit=820):
+    """Keep whole buttons together. Minimize the widest page, then fit each glass to its own tabs."""
+    def pack(cap):
+        pages = [[]]
+        widths = [0]
+        for i, size in tabs:
+            # Kodi truncates advances. Reserve one pixel per label to avoid
+            # triggering the grouplist's own scroll at the hard limit.
+            size += 1
+            if widths[-1] and widths[-1] + 6 + size > cap:
+                pages.append([])
+                widths.append(0)
+            widths[-1] += size + (6 if pages[-1] else 0)
+            pages[-1].append(i)
+        return pages, max(widths)
+
+    pages, width = pack(limit)
+    if len(pages) > 1:
+        low = max(size for _, size in tabs)
+        while low < width:
+            mid = (low + width) // 2
+            candidate, span = pack(mid)
+            if len(candidate) > len(pages):
+                low = mid + 1
+            else:
+                pages, width = candidate, span
+    sizes = dict(tabs)
+    # Leave five pixels on both sides, including rows with an odd width.
+    widths = tuple(sum(sizes[i] for i in page) + (len(page)-1)*6 + 10 for page in pages)
+    return pages, widths
 
 
-def render(picture, gallery, path):
-    from PIL import Image, ImageFilter
+def folded(label):
+    """Only for translations which hit the width cap. Kodi remeasures both lines."""
+    text = label.replace("[CR]", " ").replace("\n", " ").rstrip("…")
+    if text != label:
+        text = text[:max(1, len(text)*4//5)].rstrip()
+    gaps = [i for i, char in enumerate(text) if char.isspace()]
+    mid = len(text)/2
+    cut = min(gaps, key=lambda x: abs(mid-x)) if gaps else 0
+    if not len(text)/4 <= cut <= 3*len(text)/4:
+        cut = int(mid)
+    return text[:cut].rstrip() + "[CR]" + text[cut:].lstrip() + ("…" if text != label else "")
 
-    # Composite only the top strip. Match the left-aligned Kodi scale crop.
-    strip = Image.new("RGB", (1920, 125), "#0b0e0e")
-    with Image.open(picture) as src:
-        w, h = src.size
-        unit = min(w / 1920, h / 1080)
-        y = (h - unit*1080)/2
-        crop = src.crop((0, round(y), round(unit*1920), round(y+unit*125)))
-        crop = crop.convert("RGB").resize(strip.size, Image.Resampling.BILINEAR)
-    if gallery:
-        # Match the library rather than borrowing the settings background.
-        strip = Image.blend(Image.new("RGB", strip.size, "#0f1119"), crop, 9 / 255)
-    else:
-        strip.paste(crop, (294, 0))
-        top = shade(header=True)
-        strip.paste(top, mask=top)
-    canvas = Image.new("RGBA", strip.size)
-    for x, y, width, height, radius, s in ((546, 20, 829, 53, 16, 1.65),
-                                          (46, 23, 47, 47, 13, 1.32),
-                                          (104, 23, 47, 47, 13, 1.32)):
-        # CSS saturate() uses the luminance coefficients of the filter matrix.
-        matrix = tuple((1-s)*v + (s if i == j else 0)
-                       for i in range(3) for j, v in enumerate((.213, .715, .072, 0)))
-        start = max(0, x-3*radius)
-        area = strip.crop((start, 0, x+width+3*radius, 125))
-        area = area.filter(ImageFilter.GaussianBlur(radius)).convert("RGB", matrix)
-        area = area.crop((x-start, y, x-start+width, y+height))
-        canvas.paste(area, (x, y), glass_mask(width, height))
-    canvas.save(path, compress_level=1)
+
+def arrange(home, window, entries):
+    # Kodi measures the translated labels at the active font size. Read once
+    # after layout, never while the user is moving along the row.
+    view = xbmcgui.Window(window)
+    base = HEADERS[window][0]
+    if window == VIDEOS:
+        # MyVideoNav has alternative headers. Hidden ones have not
+        # laid out their text yet. Query visibility only on reconfiguration.
+        base = next((b for b in HEADERS[window] if xbmc.getCondVisibility(f"Control.IsVisible({b+9})")), base)
+    tabs = [(i, view.getControl(base + 10 + i).getWidth()) for i in entries]
+    if not tabs or any(w < 80 for _, w in tabs):
+        return None
+    if any(w >= 220 for _, w in tabs):
+        for i, w in tabs:
+            if w >= 220:
+                prop = f"Abyss.NavTitle{i}"
+                text = home.getProperty(prop) or xbmc.getInfoLabel(f"Control.GetLabel({base+10+i})")
+                if text:
+                    home.setProperty(prop, folded(text))
+        return None
+    return tab_pages(tabs)
+
+
+def publish_tabs(home, entries, pages):
+    # A library opened outside the strip can be hidden from the user's tabs.
+    for i in {0, 1, 2, 7, 8, 9, 11}.difference(entries):
+        home.setProperty(f"Abyss.Page{i}", "0")
+    for page, indices in enumerate(pages):
+        for i in indices:
+            home.setProperty(f"Abyss.Page{i}", str(page))
+    home.setProperty("Abyss.NavReady", "/" + "/".join(map(str, entries)) + "/")
+
+
+@lru_cache(maxsize=12)
+def shine(width):
+    from PIL import Image, ImageChops, ImageFilter
+    # 135 degree white reflection, from 14% to 4.5%, plus the inset rim.
+    ramp = Image.linear_gradient("L").rotate(90).resize((width, 58))
+    vertical = Image.linear_gradient("L").resize((width, 58))
+    wash = Image.blend(ramp, vertical, 58/(width+58)).point(lambda n: 255*.14 - .095*n)
+    inside = Image.new("L", wash.size)
+    inside.paste(glass_mask(width, 58), (0, 1))
+    shadow = Image.new("L", (width+36, 97))
+    shadow.paste(glass_mask(width, 58), (18, 21))
+    # CSS 0 3px 12px black at 10%, inset 0 1px white at 18%.
+    return (ImageChops.screen(wash, ImageChops.invert(inside).point(lambda n: n*.18)),
+            shadow.filter(ImageFilter.GaussianBlur(6)).point(lambda n: n*.10))
+
+
+@lru_cache(maxsize=8)
+def side_shine(width):
+    # Scale the same rim and shadow as the 58px rail to the 48px controls.
+    wash, shadow = shine(round(width * 58/48))
+    return wash.resize((width, 48)), shadow.resize((width+30, 80))
+
+
+ART = Path(__file__).parent / "media" / "abyss"
+
+
+@lru_cache(maxsize=1)
+def page_colors():
+    return json.loads((ART.parents[1] / "sections.json").read_text(encoding="utf-8"))
+
+
+def page_backdrop(palette, kind):
+    """Describe the page painted under the header. No selected artwork."""
+    palettes = page_colors()["Backdrop"]
+    if palette not in palettes:
+        palette = "Ink"
+    if kind == "guide":
+        colors = palettes[palette]
+        return (kind, colors["Base"], colors["SurfaceTint"])
+    return (kind, f"lueur-{palette}.jpg")
+
+
+def window_backdrop(window):
+    kind = {VIDEOS: "video", SHOWS: "sheet", GUIDE: "guide"}[window]
+    # @palette_backdrop
+
+
+def page_strip(page):
+    from PIL import Image, ImageChops
+
+    # Sample the same stretched background as the XML, just down to the
+    # last row the glass filter needs.
+    size = 1920, 233
+    if page[0] != "guide":
+        with Image.open(ART / page[1]) as picture:
+            box = (0, 0, picture.width, picture.height * size[1]/1080)
+            strip = picture.resize(size, Image.Resampling.BILINEAR, box)
+            return strip.point(lambda value: value * LUEUR_GAIN / 255)
+    layer = Image.new("RGB", size, "#" + page[1][2:])
+    with Image.open(ART / "hero-shade.png") as shade:
+        tint = Image.new("RGB", size, "#" + page[2][2:])
+        pixels = shade.crop((0, 0, *size))
+        layer.paste(ImageChops.multiply(pixels.convert("RGB"), tint), mask=pixels.getchannel("A"))
+    return layer
+
+
+def render(picture, profile_width, widths, offset, clock_width, path):
+    from PIL import Image, ImageChops, ImageFilter
+
+    page = picture if isinstance(picture, tuple) else None
+    strip = None
+    if page:
+        strip = page_strip(page)
+    elif picture is not None:
+        height = 125
+        with Image.open(picture) as src:
+            w, h = src.size
+            unit = min(w / 1920, h / 1080)
+            y = (h - unit*1080)/2 + offset*unit
+            crop = src.crop((0, round(y), round(unit*1920), round(y+unit*height)))
+            strip = crop.convert("RGB").resize((1920, height), Image.Resampling.BILINEAR)
+
+    def blur(x, y, width, height):
+        if strip is None:
+            return None
+        radius = 16
+        left, top = max(0, x-3*radius), max(0, y-3*radius)
+        area = strip.crop((left, top, min(strip.width, x+width+3*radius), min(strip.height, y+height+3*radius)))
+        area = area.filter(ImageFilter.GaussianBlur(radius)).convert("RGB", MATRIX)
+        return area.crop((x-left, y-top, x-left+width, y-top+height))
+
+    def surface(fill, wash):
+        mask = glass_mask(*wash.size)
+        if fill is None:
+            fill = Image.new("RGBA", wash.size)
+        else:
+            fill.putalpha(FILTER_ALPHA)
+            # Raw home artwork needs its reading veil. The library already
+            # contains its own shade: applying a second veil turns blue grey.
+            if not page:
+                fill.alpha_composite(Image.new("RGBA", wash.size, (9, 12, 14, 87)))
+        reflection = Image.new("RGBA", wash.size, "white")
+        reflection.putalpha(wash)
+        fill.alpha_composite(reflection)
+        fill.putalpha(ImageChops.multiply(fill.getchannel("A"), mask))
+        return fill
+
+    def button(x, y, width):
+        wash, shadow = side_shine(width)
+        tile = Image.new("RGBA", shadow.size)
+        tile.putalpha(shadow)
+        tile.alpha_composite(surface(blur(x, y, width, 48), wash), (15, 15))
+        return tile
+
+    base = Image.new("RGBA", (1920, 125))
+    clock_left = CLOCK_RIGHT - clock_width
+    for x, width in ((46, 48), (104, 48), (clock_left, clock_width)):
+        base.alpha_composite(button(x, 23, width), (x-15, 8))
+    if profile_width:
+        x = clock_left - PROFILE_GAP - profile_width
+        base.alpha_composite(button(x, 23, profile_width), (x-15, 8))
+    if not widths:
+        base.save(path, compress_level=1)
+        return
+
+    if not page:
+        # Home moves the controls independently. Reuse these strips across
+        # all tab pages, with no second blur or per-frame image processing.
+        for key, (start, end) in home_glass_parts(clock_width).items():
+            base.crop((start, 0, end, 125)).save(f"{path}.{key}.png", compress_level=1)
+        base = Image.new("RGBA", base.size)
+
+    if page and page[0] != "guide":
+        tools = SHOW_TOOLS if page[0] == "sheet" else VIDEO_TOOLS
+        for cid, (x, y, width) in tools.items():
+            button(x, y, width).save(f"{path}.{cid}.png", compress_level=1)
+
+    widest = max(widths)
+    left = (1921-widest)//2
+    band = blur(left, 18, widest, 58)
+    for index, width in enumerate(widths):
+        x = (1921-width)//2
+        canvas = base.copy()
+        fill = band.crop((x-left, 0, x-left+width, 58)) if band is not None else None
+        wash, shadow = shine(width)
+        canvas.paste((0, 0, 0, 255), (x-18, 0, x+width+18, 97), shadow)
+        canvas.alpha_composite(surface(fill, wash), (x, 18))
+        for show, icon, edge in ((index, "Left", x-32), (index+1 < len(widths), "Right", x+width+10)):
+            if show:
+                with Image.open(ART / f"Chevron{icon}.png") as arrow:
+                    canvas.alpha_composite(arrow.convert("RGBA").resize((22, 22)), (edge, 36))
+        canvas.save(path if not index else f"{path}.{index}.png", compress_level=1)
 
 
 def drawer_art(picture, tiles, output):
     """Build the defocused backdrop from local artwork only, never from a screenshot."""
     from PIL import Image, ImageFilter, ImageOps
 
-    art = Path(__file__).parent / "media" / "abyss"
     size = (480, 270)
-    canvas = Image.new("RGB", size, "#0b0e0e")
     with Image.open(picture) as src:
-        canvas.paste(ImageOps.fit(src.convert("RGB"), size, centering=(0, .5)), (74, 0))
-    part = shade(header=False)
-    canvas.paste(part, mask=part)
+        canvas = ImageOps.fit(src.convert("RGB"), size, centering=(0, .5))
+    # Match cinema.backdrop: full-width artwork with only the bottom fade.
+    with Image.open(ART / "floor.png") as floor:
+        part = floor.convert("RGBA").resize((480, 310))
+        canvas.paste(part, (0, -40), part)
     for i, path in enumerate(tiles):
         if not path or not path.is_file():
             continue
         with Image.open(path) as src:
             canvas.paste(ImageOps.fit(src.convert("RGB"), (82, 46)), (27+86*i, 198))
-    with Image.open(art / "ribbon.png") as header:
+    with Image.open(ART / "ribbon.png") as header:
         ribbon = header.convert("RGBA").resize((480, 31))
         canvas.paste(ribbon, mask=ribbon.getchannel("A"))
     canvas.filter(ImageFilter.GaussianBlur(2.69)).save(output, compress_level=1)
@@ -144,6 +339,12 @@ class Frames:
         self.pending = {}
         self.ready = OrderedDict()
 
+    @staticmethod
+    def discard(path):
+        path.unlink(missing_ok=True)
+        for extra in path.parent.glob(path.name + ".*.png"):
+            extra.unlink(missing_ok=True)
+
     def poll(self):
         for key in list(self.pending):
             job, output = self.pending[key]
@@ -154,13 +355,13 @@ class Frames:
                 job.result()
             except (OSError, ValueError, ImportError) as error:
                 xbmc.log("CB1 Skins artwork unavailable: " + type(error).__name__, xbmc.LOGWARNING)
-                output.unlink(missing_ok=True)
+                self.discard(output)
                 output = None
             self.ready[key] = output
             if len(self.ready) > 12:
                 _, expired = self.ready.popitem(last=False)
                 if expired:
-                    expired.unlink(missing_ok=True)
+                    self.discard(expired)
 
     def get(self, key, build, *args):
         if key in self.ready:
@@ -173,8 +374,21 @@ class Frames:
         return None
 
 
-def follow(home, library, monitor, frames, first_genre):
-    previous = picture = video = drawer = None
+def profile_size():
+    if not xbmc.getCondVisibility("System.HasLoginScreen | Integer.IsGreater(System.ProfileCount,1)"):
+        return 0
+    name = xbmc.getInfoLabel("System.ProfileName")
+    return min(PROFILE_MAX, max(PROFILE_MIN, round(advance(name, 19)) + PROFILE_PADDING))
+
+
+def follow(home, library, monitor, frames, first_genre, tab_order):
+    previous = picture = video = drawer = layout = current_row = detail = None
+    home_tabs = None
+    profile_width = profile_size()
+    clock_format = None
+    measure_at = 0
+    offset = 0
+    widths = ()
     retry = 0
     busy_until = 0
     while not monitor.waitForAbort(.018 if frames.pending or time.monotonic() < busy_until else .060):
@@ -182,12 +396,28 @@ def follow(home, library, monitor, frames, first_genre):
         # getCondVisibility enters Kodi's frame-move guard. Polling it can
         # extend the external-call window on every frame during navigation.
         window = xbmcgui.getCurrentWindowId()
-        if window not in (HOME, VIDEOS, SHOWS):
+        if window not in HEADERS:
             break
-        gallery = window in (VIDEOS, SHOWS)
+        # A regional setting can change without reopening the current page.
+        # Only enter Kodi's visibility guard when the format actually changes.
+        current_format = xbmc.getRegion("timeraw")
+        if current_format != clock_format:
+            clock_format = current_format
+            clock_width = CLOCK_12H if xbmc.getCondVisibility(HAS_MERIDIEM) else CLOCK_24H
+            detail = None
+        gallery = window != HOME
         dialog = xbmcgui.getCurrentWindowDialogId()
         if dialog != NO_DIALOG:
             if dialog == VIDEO_INFO:
+                if detail is None:
+                    url = xbmc.getInfoLabel("ListItem.Art(fanart)")
+                    detail = (cached(url) if url else None) or False
+                if detail:
+                    output = frames.get(("detail", detail, clock_width), render, detail, profile_width,
+                                        (), 0, clock_width)
+                    if output:
+                        home.setProperty("Abyss.DetailGlass", str(output))
+                        detail = False
                 if xbmc.getInfoLabel("Window(movieinformation).Property(Abyss.Preview)") == "episode":
                     episode = xbmc.getInfoLabel("Container(5104).ListItem.DBID")
                     if episode.isdigit() and home.getProperty("Abyss.EpisodeCastId") != episode:
@@ -202,7 +432,67 @@ def follow(home, library, monitor, frames, first_genre):
                 if output:
                     home.setProperty("Abyss.DrawerArt", str(output))
             continue
-        if gallery:
+        if detail is not None:
+            home.clearProperty("Abyss.DetailGlass")
+            detail = None
+        refresh = home.getProperty("Abyss.RefreshGenres")
+        if refresh:
+            home.clearProperty("Abyss.RefreshGenres")
+            monitor.genres.refresh = 0
+        # The selected tab has its own font. Measure again when the header
+        # changes, including in-place collection and music video navigation.
+        context = (window, xbmc.getInfoLabel("Container.FolderPath") if window == VIDEOS else "")
+        reflow = refresh or home.getProperty("Abyss.Reflow")
+        if layout is None or layout[2] != context or reflow:
+            home.clearProperty("Abyss.Reflow")
+            current = (tab_order(), xbmc.getInfoLabel("System.Language"), context)
+            # Returning to the same Home layout must not blank the tabs
+            # for a fresh measurement in the middle of a 230 ms transition.
+            if layout and current[:2] != layout[:2]:
+                home_tabs = None
+            if not gallery and home_tabs:
+                pages, widths, titles = home_tabs
+                for i, title in titles.items():
+                    home.setProperty(f"Abyss.NavTitle{i}", title)
+                publish_tabs(home, current[0], pages)
+                layout = current
+                measure_at = 0
+            elif current != layout or gallery or home.getProperty("Abyss.NavReady") == "native":
+                home.clearProperty("Abyss.NavReady")
+                for i in current[0]:
+                    home.clearProperty(f"Abyss.NavTitle{i}")
+                layout = current
+                measure_at = time.monotonic() + .10
+                measure_deadline = measure_at + 1.5
+            current_row = None
+        if measure_at and time.monotonic() >= measure_at:
+            try:
+                measured = arrange(home, window, layout[0])
+            except (RuntimeError, ValueError):
+                measured = None
+            if not measured and time.monotonic() > measure_deadline:
+                # A partially loaded library may not have a visible header.
+                # Never block the shelf worker or leave the tabs transparent.
+                widths = (830,)
+                measure_at = 0
+                home.setProperty("Abyss.NavReady", "native")
+            if measured:
+                pages, widths = measured
+                publish_tabs(home, layout[0], pages)
+                if not gallery:
+                    titles = {i: home.getProperty(f"Abyss.NavTitle{i}") for i in layout[0]}
+                    home_tabs = pages, widths, titles
+                measure_at = 0
+            elif measure_at:
+                measure_at = time.monotonic() + .075
+        if measure_at:
+            continue
+        if window == GUIDE:
+            video = current_row = None
+            offset = 0
+        elif gallery:
+            offset = 0
+            current_row = None
             if video is None:
                 video = library()
             focused = xbmc.getInfoLabel("System.CurrentControlID")
@@ -213,48 +503,48 @@ def follow(home, library, monitor, frames, first_genre):
         else:
             video = None
             row = home.getProperty("Abyss.Row")
+            if current_row != row:
+                current_row = row
+                offset = 24 if (home.getProperty("Abyss.ScrollLayout") == "true" and
+                                xbmc.getInfoLabel("Control.GetLabel(5190)")) else 0
             slot = xbmc.getInfoLabel(f"Container({row}).Position") if row.isdigit() else ""
             if slot in ("1", "2", "3", "4", "5") and home.getProperty("Abyss.HomeSlot") != slot:
                 home.setProperty("Abyss.HomeSlot", slot)
             publish(home, "Home", xbmc.getInfoLabel("Control.GetLabel(5193)"))
-            if home.getProperty("Abyss.RefreshGenres"):
-                home.clearProperty("Abyss.RefreshGenres")
-                monitor.genres.refresh = 0
             monitor.genres.update(first_genre)
-        key = "ListItem.Art(fanart)" if gallery else "Control.GetLabel(5192)"
-        url = xbmc.getInfoLabel(key)
+        # Never use the selected item's fanart as a substitute for the
+        # library background, even while the home window is fading out.
+        prop = SURFACES[window]
+        # A palette change updates the background without resizing the tabs.
+        page = window_backdrop(window) if gallery else None
+        url = "" if gallery else xbmc.getInfoLabel("Control.GetLabel(5192)")
         now = time.monotonic()
-        if previous != (gallery, url):
-            previous = (gallery, url)
-            picture = drawer = None
+        if previous != (window, page or url, widths, offset, clock_width):
+            previous = (window, page or url, widths, offset, clock_width)
+            picture, drawer = page, None
             home.clearProperty("Abyss.DrawerArt")
-            if not url:
-                home.clearProperty("Abyss.Glass")
             retry = now
             busy_until = now + .45
             deadline = now + 1.4
-        if not url or now < retry:
+        if now < retry:
             continue
-        if not picture:
+        if url and not picture and now < deadline:
             picture = cached(url)
             if not picture or not picture.is_file():
                 picture = None
-                if now > deadline:
-                    home.clearProperty("Abyss.Glass")
-                    retry = float("inf")
-                else:
-                    retry = now + (.06 if now < busy_until else .22)
+                retry = now + (.06 if now < busy_until else .22)
                 continue
-        output = frames.get(previous, render, picture, gallery)
-        if output and xbmc.getInfoLabel(key) == url:
-            home.setProperty("Abyss.Glass", str(output))
+        frame = previous if picture else (window, None, widths, 0, clock_width)
+        output = frames.get(frame, render, picture, profile_width, widths, offset, clock_width)
+        if output and (gallery or xbmc.getInfoLabel("Control.GetLabel(5192)") == url):
+            home.setProperty(prop, str(output))
             retry = float("inf")
-        elif previous in frames.ready:
-            home.clearProperty("Abyss.Glass")
+        elif frame in frames.ready:
+            home.clearProperty(prop)
             retry = float("inf")
 
 
-def run(library, first_genre):
+def run(library, first_genre, tab_order):
     from genres import Shelves
 
     class Watch(xbmc.Monitor):
@@ -265,6 +555,8 @@ def run(library, first_genre):
 
     home = xbmcgui.Window(10000)
     if home.getProperty("Abyss.Worker"):
+        # Kodi can reload the XML (locale or tab order) without stopping the worker.
+        home.setProperty("Abyss.Reflow", "1")
         return
     monitor = Watch()
     monitor.genres = Shelves(home)
@@ -274,10 +566,12 @@ def run(library, first_genre):
         limit = capacity()
         with tempfile.TemporaryDirectory(dir=xbmcvfs.translatePath("special://temp/")) as folder:
             with ThreadPoolExecutor(max_workers=limit, thread_name_prefix="Abyss") as pool:
-                follow(home, library, monitor, Frames(folder, pool, limit), first_genre)
+                follow(home, library, monitor, Frames(folder, pool, limit), first_genre, tab_order)
     except (OSError, ImportError, ValueError) as error:
         xbmc.log("CB1 Skins glass unavailable: " + type(error).__name__, xbmc.LOGWARNING)
     finally:
-        home.clearProperty("Abyss.Glass")
+        for prop in SURFACES.values():
+            home.clearProperty(prop)
+        home.clearProperty("Abyss.DetailGlass")
         home.clearProperty("Abyss.DrawerArt")
         home.clearProperty("Abyss.Worker")

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Shared poster and title motion, expressed in Kodi's native coordinate space."""
 from cinema import LOGO_TOP, art, first, format_badges, rating_badge, tile_art
-from layout import (MUTED, WHITE, btn, control, group, img, label,
+from layout import (MUTED, WHITE, btn, control, group, header_button, header_clock, img, label,
                     motion, nav, tab_type, tag, visible)
 
 HOME = "Window.IsVisible(home)"
@@ -54,17 +54,14 @@ def backdrop():
     # Keep the fanart registered with the home hero while its lower shade changes.
     bg = img("colors/white.png", 0, 0, 1920, 1080, BLACK)
     def background(t, c):
-        return img(t, 294, 0, 1920, 1080, test=c, aspect="scale")
+        return img(t, 0, 0, 1920, 1080, test=c, aspect="scale")
     bg += first(art("ListItem", "fanart", "tvshow.fanart", "landscape", "thumb", "poster"),
                 background, lambda c: group(first(art(FILM, "fanart", "landscape", "thumb"), background),
                                             f"[{HAS_FILMS}] + {c}"))
-    # Keep the mask opaque at the left edge while fading the fanart beneath it.
-    bg = group(fade(255, 0, 264, 66) + bg)
-    bg += img("hero-shade", 0, 0, 1920, 1080)
     shade = img("floor", 0, 0, 1920, 502, BLACK)
     shade += img("colors/white.png", 0, 501, 1920, 579, BLACK)
     shade += img("colors/white.png", 0, 0, 1920, 1080, INK_VEIL)
-    return bg + group(fade(255, 0, 264, 66) + shade)
+    return group(fade(255, 0, 264, 66) + bg + shade)
 
 
 def lift(slot, width, height, *, portrait=False):
@@ -225,8 +222,7 @@ def story(compact):
 
 def disc(cid, icon, x, y, size, action, links, extra=""):
     focused = f"Control.HasFocus({cid})"
-    color = "2EFFFFFF" if size == 50 else "C3232429"
-    body = img("round", x, y, size, size, color, "!" + focused)
+    body = img("round", x, y, size, size, "C3232429", "!" + focused)
     body += img("round", x-3, y-3, size+6, size+6, PAPER, focused)
     return body + btn(cid, "", x, y, size, size, action, links, icon=icon, extra=extra,
                       color="CCE6E6EB", focus=BUTTON_INK)
@@ -234,9 +230,11 @@ def disc(cid, icon, x, y, size, action, links, extra=""):
 
 def header():
     home = ["Dialog.Close(movieinformation)", "ActivateWindow(Home)"]
-    body = label("[B]$INFO[System.Time(hh:mm)][/B]", 1640, 18, 234, 58, 19, PAPER, "right")
-    body += disc(170, "ArrowLeft", 46, 22, 50, "Action(Back)", nav(171, 171, 5000, 5000))
-    body += disc(171, "House", 111, 22, 50, home, nav(170, 170, 5000, 5000))
+    fallback = "String.IsEmpty(Window(Home).Property(Abyss.DetailGlass))"
+    body = img("$INFO[Window(Home).Property(Abyss.DetailGlass)]", 0, 0, 1920, 125)
+    body += header_clock(fallback)
+    body += header_button(170, "ArrowLeft", 46, "Action(Back)", nav(171, 171, 5000, 5000), fallback)
+    body += header_button(171, "House", 104, home, nav(170, 170, 5000, 5000), fallback)
     return body
 
 

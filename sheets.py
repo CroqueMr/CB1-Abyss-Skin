@@ -2,7 +2,7 @@
 """Abyss library sheets, in the same 1080p coordinates as the home strip."""
 from xml.etree import ElementTree as ET
 
-from layout import btn, control, divider, glass, group, img, label, motion, nav, tag, visible, window
+from layout import btn, control, divider, glass, group, header_button, header_clock, img, label, motion, nav, tag, visible, window
 
 FG, DIM, FOCUS = "CB1Text", "CB1Muted", "CB1FocusText"
 
@@ -104,10 +104,9 @@ def cast():
 
 
 def top(target):
-    return (img("round",46,22,50,50,"24FFFFFF")+img("round",111,22,50,50,"24FFFFFF")
-            +btn(31,"",46,22,50,50,"",nav(32,32,target,target),icon="ArrowLeft")
-            +btn(32,"",111,22,50,50,"",nav(31,31,target,target),icon="House")
-            +text("$INFO[System.Time(hh:mm)]",1640,18,234,58,19,FG,"right",bold=True))
+    return (header_button(31, "ArrowLeft", 46, "", nav(32, 32, target, target))
+            + header_button(32, "House", 104, "", nav(31, 31, target, target))
+            + header_clock())
 
 
 def collection():
@@ -181,6 +180,7 @@ def guide(xml, topbar):
     """Style only the default grid. Kodi owns dates, groups, cells and playback."""
     path = xml / "MyPVRGuide.xml"
     doc = ET.parse(path)
+    ET.SubElement(doc.getroot(), "onload").text = "RunScript(skin.abyss,glass)"
     outer = doc.find("controls/control")
     timeline = outer.find("control")
     frames, details = timeline.findall("control")
