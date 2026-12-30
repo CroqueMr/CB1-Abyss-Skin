@@ -5,6 +5,7 @@ from xml.etree import ElementTree as ET
 
 import variant
 import library
+import media
 import preferences
 from layout import (CLOCK_FORMATS, MUTED, PROFILE_VISIBLE, WHITE, back_button, clock_face, divider, group,
                     header_clock, img, label, profile_backdrop, rail_edge)
@@ -1080,12 +1081,15 @@ def apply(xml, write):
         decorate(doc, name == "MyVideoNav", browser is not None)
         if name in ("MyPics", "MyPlaylist", "MyMusicNav"):
             shelf_view(doc, variants, name)
+        if name in media.BROWSERS:
+            media.browser(doc, media.BROWSERS[name])
         if name == "MyFavourites":
             empty_favourites(doc, variants)
         if browser is not None:
             library.browser_header(doc, browser)
         write(xml, name, ET.tostring(doc, encoding="unicode"))
     include = files["Includes"]
+    media.alternate_views(variants)
     fit_selector(variants)
     include.extend(variants.values())
     write(xml, "Includes", ET.tostring(include, encoding="unicode"))

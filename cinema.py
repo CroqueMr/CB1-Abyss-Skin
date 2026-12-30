@@ -20,12 +20,12 @@ LOGO_TOP = 670 - 162 - BOXES["Home"][1]
 TABS = [
     ("Home", 10000, "Home"), ("Movies", 342, "Videos,videodb://movies/titles/,return"),
     ("Shows", 20343, "Videos,videodb://tvshows/titles/,return"), ("TV", "TV", "TVChannels"),
-    ("DVR", "DVR", "TVRecordings"), ("Music", 2, "Music"),
+    ("DVR", "DVR", "TVRecordings"), ("Music", 2, "Music,musicdb://albums/,return"),
     ("Favourites", 10134, "1129"), ("Files", 744, "Videos,sources://video/,return"),
     ("Sets", 31722, "Videos,videodb://movies/sets/,return"), ("Guide", 31721, "TVGuide"),
     ("Radio", 19021, "RadioChannels"), ("Clips", 31723, "Videos,videodb://musicvideos/titles/,return"),
-    ("Pictures", 31724, "Pictures"), ("Games", 15016, "Games"), ("Addons", 24001, "AddonBrowser"),
-    ("Programs", 10001, "Programs"), ("Weather", 8, "Weather"),
+    ("Pictures", 31724, "Pictures,root,return"), ("Games", 15016, "Games,root,return"), ("Addons", 24001, "AddonBrowser"),
+    ("Programs", 10001, "Programs,addons://sources/executable/,return"), ("Weather", 8, "Weather"),
 ]
 STANDARD_ROWS = [
     ("Resume", 31700, "special://skin/playlists/inprogress_movies.xsp", "videos"),
@@ -103,7 +103,8 @@ def home_destinations(xml):
                        '<ondown condition="!Control.IsVisible(515)">510</ondown>')
 
 
-HEADER_IDS = {0: 8100, 1: 8100, 2: 8600, 6: 8100, 7: 8700, 8: 8800, 9: 8100, 11: 8900, 14: 8500}
+HEADER_IDS = {0: 8100, 1: 8100, 2: 8600, 5: 8100, 6: 8100, 7: 8700, 8: 8800,
+              9: 8100, 11: 8900, 12: 8100, 13: 8100, 14: 8500, 15: 8100}
 
 
 def enter(mode, delay, duration, x=0, y=0, *, fade=None, when="", easing="cubic", shared=False):
@@ -277,7 +278,7 @@ def header(active, down, defs=None, *, shows=False):
             if i in HEADER_IDS and i != 1:
                 # Kodi redirects focus on a view ID to the active media view.
                 # Files, sets and music videos can restore views without a header.
-                target = 50 if action.startswith("Videos,") and i != 2 else HEADER_IDS[i] + 3
+                target = 50 if i in (5, 7, 8, 11, 12, 13, 15) else HEADER_IDS[i] + 3
                 guard = ' condition="System.HasPVRAddon"' if i == 9 else ""
                 extra += f'<onclick{guard}>SetFocus({target})</onclick>'
         page = f"Window(Home).Property(Abyss.Page{i})"

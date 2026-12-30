@@ -9,6 +9,12 @@ from cinema import HEADER_IDS, ROW_MS, art, first, format_badges, glass_source, 
 from layout import (LIST_POSTER, MUTED, WHITE, btn, control, divider, glass, group, header_button,
                     header_surface, img, label, motion, nav, synopsis, tab_type, tag, visible)
 
+VIDEO_TABS = {
+    7: "String.IsEqual(Container.FolderPath,sources://video/)",
+    8: "String.IsEqual(Container.FolderPath,videodb://movies/sets/)",
+    11: "String.IsEqual(Container.FolderPath,videodb://musicvideos/titles/)",
+}
+VIDEO_ROOT = "[" + " | ".join(VIDEO_TABS.values()) + "]"
 MOVIES = "[Container.Content(movies) | Container.Content(tvshows)]"
 FILM_LIST = "Control.IsVisible(50) + " + MOVIES
 SECONDARY = "FFCACAD0"
@@ -93,13 +99,34 @@ def tool_glass(cid, tools=VIDEO_TOOLS):
             + img(f"$INFO[{prop},,.{cid}.png]", x-15, y-15, width+30, 80, test=f"!String.IsEmpty({prop})"))
 
 
-def library_tool(cid, text, icon, links, action="", test="", extra="", tools=VIDEO_TOOLS):
+def library_tool(cid, text, icon, links, action="", test="", extra="", tools=VIDEO_TOOLS, **options):
     x, y, width = tools[cid]
     button = btn(cid, text, x, y, width, 48, action, links, icon=icon, extra=extra,
-                 icon_x=18 if text else None, offset=50, size=18, color="E0FFFFFF", focus=scene.BUTTON_INK)
+                 icon_x=18 if text else None, offset=50, size=18, color="E0FFFFFF", focus=scene.BUTTON_INK, **options)
     return group(tool_glass(cid, tools)
                  + img("tab-active", x, y, width, 48, scene.PAPER, f"Control.HasFocus({cid})", border="24,0,24,0")
                  + tab_type(button, home=True), test)
+
+
+def view_button(grid_id, up, down):
+    # Resolve both commands against the old state before Kodi changes its view.
+    links = nav(8371, 8373, up, 0) + down
+    actions = (f'<onclick condition="Control.IsVisible({grid_id})">Container.SetViewMode(50)</onclick>'
+               f'<onclick condition="Control.IsVisible(50)">Container.SetViewMode({grid_id})</onclick>')
+    return library_tool(8372, "", "Rows3", links, extra=actions,
+                        selected="Control.IsVisible(50)", selected_icon="LayoutGrid")
+
+
+def empty_button(key):
+    return 9400 + 2 * key
+
+
+def media_down(key, fallback=""):
+    # The title at a tab root is a label, not a focusable breadcrumb.
+    button = empty_button(key)
+    blank = f"Control.IsVisible({button+100})"
+    return (f'<ondown condition="{blank}">{button}</ondown>'
+            f'<ondown condition="!{blank} + Control.IsVisible(8373)">8373</ondown>' + fallback)
 
 
 def gallery(base):
@@ -141,23 +168,21 @@ def gallery(base):
     shelf.insert(2, ET.fromstring("<height>926</height>"))
     sidebar.insert(1, ET.fromstring(label("[B]$VAR[AbyssLibraryTitle][/B]", 46, 25, 410, 66, 31)))
     sidebar.insert(2, ET.fromstring(divider(45, 98, 424)))
-    chrome = backdrop()
-    chrome += label("[B]$VAR[AbyssLibraryTitle][/B]", 100, 130, 1137, 62, 39, SECONDARY, test=TAB_ROOT)
+    chrome = ""
+    chrome += label("[B]$VAR[AbyssBrowseTitle][/B]", 100, 130, 1137, 62, 39, SECONDARY, test=TAB_ROOT)
     chrome += group(tool_glass(8370), f"![{TAB_ROOT}]")
     chrome += btn(8370, "[B]$VAR[AbyssLibraryTitle][/B]", 92, 130, 1137, 62, "Action(Back)",
                   nav(9000, 8373, 8101, 51), f"![{TAB_ROOT}]", icon="ChevronLeft", icon_x=3, offset=54,
                   size=39, color="FFCECED1", focus=WHITE)
     chrome += group(img("round", 80, 133, 56, 56, scene.PAPER) +
                     img("ChevronLeft", 95, 148, 26, 26, scene.BUTTON_INK), "Control.HasFocus(8370)")
-    chrome += library_tool(8373, 31737, "ListFilter", nav(8370, 8371, 8101, 51),
-                           "Filter", "Container.CanFilterAdvanced")
+    chrome += library_tool(8373, "$VAR[AbyssBrowseFilter]", "ListFilter", nav(8370, 8371, 8101, 51),
+                           "Filter", f"Container.CanFilterAdvanced | {VIDEO_ROOT}")
     chrome += library_tool(8371, "$INFO[Container.SortMethod]", "ArrowDownUp", nav(8373, 8372, 8101, 51),
                            extra=('<onclick condition="Control.IsEnabled(3)">SetProperty(Abyss.Sort,1)</onclick>'
                                   '<onclick condition="Control.IsEnabled(3)">SendClick(3)</onclick>'
                                   '<onclick condition="!Control.IsEnabled(3)">SetFocus(9000)</onclick>'))
-    chrome += library_tool(8372, "", "Rows3", nav(8371, 8370, 8101, 51),
-                           extra=('<onclick condition="Control.IsVisible(51)">Container.SetViewMode(50)</onclick>'
-                                  '<onclick condition="Control.IsVisible(50)">Container.SetViewMode(51)</onclick>'))
+    chrome += view_button(51, 8101, "<ondown>51</ondown>")
     # Sets and music videos share MyVideoNav. Keep their own page selected
     # instead of jumping to Movies or Files after activating the tab.
     sets = "[Container.Content(sets) | String.StartsWith(Container.FolderPath,videodb://movies/sets/)]"
@@ -176,14 +201,18 @@ def gallery(base):
     down_to_title = (f'<ondown condition="{standard}">8370</ondown>'
                      f'<ondown condition="![{standard}]">8374</ondown>')
     bar = img("fadeup", 0, 0, 1920, 100, "80FFFFFF", f"![{standard}]")
-    bar += "".join(group(header(i, 8370).replace("<ondown>8370</ondown>", down_to_title),
-                        condition, cid=HEADER_IDS[i]+9) for i, condition in tabs)
+    for i, condition in tabs:
+        dest = down_to_title
+        if i in VIDEO_TABS:
+            dest = media_down(i, f'<ondown condition="!{VIDEO_ROOT} + !Control.IsVisible(8373) + [{standard}]">8370</ondown>'
+                              f'<ondown condition="![{standard}]">8374</ondown>')
+        bar += group(header(i, 8370).replace("<ondown>8370</ondown>", dest), condition, cid=HEADER_IDS[i]+9)
     arrow = browser_title("$VAR[BreadcrumbsVideoVar]", up + up.replace("onup", "onright"), return_to_view)
     views[list(views).index(top)] = ET.fromstring(group(bar + group(arrow, f"![{standard}]"), "!$EXP[sidebar_visible]"))
     # Keep the filter, sort and view controls reachable when the title is a label.
     to_tools = ('<onup condition="Control.IsVisible(8370)">8370</onup>'
-                '<onup condition="!Control.IsVisible(8370) + Container.CanFilterAdvanced">8373</onup>'
-                '<onup condition="!Control.IsVisible(8370) + !Container.CanFilterAdvanced">8371</onup>')
+                f'<onup condition="!Control.IsVisible(8370) + [Container.CanFilterAdvanced | {VIDEO_ROOT}]">8373</onup>'
+                f'<onup condition="!Control.IsVisible(8370) + ![Container.CanFilterAdvanced | {VIDEO_ROOT}]">8371</onup>')
     body = (visible("Container.Content(movies) | Container.Content(sets) | " + shows + " | $EXP[videoasset_true]") +
             "<viewtype label=\"20021\">icon</viewtype>" + nav(9000, 51, 8370, 51) +
             "<orientation>vertical</orientation>" + motion(2 * ROW_MS) + PENDING_PARENT)
@@ -207,10 +236,11 @@ def gallery(base):
         card += img("CirclePlay", 215, 15, 33, 33, WHITE, "ListItem.IsResumable")
         body += f'<{kind} width="291" height="515">{card}</{kind}>'
     # View visibility is controlled by CGUIMediaWindow, outside the chrome group.
-    views.insert(1, ET.fromstring(group(chrome.replace("<ondown>51</ondown>", down) + preview(),
+    views.insert(1, ET.fromstring(group(backdrop(), standard)))
+    views.insert(2, ET.fromstring(group(chrome.replace("<ondown>51</ondown>", down) + preview(),
                                       standard)))
-    views.insert(2, ET.fromstring(listing().replace("<onup>8370</onup>", to_tools)))
-    views.insert(2, ET.fromstring(control("panel", 100, 218, 1746, 862, body.replace("<onup>8370</onup>", to_tools), 51)))
+    views.insert(3, ET.fromstring(listing().replace("<onup>8370</onup>", to_tools)))
+    views.insert(3, ET.fromstring(control("panel", 100, 218, 1746, 862, body.replace("<onup>8370</onup>", to_tools), 51)))
     return ET.tostring(doc.getroot(), encoding="unicode")
 
 
@@ -381,7 +411,9 @@ def listing():
             '<orientation>vertical</orientation>' + motion(260) + PENDING_PARENT)
     # One native view ID keeps Kodi's selection, sort and history for both layouts.
     body += (f'<animation effect="slide" start="0,0" end="-674,-40" time="1" '
-             f'condition="!{MOVIES}">Conditional</animation>')
+             f'condition="!{MOVIES} + !{VIDEO_ROOT}">Conditional</animation>'
+             '<animation effect="slide" start="0,0" end="-674,0" time="1" '
+             f'condition="{VIDEO_ROOT} + !Container.Content(sets)">Conditional</animation>')
     for focused in (False, True):
         kind = "focusedlayout" if focused else "itemlayout"
         row = movie_row(False)
@@ -443,7 +475,7 @@ def preview():
     parent += label("$LOCALIZE[342]    ·    $LOCALIZE[20343]", 1050, 580, 765, 44, 21, "CB1Muted", "center")
     preview = group(artbox, "!ListItem.IsParentFolder")
     preview += group(parent, "ListItem.IsParentFolder + String.StartsWith(Container.FolderPath,sources://video)")
-    return movie_preview() + group(preview, f"Control.IsVisible(50) + !{MOVIES}")
+    return movie_preview() + group(preview, f"Control.IsVisible(50) + !{MOVIES} + !{VIDEO_ROOT}")
 
 
 def select_dialog(base):
