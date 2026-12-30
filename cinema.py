@@ -178,19 +178,12 @@ def glass_source(active):
 
 
 def top_bar(buttons, *, active):
-    glass = img(f"$VAR[AbyssRibbon{active}]", 0, 0, 1920, 125)
     fallback = f"String.IsEmpty({glass_source(active)})"
     body = header_clock(fallback, decorate=home_button if active == 0 else None)
     for i, (cid, icon, action, links) in enumerate(buttons):
         button = header_button(cid, icon, 46 + 58*i, action, links, fallback)
         body += home_button(icon.lower(), 0, button) if active == 0 else button
-    return (group(drop(0) + glass) if active == 0 else glass) + body
-
-
-def page_test(base, active, value):
-    focus = f"ControlGroup({base+2}).HasFocus"
-    return (f"[[{focus} + String.IsEqual(Window(Home).Property(Abyss.NavPage),{value})] | "
-            f"[!{focus} + String.IsEqual(Window(Home).Property(Abyss.Page{active}),{value})]]")
+    return body
 
 
 def header_variables():
@@ -199,6 +192,15 @@ def header_variables():
         text = f"Window(Home).Property(Abyss.NavTitle{i})"
         xml += (f'<variable name="AbyssTabText{i}"><value condition="!String.IsEmpty({text})">$INFO[{text}]</value>'
                 f'<value>{loc(title)}</value></variable>')
+    # OnFocus actions run after focus changes. Read it directly so that a
+    # quick reversal cannot show the previous page for a frame.
+    for active, base in HEADER_IDS.items():
+        xml += f'<variable name="AbyssTabPage{active}">'
+        xml += '<value condition="String.IsEqual(Window(Home).Property(Abyss.NavReady),native)">0</value>'
+        for i in range(len(TABS)):
+            xml += (f'<value condition="Control.HasFocus({base+10+i})">'
+                    f'$INFO[Window(Home).Property(Abyss.Page{i})]</value>')
+        xml += f'<value>$INFO[Window(Home).Property(Abyss.Page{active})]</value></variable>'
     # Even the widest labels fit three per page. Switch the glass on the
     # very same frame as the focus, without any artwork work on a keypress.
     # Both the show shelf and Kodi's video library select tab 2. They
@@ -207,10 +209,14 @@ def header_variables():
         active = 2 if ribbon == "Shows" else ribbon
         base = HEADER_IDS[active]
         xml += f'<variable name="AbyssRibbon{ribbon}">'
+        source = glass_source(ribbon)
+        neutral = "Window(Home).Property(Abyss.NavGlass)"
         for page in range(1, (len(TABS)+2)//3):
-            xml += (f'<value condition="{page_test(base, active, page)}">'
-                    f'$INFO[{glass_source(ribbon)},,.{page}.png]</value>')
-        xml += f'<value>$INFO[{glass_source(ribbon)}]</value></variable>'
+            test = f"String.IsEqual(Control.GetLabel({base+4}),{page})"
+            xml += (f'<value condition="{test} + String.IsEmpty({source})">$INFO[{neutral},,.{page}.png]</value>'
+                    f'<value condition="{test}">$INFO[{source},,.{page}.png]</value>')
+        xml += (f'<value condition="String.IsEmpty({source})">$INFO[{neutral}]</value>'
+                f'<value>$INFO[{source}]</value></variable>')
     return xml
 
 
@@ -220,19 +226,28 @@ def tab_button(item, cid=None):
     return tab_type(tab, home=True)
 
 
+def video_tab(target, condition=""):
+    # Container.Update leaves Kodi's start directory pointing at the old tab.
+    # Replace the root only within Videos so Back still returns to the caller.
+    guard = f"{condition} + " if condition else ""
+    return (f'<onclick condition="{guard}Window.IsActive(videos)">ReplaceWindow({target})</onclick>'
+            f'<onclick condition="{guard}!Window.IsActive(videos)">ActivateWindow({target})</onclick>')
+
+
 def header(active, down, defs=None, *, shows=False):
     base = HEADER_IDS[active]
-    body = top_bar(((base, "Menu", "ActivateWindow(1120)", nav(base+2, base+1, 0, down)),
-                    (base+1, "Search", "ActivateWindow(1107)", nav(base, base+2, 0, down))),
-                   active="Shows" if shows else active)
+    ribbon = "Shows" if shows else active
+    # Enter the list at the correct end. Kodi follows disabled controls'
+    # links, including when the last slots are hidden or reordered.
+    last = len(TABS)-1
+    left = "".join(f'<onleft condition="String.IsEqual(Skin.String(Abyss.TabOrder{last}),{name})">'
+                   f'{base+10+i}</onleft>' for i, (name, _, _) in enumerate(TABS[:-1]))
+    buttons = top_bar(((base, "Menu", "ActivateWindow(1120)", left + nav(base+10+last, base+1, 0, down)),
+                       (base+1, "Search", "ActivateWindow(1107)", nav(base, base+10, 0, down))),
+                      active=ribbon)
     ready = "Window(Home).Property(Abyss.NavReady)"
-    backwards = "Integer.IsGreater(Window(Home).Property(Abyss.NavFrom),Window(Home).Property(Abyss.NavPage))"
-    paging = "!String.IsEqual(Window(Home).Property(Abyss.NavFrom),Window(Home).Property(Abyss.NavPage))"
-    tab_transition = "".join(
-        f'<animation type="Visible" condition="ControlGroup({base+2}).HasFocus + !Skin.HasSetting(Abyss.Reduce) + {paging} + {when}">'
-        '<effect type="fade" start="0" end="100" time="105"/>'
-        f'<effect type="slide" start="{dx},0" time="150" tween="cubic" easing="out"/></animation>'
-        for dx, when in ((-23, backwards), (23, "!" + backwards)))
+    body = control("label", 0, 0, 1, 1, f'<visible>false</visible><label>$VAR[AbyssTabPage{active}]</label>'
+                   '<font>abyss18</font>', base+4)
     for i, (name, _, action) in enumerate(TABS):
         show = enabled("Tab", i)
         if i == active:
@@ -241,45 +256,42 @@ def header(active, down, defs=None, *, shows=False):
                      '<texturenofocus border="24,0,24,0" colordiffuse="FFF5F5F7">abyss/tab-active.png</texturenofocus>'
                      '<texturefocus border="24,0,24,0" colordiffuse="FFFFFFFF">abyss/tab-active.png</texturefocus>')
         else:
-            actions = f"ActivateWindow({action})"
-            if active in (1, 7, 8, 11) and action.startswith("Videos,"):
-                actions = f"Container.Update({action.split(',')[1]},replace)"
+            actions = ""
             extra = ""
             if name in PROVIDERS:
-                extra = provider_actions(name, actions)
-                actions = ""
-            if i == 2:
-                actions = "ActivateWindow(1126)"
+                extra = provider_actions(name, f"ActivateWindow({action})")
+            elif i == 2:
+                actions = tag("onclick", "ActivateWindow(1126)")
             elif i == 1:
                 has = "Library.HasContent(movies)"
-                empty = ("Container.Update(sources://video/,replace)" if active in (1, 7, 8, 11)
-                         else "ActivateWindow(Videos,sources://video/,return)")
-                extra = (f'<onclick condition="{has}">{actions}</onclick>'
-                         f'<onclick condition="!{has}">{empty}</onclick>'
-                         f'<onclick condition="{has}">Container.SetViewMode(51)</onclick>')
-                extra += f'<onclick condition="{has}">SetFocus(8103)</onclick>'
-                actions = ""
+                actions = (video_tab(action, has) + video_tab("Videos,sources://video/,return", f"!{has}") +
+                           f'<onclick condition="!{has}">SetFocus(50)</onclick>'
+                           f'<onclick condition="{has}">Container.SetViewMode(51)</onclick>'
+                           f'<onclick condition="{has}">SetFocus(8103)</onclick>')
+            elif action.startswith("Videos,"):
+                actions = video_tab(action)
+            else:
+                actions = tag("onclick", f"ActivateWindow({action})")
             extra += ('<texturefocus border="24,0,24,0" colordiffuse="FFF5F5F7">'
                       'abyss/tab-focus.png</texturefocus><texturenofocus/>')
-            actions = tag("onclick", actions) if actions else ""
             if i in HEADER_IDS and i != 1:
-                target = HEADER_IDS[i] + 3
+                # Kodi redirects focus on a view ID to the active media view.
+                # Files, sets and music videos can restore views without a header.
+                target = 50 if action.startswith("Videos,") and i != 2 else HEADER_IDS[i] + 3
                 guard = ' condition="System.HasPVRAddon"' if i == 9 else ""
                 extra += f'<onclick{guard}>SetFocus({target})</onclick>'
         page = f"Window(Home).Property(Abyss.Page{i})"
-        on_page = page_test(base, active, page)
+        on_page = f"String.IsEqual(Control.GetLabel({base+4}),{page})"
         # A newly enabled tab must wait for its own width and page assignment.
         shown = (f'{show} + [String.IsEmpty({ready}) | String.IsEqual({ready},native) | '
                  f'[String.Contains({ready},/{i}/) + {on_page}]]')
-        text = (tab_transition + tag("label", f"$VAR[AbyssTabText{i}]") +
+        text = (tag("label", f"$VAR[AbyssTabText{i}]") +
                 '<align>center</align><aligny>center</aligny><font>abyss18</font>'
                 '<textoffsetx>26</textoffsetx>')
         disabled = "FF121212" if i == active else "E0FFFFFF"
         focus = "FF121212" if i == active else "FFF5F5F7"
         shadow = "00000000" if i == active else "38000000"
         item = (f'<visible allowhiddenfocus="{show}">{shown}</visible>'
-                '<onfocus>SetProperty(Abyss.NavFrom,$INFO[Window(Home).Property(Abyss.NavPage)],home)</onfocus>'
-                f'<onfocus>SetProperty(Abyss.NavPage,$INFO[{page}],home)</onfocus>'
                 + text + actions + extra + f'<textcolor>E0FFFFFF</textcolor>'
                 f'<focusedcolor>{focus}</focusedcolor><shadowcolor>{shadow}</shadowcolor>'
                 f'<disabledcolor>{disabled}</disabledcolor><selectedcolor>FF121212</selectedcolor>')
@@ -294,31 +306,39 @@ def header(active, down, defs=None, *, shows=False):
         for kind in ("Tab", "Shade"):
             defs[f"{kind}s{active}"] = ordered("Tab", f"{kind}{active}")
     # Centre whole pages. No fractional distribution of leftover space between tabs.
-    rail = ('<orientation>horizontal</orientation><align>center</align><itemgap>6</itemgap><measurebuttons>true</measurebuttons>'
-            '<animation effect="fade" start="100" end="0" time="1" '
-            'condition="!String.IsEmpty(Window(Home).Property(Abyss.Worker)) + '
-            'String.IsEmpty(Window(Home).Property(Abyss.NavReady))">Conditional</animation>')
-    if active == 0:
-        rail += drop(0)
-    body += control("grouplist", 549, 23, 820, 48,
-                    rail + f'<enable>false</enable><include>AbyssShades{active}</include>')
+    rail = ('<orientation>horizontal</orientation><align>center</align><itemgap>6</itemgap>'
+            '<measurebuttons>true</measurebuttons>')
+    # Measure at full size. Keep the ribbon, text and shadow on one animation
+    # clock and leave Kodi's native scrolling available if the worker fails.
+    strip = (drop(0) if active == 0 else "") + (
+        '<animation effect="fade" start="100" end="0" time="1" '
+        f'condition="String.IsEmpty({ready}) + !Integer.IsGreaterOrEqual(Skin.TimerElapsedSecs(abyssnav),2)">'
+        'Conditional</animation>')
+    strip += img("tab-active", 545, 18, 830, 58, "990C1116",
+                 f"String.IsEmpty({glass_source(ribbon)}) + String.IsEmpty(Window(Home).Property(Abyss.NavGlass))",
+                 border="24,0,24,0")
+    strip += img(f"$VAR[AbyssRibbon{ribbon}]", 0, 0, 1920, 125)
+    # Native scrolling moves only the focused list, not its decorative copy.
+    paged = f"!String.IsEmpty({ready}) + !String.IsEqual({ready},native)"
+    strip += control("grouplist", 549, 23, 820, 48,
+                     visible(paged) + rail + f'<enable>false</enable><include>AbyssShades{active}</include>')
     # Stock Kodi ignores the shared indicator and keeps the button textures.
     if defs is not None:
         defs[f"Indicator{active}"] = (
             f'<activetab>{base+10+active}</activetab>'
             '<texturefocus border="24,0,24,0" colordiffuse="FFF5F5F7">abyss/tab-active.png</texturefocus>')
-    body += control("grouplist", 550, 23, 820, 48, nav(base+1, base, 0, down) +
+    strip += control("grouplist", 550, 23, 820, 48, nav(base+1, base, 0, down) +
                     '<defaultcontrol always="true">0</defaultcontrol>' + rail +
                     f'<include condition="!Skin.HasSetting(Abyss.Reduce)">AbyssIndicator{active}</include>'
                     f'<include>AbyssTabs{active}</include>', base+2)
+    body += group(strip) + buttons
     # Land on the open page without making it a stop for the arrow keys.
     # Kodi follows the disabled button's links in the configured tab order.
     current = base + 10 + active
     body += control("button", -10, 0, 1, 1,
                     nav(current, current, 0, down) + '<texturefocus/><texturenofocus/>'
                     f'<label>$VAR[AbyssTabText{active}]</label><textcolor>00000000</textcolor>'
-                    '<focusedcolor>00000000</focusedcolor><onclick>noop</onclick>'
-                    f'<onfocus>SetProperty(Abyss.NavPage,$INFO[Window(Home).Property(Abyss.Page{active})],home)</onfocus>',
+                    '<focusedcolor>00000000</focusedcolor><onclick>noop</onclick>',
                     base+3)
     return home_destinations(body) if active == 0 else body
 

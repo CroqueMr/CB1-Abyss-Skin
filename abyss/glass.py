@@ -393,6 +393,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
     profile_width = profile_size()
     clock_format = None
     measure_at = 0
+    measured = None
     offset = 0
     widths = ()
     retry = 0
@@ -461,8 +462,12 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
         if layout is None or layout[2] != window or reflow:
             home.clearProperty("Abyss.Reflow")
             current = (tab_order(), xbmc.getInfoLabel("System.Language"), window)
-            if not layout or current[:2] != layout[:2] or home.getProperty("Abyss.NavReady") in ("", "native"):
-                home.clearProperty("Abyss.NavReady")
+            ready = home.getProperty("Abyss.NavReady")
+            if not layout or current[:2] != layout[:2] or (not measure_at and ready in ("", "native")):
+                # Keep the native strip usable during a retry.
+                if ready != "native":
+                    home.clearProperty("Abyss.NavReady")
+                measured = None
                 for i in current[0]:
                     home.clearProperty(f"Abyss.NavTitle{i}")
                 measure_at = time.monotonic() + .10
@@ -470,21 +475,40 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
             layout = current
             current_row = None
         if measure_at and time.monotonic() >= measure_at:
-            try:
-                measured = arrange(home, window, layout[0])
-            except (RuntimeError, ValueError):
-                measured = None
-            if not measured and time.monotonic() > measure_deadline:
+            if not measured:
+                try:
+                    measured = arrange(home, window, layout[0])
+                except (RuntimeError, ValueError):
+                    measured = None
+            if measured:
+                pages, sizes = measured
+                # Prepare all pages once, independently of the artwork cache.
+                # The first click must not wait for a fanart download or blur.
+                key = (HOME, None, sizes, 0, clock_width)
+                neutral = frames.get(key, render, None, profile_width, sizes, 0, clock_width)
+                if neutral or key in frames.ready:
+                    if sizes != widths:
+                        for prop in SURFACES.values():
+                            home.clearProperty(prop)
+                    widths = sizes
+                    if neutral:
+                        frames.pin("Abyss.NavGlass", neutral)
+                        home.setProperty("Abyss.NavGlass", str(neutral))
+                    else:
+                        home.clearProperty("Abyss.NavGlass")
+                    publish_tabs(home, layout[0], pages)
+                    measure_at = 0
+            if measure_at and time.monotonic() > measure_deadline:
                 # A partially loaded library may not have a visible header.
                 # Never block the shelf worker or leave the tabs transparent.
                 widths = (830,)
+                previous = None
                 measure_at = 0
+                for prop in SURFACES.values():
+                    home.clearProperty(prop)
+                home.clearProperty("Abyss.NavGlass")
                 home.setProperty("Abyss.NavReady", "native")
-            if measured:
-                pages, widths = measured
-                publish_tabs(home, layout[0], pages)
-                measure_at = 0
-            elif measure_at:
+            elif measure_at and not measured:
                 measure_at = time.monotonic() + .075
         if measure_at:
             continue
@@ -587,6 +611,8 @@ def run(library, first_genre, tab_order):
     finally:
         for prop in SURFACES.values():
             home.clearProperty(prop)
+        home.clearProperty("Abyss.NavGlass")
+        home.setProperty("Abyss.NavReady", "native")
         home.clearProperty("Abyss.DetailGlass")
         home.clearProperty("Abyss.DrawerArt")
         home.clearProperty("Abyss.Worker")

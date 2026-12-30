@@ -39,11 +39,13 @@ def group(body, test="", x=0, y=0, w=1920, h=1080, cid=None):
 def img(texture, x, y, w, h, color="FFFFFFFF", test="", aspect="stretch", extra="", border=0, mask="", flipx=False):
     path = texture if "/" in texture or texture.startswith("$") else f"abyss/{texture}.png"
     diffuse = f' diffuse="abyss/{mask}.png"' if mask else ""
+    # A fitted image can be smaller than its slot. Round the image itself.
+    scale_mask = "true" if mask and aspect == "keep" else "false"
     flip = ' flipx="true"' if flipx else ""
     background = ' background="true"' if ".Art(" in texture or texture == "$VAR[AbyssBackdrop]" else ""
     return control("image", x, y, w, h, visible(test) +
                    f'<texture{background}{flip}{diffuse} border="{border}" colordiffuse="{color}">{path}</texture>'
-                   f'<aspectratio align="left" scalediffuse="false">{aspect}</aspectratio>' + extra)
+                   f'<aspectratio align="left" scalediffuse="{scale_mask}">{aspect}</aspectratio>' + extra)
 
 
 def glass(x, y, w, h, test="", *, flip=False):

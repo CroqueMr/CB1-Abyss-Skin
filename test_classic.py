@@ -23,6 +23,66 @@ class Classic(unittest.TestCase):
         cls.xml = "\n".join(f.read_text(encoding="utf-8") for f in cls.skin.rglob("*.xml"))
         cls.scripts = "\n".join(f.read_text(encoding="utf-8") for f in cls.skin.glob("*.py"))
 
+    def test_video_tabs_focus_the_active_view_even_without_the_header(self):
+        doc = ET.parse(self.skin / "xml/Includes.xml")
+        for page in (0, 1, 2, 7, 8, 9, 11):
+            for index, name, path in ((7, "Files", "sources://video/"), (8, "Sets", "videodb://movies/sets/"),
+                                      (11, "Clips", "videodb://musicvideos/titles/")):
+                if page != index:
+                    tab = doc.find(f"./include[@name='AbyssTab{page}{name}']/control")
+                    actions = [item.text for item in tab.findall("onclick")]
+                    self.assertIn(path, actions[-2])
+                    self.assertEqual(actions[-1], "SetFocus(50)", (page, name))
+
+    def test_video_tabs_replace_the_start_directory_inside_videos(self):
+        doc = ET.parse(self.skin / "xml/Includes.xml")
+        targets = {"Movies": ("videodb://movies/titles/", "sources://video/"),
+                   "Files": ("sources://video/",), "Sets": ("videodb://movies/sets/",),
+                   "Clips": ("videodb://musicvideos/titles/",)}
+        for name, paths in targets.items():
+            page = 7 if name == "Movies" else 1
+            tab = doc.find(f"./include[@name='AbyssTab{page}{name}']/control")
+            clicks = {item.text: item.get("condition") for item in tab.findall("onclick")}
+            for path in paths:
+                for verb, guard in (("ReplaceWindow", "Window.IsActive(videos)"),
+                                    ("ActivateWindow", "!Window.IsActive(videos)")):
+                    condition = clicks[f"{verb}(Videos,{path},return)"]
+                    self.assertEqual(condition.split(" + ")[-1], guard)
+
+    def test_file_preview_rounds_the_art_not_the_icons(self):
+        nav = ET.parse(self.skin / "xml/MyVideoNav.xml")
+        previews = nav.findall(".//control[@type='image'][left='1050'][top='238']")
+        self.assertEqual(len(previews), 5)
+        for image in previews:
+            self.assertEqual(image.findtext("aspectratio"), "keep")
+            self.assertEqual(image.find("texture").get("diffuse"), "abyss/tile.png")
+            self.assertEqual(image.find("aspectratio").get("scalediffuse"), "true")
+        stock = nav.find(".//control[@type='image'][left='1050'][top='417']")
+        self.assertNotIn("diffuse", stock.find("texture").attrib)
+
+    def test_tabs_and_ribbon_use_the_current_focus_instead_of_queued_actions(self):
+        doc = ET.parse(self.skin / "xml/Includes.xml")
+        home = ET.parse(self.skin / "xml/Home.xml")
+        self.assertEqual(home.findtext(".//control[@id='8104']/label"), "$VAR[AbyssTabPage0]")
+        shadows = home.find(".//include[.='AbyssShades0']/..")
+        self.assertIn("!String.IsEmpty(Window(Home).Property(Abyss.NavReady))", shadows.findtext("visible"))
+        self.assertIn("!String.IsEqual(Window(Home).Property(Abyss.NavReady),native)", shadows.findtext("visible"))
+        previous = home.findall(".//control[@id='8100']/onleft")
+        self.assertEqual(previous[-1].text, "8126")
+        self.assertIsNone(previous[-1].get("condition"))
+        self.assertEqual(previous[7].get("condition"), "String.IsEqual(Skin.String(Abyss.TabOrder16),Files)")
+        self.assertEqual(previous[7].text, "8117")
+        page = doc.find("variable[@name='AbyssTabPage0']")
+        self.assertEqual(page.findtext("value[@condition='Control.HasFocus(8117)']"),
+                         "$INFO[Window(Home).Property(Abyss.Page7)]")
+        for layer in ("Tab", "Shade"):
+            item = doc.find(f"./include[@name='Abyss{layer}0Files']/control")
+            self.assertIn("Control.GetLabel(8104)", item.findtext("visible"))
+            self.assertIsNone(item.find("onfocus"))
+        var = doc.find("variable[@name='AbyssRibbon0']")
+        self.assertTrue(any("Abyss.NavGlass" in v.text for v in var))
+        self.assertTrue(any("Control.GetLabel(8104)" in v.get("condition", "") for v in var))
+
     def test_library_list_preview(self):
         nav = ET.parse(self.skin / "xml/MyVideoNav.xml")
         for top in (797, 855, 917):

@@ -204,6 +204,10 @@ def build(base, dest):
     # focus while the Home window itself owns input.
     timers = ET.parse(base / "xml/Timers.xml").getroot()
     seek_includes = variant.seek(timers)
+    timer = ET.SubElement(timers, "timer")
+    ET.SubElement(timer, "name").text = "abyssnav"
+    ET.SubElement(timer, "start").text = "String.IsEmpty(Window(Home).Property(Abyss.NavReady))"
+    ET.SubElement(timer, "stop").text = "!String.IsEmpty(Window(Home).Property(Abyss.NavReady))"
     # A newly focused item must not replay the entrance during navigation.
     entry = ET.SubElement(timers, "timer")
     ET.SubElement(entry, "name").text = "abyssentry"

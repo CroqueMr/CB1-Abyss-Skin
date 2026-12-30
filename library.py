@@ -378,7 +378,7 @@ def preview():
              " + String.IsEmpty(ListItem.Art(fanart)) + String.IsEmpty(ListItem.Art(poster))"
              " + [String.IsEmpty(ListItem.Art(thumb)) | String.IsEqual(ListItem.Art(thumb),ListItem.Icon)]")
     artbox = first(art("ListItem", "thumb", "landscape", "fanart", "poster") + ["ListItem.Icon"],
-                   lambda t, c: img(t, 1050, 238, 765, 427, test=c, aspect="keep",
+                   lambda t, c: img(t, 1050, 238, 765, 427, test=c, aspect="keep", mask="tile",
                                     extra="<fadetime>260</fadetime>"))
     artbox = group(artbox, f"![{stock}]")
     artbox += img("$INFO[ListItem.Icon]", 1050, 417, 186, 186, "CB1Muted", stock, aspect="keep",
