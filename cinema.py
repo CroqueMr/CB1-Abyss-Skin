@@ -103,7 +103,7 @@ def home_destinations(xml):
                        '<ondown condition="!Control.IsVisible(515)">510</ondown>')
 
 
-HEADER_IDS = {0: 8100, 1: 8100, 2: 8600, 7: 8700, 8: 8800, 9: 8100, 11: 8900}
+HEADER_IDS = {0: 8100, 1: 8100, 2: 8600, 6: 8100, 7: 8700, 8: 8800, 9: 8100, 11: 8900, 14: 8500}
 
 
 def enter(mode, delay, duration, x=0, y=0, *, fade=None, when="", easing="cubic", shared=False):
@@ -457,7 +457,8 @@ def hero(cid):
     # Kodi reports a single movement frame, even when a short shelf wraps.
     # Seed that frame, then ease the entire copy in together. Never reverse
     # the previous slide when another key arrives during the transition.
-    step = (f"Control.HasFocus({cid}) + [Container({cid}).OnNext | Container({cid}).OnPrevious]"
+    step = (f"Control.HasFocus({cid}) + Integer.IsGreater(Container({cid}).NumItems,1)"
+            f" + [Container({cid}).OnNext | Container({cid}).OnPrevious]"
             " + !Skin.HasSetting(Abyss.Reduce)")
     return (f'<animation type="Conditional" condition="{step}" reversible="false">'
             '<effect type="slide" end="22,0" time="0"/>'
@@ -476,12 +477,13 @@ def tile_art():
     out += img("floor", 0, 90, 329, 95, "B0FFFFFF", mask="tile-bottom")
     out += first(art(p, "clearlogo", "tvshow.clearlogo"),
                  lambda t, c: control("image", 37, 51, 255, 78, f'<texture background="true">{t}</texture>' +
-                                       visible(c + " + String.IsEmpty(ListItem.Art(landscape))") +
+                                       visible(c + " + String.IsEmpty(ListItem.Art(landscape))"
+                                               " + String.IsEmpty(ListItem.Art(tvshow.landscape))") +
                                        "<aspectratio>keep</aspectratio>"))
     out += group(img("corner", 0, 0, 95, 29, "BA080A0F", border=8) +
                  label("S$INFO[ListItem.Season] E$INFO[ListItem.Episode]", 0, 0, 95, 29, 16, WHITE, "center"),
                  "String.IsEqual(ListItem.DBType,episode)", 12, 12, 95, 29)
-    out += img("CircleCheck", 286, 12, 29, 29, WHITE, "ListItem.IsPlayed")
+    out += img("CircleCheck", 286, 12, 29, 29, WHITE, "Integer.IsGreater(ListItem.PlayCount,0)")
     out += control("progress", 28, 161, 273, 4,
                    '<visible>ListItem.IsResumable</visible><info>ListItem.PercentPlayed</info>'
                    '<texturebg colordiffuse="65FFFFFF">colors/white.png</texturebg>'
@@ -740,4 +742,4 @@ def home(defs):
     start = '<animation effect="fade" start="0" end="100" time="112">WindowOpen</animation>'
     chrome = group(f'<animation condition="!{fast}" effect="fade" start="0" end="100" '
                    'time="112">WindowOpen</animation>' + header(0, 510, defs))
-    return window(510, bg + group(hide + group(start + content) + chrome), extra=setup)
+    return window(510, bg + group(hide + group(start + content) + chrome), extra=setup, restore_focus=True)

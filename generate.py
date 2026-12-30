@@ -188,7 +188,7 @@ def build(base, dest):
     defs = {f"Time{ms}": f'<scrolltime tween="circle" easing="out">{ms}</scrolltime>'
             for ms in (58, 90, 105, 110, 113, 115, 130, cinema.ROW_MS, cinema.RAIL_MS)}
     defs.update({f"Fade{ms}": f"<fadetime>{ms}</fadetime>" for ms in (125, 220)})
-    for active in (1, 2, 7, 8, 11):
+    for active in (1, 2, 6, 7, 8, 11, 14):
         cinema.header(active, 8370, defs)
     guide_top = cinema.header(9, 50, defs)
     defs["SortMenu"] = library.sort_menu()
@@ -304,7 +304,8 @@ def build(base, dest):
     surfaces.apply(xml, editor)
     sheets.guide(xml, guide_top)
     # Only skip the drop if the outgoing page actually displayed our tabs.
-    for name, ids in (("MyVideoNav", (50, 51)), ("Custom_1126_Shows", (51,)), ("MyPVRGuide", (50,))):
+    for name, ids in (("MyVideoNav", (8109, 8509, 8609, 8709, 8809, 8909)), ("MyFavourites", (8109,)),
+                      ("AddonBrowser", (8509,)), ("Custom_1126_Shows", (51,)), ("MyPVRGuide", (50,))):
         path = xml / (name + ".xml")
         doc = ET.parse(path)
         shown = " | ".join(f"Control.IsVisible({cid})" for cid in ids)

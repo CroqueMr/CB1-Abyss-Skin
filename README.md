@@ -100,7 +100,7 @@ To reproduce the downloadable ZIP, check out [v0.6.0](https://github.com/CroqueM
 Use Python 3.11 or later. Download the [pinned Kodi Piers source](https://codeload.github.com/xbmc/xbmc/tar.gz/d686683a55d50e576dd282f53fb2bf9914931b38) as piers.tar.gz. The builder checks its SHA-256 before extraction.
 
     python3 -B build.py piers.tar.gz
-    PIERS_TAR=piers.tar.gz python3 -B -m unittest -v test_classic
+    PIERS_TAR=piers.tar.gz python3 -B -m unittest discover -v
 
 ## Contributing
 
