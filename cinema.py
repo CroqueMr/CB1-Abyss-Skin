@@ -20,12 +20,12 @@ LOGO_TOP = 670 - 162 - BOXES["Home"][1]
 TABS = [
     ("Home", 10000, "Home"), ("Movies", 342, "Videos,videodb://movies/titles/,return"),
     ("Shows", 20343, "Videos,videodb://tvshows/titles/,return"), ("TV", "TV", "TVChannels"),
-    ("DVR", "DVR", "TVRecordings"), ("Music", 2, "Music"),
-    ("Favourites", 10134, "FavouritesBrowser"), ("Files", 744, "Videos,sources://video/,return"),
+    ("DVR", "DVR", "TVRecordings"), ("Music", 2, "Music,musicdb://albums/,return"),
+    ("Favourites", 10134, "1129"), ("Files", 744, "Videos,sources://video/,return"),
     ("Sets", 31722, "Videos,videodb://movies/sets/,return"), ("Guide", 31721, "TVGuide"),
     ("Radio", 19021, "RadioChannels"), ("Clips", 31723, "Videos,videodb://musicvideos/titles/,return"),
-    ("Pictures", 31724, "Pictures"), ("Games", 15016, "Games"), ("Addons", 24001, "AddonBrowser"),
-    ("Programs", 10001, "Programs"), ("Weather", 8, "Weather"),
+    ("Pictures", 31724, "Pictures,root,return"), ("Games", 15016, "Games,root,return"), ("Addons", 24001, "AddonBrowser"),
+    ("Programs", 10001, "Programs,addons://sources/executable/,return"), ("Weather", 8, "Weather"),
 ]
 STANDARD_ROWS = [
     ("Resume", 31700, "special://skin/playlists/inprogress_movies.xsp", "videos"),
@@ -82,16 +82,12 @@ def ordered(zone, controls):
     return out
 
 
-PROVIDERS = {"TV", "DVR", "Guide", "Radio", "Weather"}
+PROVIDERS = {"TV": 1131, "DVR": 1132, "Guide": 1133, "Radio": 1134, "Weather": 1135}
 
 
 def provider_actions(name, action):
-    if name == "Weather":
-        missing = "String.IsEmpty(Weather.Plugin)"
-        setup = "ActivateWindow(servicesettings,weather)"
-    else:
-        missing = "!System.HasPVRAddon"
-        setup = "ActivateWindow(addonbrowser,addons://default_binary_addons_source/kodi.pvrclient,return)"
+    missing = "String.IsEmpty(Weather.Plugin)" if name == "Weather" else "!System.HasPVRAddon"
+    setup = f"ActivateWindow({PROVIDERS[name]})"
     return (f'<onclick condition="{missing}">{setup}</onclick>'
             f'<onclick condition="![{missing}]">{action}</onclick>')
 
@@ -103,7 +99,8 @@ def home_destinations(xml):
                        '<ondown condition="!Control.IsVisible(515)">510</ondown>')
 
 
-HEADER_IDS = {0: 8100, 1: 8100, 2: 8600, 7: 8700, 8: 8800, 9: 8100, 11: 8900}
+HEADER_IDS = {0: 8100, 1: 8100, 2: 8600, 3: 8100, 4: 8100, 5: 8100, 6: 8100, 7: 8700, 8: 8800,
+              9: 8100, 10: 8600, 11: 8900, 12: 8100, 13: 8100, 14: 8500, 15: 8100, 16: 8100}
 
 
 def enter(mode, delay, duration, x=0, y=0, *, fade=None, when="", easing="cubic", shared=False):
@@ -277,8 +274,10 @@ def header(active, down, defs=None, *, shows=False):
             if i in HEADER_IDS and i != 1:
                 # Kodi redirects focus on a view ID to the active media view.
                 # Files, sets and music videos can restore views without a header.
-                target = 50 if action.startswith("Videos,") and i != 2 else HEADER_IDS[i] + 3
-                guard = ' condition="System.HasPVRAddon"' if i == 9 else ""
+                target = 50 if i in (5, 7, 8, 11, 12, 13, 15) else HEADER_IDS[i] + 3
+                guard = ' condition="System.HasPVRAddon"' if i in (3, 4, 9, 10) else ""
+                if i == 16:
+                    guard = ' condition="!String.IsEmpty(Weather.Plugin)"'
                 extra += f'<onclick{guard}>SetFocus({target})</onclick>'
         page = f"Window(Home).Property(Abyss.Page{i})"
         on_page = f"String.IsEqual(Control.GetLabel({base+4}),{page})"
@@ -406,15 +405,18 @@ def rating_badge(item):
     return group(chip, f"!String.IsEmpty({item}.Rating)", w=78, h=46)
 
 
-def format_badges(item):
+def format_badges(item, *, properties=False):
+    def field(name):
+        return f"{item}.Property({name})" if properties else f"{item}.{name}"
+
     # The stream descriptor belongs to this title, never to the current HDMI output.
     result = ""
     for key, text, width in (("720", "HD", 46), ("1080", "Full HD", 78), ("4K", "4K", 42), ("8K", "8K", 42)):
-        result += badge(text, width, f"String.IsEqual({item}.VideoResolution,{key})")
+        result += badge(text, width, f"String.IsEqual({field('VideoResolution')},{key})")
     for key, text, width in (("dolbyvision", "Dolby Vision", 119), ("hdr10plus", "HDR10+", 84),
                              ("hdr10", "HDR10", 74), ("hlg", "HLG", 58), ("hdr", "HDR", 58)):
-        result += badge(text, width, f"String.IsEqual({item}.HdrType,{key})")
-    codec = item + ".AudioCodec"
+        result += badge(text, width, f"String.IsEqual({field('HdrType')},{key})")
+    codec = field("AudioCodec")
     # Atmos and DTS:X require an explicit codec profile. Channel count alone is ambiguous.
     def matches(keys):
         return " | ".join(f"String.IsEqual({codec},{key})" for key in keys)
@@ -457,7 +459,8 @@ def hero(cid):
     # Kodi reports a single movement frame, even when a short shelf wraps.
     # Seed that frame, then ease the entire copy in together. Never reverse
     # the previous slide when another key arrives during the transition.
-    step = (f"Control.HasFocus({cid}) + [Container({cid}).OnNext | Container({cid}).OnPrevious]"
+    step = (f"Control.HasFocus({cid}) + Integer.IsGreater(Container({cid}).NumItems,1)"
+            f" + [Container({cid}).OnNext | Container({cid}).OnPrevious]"
             " + !Skin.HasSetting(Abyss.Reduce)")
     return (f'<animation type="Conditional" condition="{step}" reversible="false">'
             '<effect type="slide" end="22,0" time="0"/>'
@@ -476,12 +479,13 @@ def tile_art():
     out += img("floor", 0, 90, 329, 95, "B0FFFFFF", mask="tile-bottom")
     out += first(art(p, "clearlogo", "tvshow.clearlogo"),
                  lambda t, c: control("image", 37, 51, 255, 78, f'<texture background="true">{t}</texture>' +
-                                       visible(c + " + String.IsEmpty(ListItem.Art(landscape))") +
+                                       visible(c + " + String.IsEmpty(ListItem.Art(landscape))"
+                                               " + String.IsEmpty(ListItem.Art(tvshow.landscape))") +
                                        "<aspectratio>keep</aspectratio>"))
     out += group(img("corner", 0, 0, 95, 29, "BA080A0F", border=8) +
                  label("S$INFO[ListItem.Season] E$INFO[ListItem.Episode]", 0, 0, 95, 29, 16, WHITE, "center"),
                  "String.IsEqual(ListItem.DBType,episode)", 12, 12, 95, 29)
-    out += img("CircleCheck", 286, 12, 29, 29, WHITE, "ListItem.IsPlayed")
+    out += img("CircleCheck", 286, 12, 29, 29, WHITE, "Integer.IsGreater(ListItem.PlayCount,0)")
     out += control("progress", 28, 161, 273, 4,
                    '<visible>ListItem.IsResumable</visible><info>ListItem.PercentPlayed</info>'
                    '<texturebg colordiffuse="65FFFFFF">colors/white.png</texturebg>'
@@ -740,4 +744,4 @@ def home(defs):
     start = '<animation effect="fade" start="0" end="100" time="112">WindowOpen</animation>'
     chrome = group(f'<animation condition="!{fast}" effect="fade" start="0" end="100" '
                    'time="112">WindowOpen</animation>' + header(0, 510, defs))
-    return window(510, bg + group(hide + group(start + content) + chrome), extra=setup)
+    return window(510, bg + group(hide + group(start + content) + chrome), extra=setup, restore_focus=True)

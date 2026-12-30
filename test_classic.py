@@ -23,9 +23,59 @@ class Classic(unittest.TestCase):
         cls.xml = "\n".join(f.read_text(encoding="utf-8") for f in cls.skin.rglob("*.xml"))
         cls.scripts = "\n".join(f.read_text(encoding="utf-8") for f in cls.skin.glob("*.py"))
 
-    def test_video_tabs_focus_the_active_view_even_without_the_header(self):
+    def test_home_restores_the_launch_tab_and_animates_only_real_steps(self):
+        home = ET.parse(self.skin / "xml/Home.xml")
+        self.assertEqual(home.findtext("defaultcontrol[@always='false']"), "510")
+        heroes = home.findall(".//control[label='$VAR[AbyssHomePlot]']/..")
+        self.assertTrue(heroes)
+        for cid, hero in enumerate(heroes, 5100):
+            step = hero.find("animation").get("condition")
+            self.assertIn(f"Integer.IsGreater(Container({cid}).NumItems,1)", step)
+        self.assertNotIn("ListItem.IsPlayed", self.xml)
+        tiles = ET.parse(self.skin / "xml/Includes.xml")
+        logos = [c for c in tiles.findall(".//control[texture]")
+                 if c.findtext("texture") in ("$INFO[ListItem.Art(clearlogo)]",
+                                             "$INFO[ListItem.Art(tvshow.clearlogo)]")
+                 and c.findtext("width") == "255"]
+        self.assertTrue(logos)
+        for logo in logos:
+            for art in ("landscape", "tvshow.landscape"):
+                self.assertIn(f"String.IsEmpty(ListItem.Art({art}))", logo.findtext("visible"))
+
+    def test_settings_back_and_focus_are_separate_from_selection(self):
+        menu = ET.parse(self.skin / "xml/Custom_1120_Abyss.xml")
+        entry = menu.findall(".//control[@id='33']/onclick")
+        self.assertEqual([a.text for a in entry][-2:], ["ActivateWindow(playersettings)", "SetFocus(8300)"])
+        timers = ET.parse(self.skin / "xml/Timers.xml")
+        restore = timers.find(".//timer[name='AbyssRestoreTab']")
+        self.assertIsNotNone(restore)
+        actions = [a.text for a in restore.findall("onstart")]
+        self.assertIn("SetFocus(8103)", actions)
+        self.assertIn("SetFocus(8703)", actions)
+        self.assertIn("SetFocus(8603)", actions)
+        shared = "[Window.IsActive(videos) | Window.IsActive(tvchannels) | Window.IsActive(radiochannels)]"
+        for action in restore.findall("onstart[@condition]"):
+            anchor = int(action.text.removeprefix("SetFocus(").removesuffix(")"))
+            self.assertEqual(action.get("condition"),
+                             f"[{shared} + Control.IsVisible({anchor + 6})] | "
+                             f"[!{shared} + Control.IsVisible({anchor})]")
+        self.assertNotIn("ActivateWindow(1120)", actions)
+        self.assertEqual(actions[-1], "ClearProperty(Abyss.ReturnSettings,home)")
+        doc = ET.parse(self.skin / "xml/SettingsCategory.xml")
+        tab = doc.find(".//control[@id='10']")
+        self.assertEqual(tab.findtext("texturefocus"), "abyss/corner.png")
+        self.assertEqual(tab.findtext("alttexturefocus"), "abyss/category-line.png")
+        for action in ("onclick", "altclick"):
+            self.assertEqual(tab.findtext(action), "SetFocus(5)")
+        rows = doc.find(".//control[@id='5']")
+        self.assertIsNone(rows.find("onright"))
+        self.assertEqual(rows.findtext("pagecontrol"), "60")
+        self.assertEqual(rows.findtext("onback"), "3")
+        self.assertEqual(doc.findtext(".//control[@id='3']/onback"), "8300")
+
+    def test_video_tabs_focus_the_active_view(self):
         doc = ET.parse(self.skin / "xml/Includes.xml")
-        for page in (0, 1, 2, 7, 8, 9, 11):
+        for page in (0, 1, 2, 6, 7, 8, 9, 11, 14):
             for index, name, path in ((7, "Files", "sources://video/"), (8, "Sets", "videodb://movies/sets/"),
                                       (11, "Clips", "videodb://musicvideos/titles/")):
                 if page != index:

@@ -114,7 +114,8 @@ def nav(left, right, up, down):
 
 
 def btn(cid, text, x, y, w, h, action, links, test="", icon="", extra="", color=WHITE,
-        align="left", size=21, focus=WHITE, icon_x=None, offset=45, surface=""):
+        align="left", size=21, focus=WHITE, icon_x=None, offset=45, surface="",
+        selected="false", selected_icon=""):
     actions = [action] if isinstance(action, str) else action
     highlight = "<texturefocus/>"
     if focus == WHITE:
@@ -134,17 +135,19 @@ def btn(cid, text, x, y, w, h, action, links, test="", icon="", extra="", color=
     if icon_x is None:
         icon_x = 1 if text else (w-26)//2
     body += tag("radioposx", icon_x) + tag("radioposy", (h-26)//2)
-    body += "<radiowidth>26</radiowidth><radioheight>26</radioheight><selected>false</selected>"
+    body += "<radiowidth>26</radiowidth><radioheight>26</radioheight>" + tag("selected", selected)
     for state in ("on", "off"):
         for suffix, ink in (("focus", focus), ("nofocus", color)):
             name = "textureradio" + state + suffix
-            body += f'<{name} colordiffuse="{ink}">abyss/{icon}.png</{name}>'
+            glyph = selected_icon if selected_icon and state == "on" else icon
+            body += f'<{name} colordiffuse="{ink}">abyss/{glyph}.png</{name}>'
     return control("radiobutton", x, y, w, h, body, cid)
 
 
-def window(default, body, dialog=None, extra=""):
+def window(default, body, dialog=None, extra="", *, restore_focus=False):
     kind = f' type="dialog" id="{dialog}"' if dialog else ''
-    return (f'<window{kind}><defaultcontrol always="true">{default}</defaultcontrol>'
+    always = "false" if restore_focus else "true"
+    return (f'<window{kind}><defaultcontrol always="{always}">{default}</defaultcontrol>'
             + extra + '<controls>' + body + '</controls></window>')
 
 

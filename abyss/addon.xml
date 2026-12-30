@@ -16,6 +16,7 @@
         <res width="2160" height="1080" aspect="18:9" default="false" folder="xml" />
     </extension>
     <extension point="xbmc.python.script" library="sections.py"/>
+    <extension point="xbmc.python.pluginsource" library="favourite_items.py"/>
     <extension point="xbmc.addon.metadata">
         <platform>all</platform>
         <license>GPL-2.0-only AND CC-BY-SA-4.0 AND ISC AND MIT AND OFL-1.1</license>

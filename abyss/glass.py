@@ -19,9 +19,18 @@ from header_metrics import (CLOCK_12H, CLOCK_24H, CLOCK_RIGHT, FILTER_ALPHA, HAS
                             VIDEO_TOOLS, home_glass_parts)
 
 HOME, VIDEOS, NO_DIALOG, VIDEO_INFO, DRAWER = 10000, 10025, 9999, 12003, 11120
-SHOWS, GUIDE = 11126, 10702
-SURFACES = {HOME: "Abyss.Glass", SHOWS: "Abyss.ShowsGlass", VIDEOS: "Abyss.LibraryGlass", GUIDE: "Abyss.GuideGlass"}
-HEADERS = {HOME: (8100,), SHOWS: (8600,), VIDEOS: (8100, 8600, 8700, 8800, 8900), GUIDE: (8100,)}
+SHOWS, GUIDE, FAVOURITES, ADDONS = 11126, 10702, 10060, 10040
+FAVOURITE_TAB, CONTEXT_MENU = 11129, 10106
+BROWSERS = (10001, 10002, 10502, 10821, 10700, 10701, 10703, 10704, 10705, 10706, 10707,
+            10708, 10709, 10710, 10711, 12600, 11131, 11132, 11133, 11134, 11135)
+SURFACES = {**dict.fromkeys(BROWSERS, "Abyss.LibraryGlass"),
+            HOME: "Abyss.Glass", SHOWS: "Abyss.ShowsGlass", GUIDE: "Abyss.GuideGlass",
+            VIDEOS: "Abyss.LibraryGlass", FAVOURITE_TAB: "Abyss.LibraryGlass",
+            FAVOURITES: "Abyss.LibraryGlass", ADDONS: "Abyss.LibraryGlass"}
+HEADERS = {**dict.fromkeys(BROWSERS, (8100,)),
+           10705: (8600,), 11134: (8600,), HOME: (8100,), SHOWS: (8600,), GUIDE: (8100,), FAVOURITE_TAB: (8100,),
+           FAVOURITES: (8100,), ADDONS: (8500,),
+           VIDEOS: (8100, 8500, 8600, 8700, 8800, 8900)}
 
 
 def worker_limit(cpus, pixels, dedicated):
@@ -135,7 +144,7 @@ def arrange(home, window, entries):
 
 def publish_tabs(home, entries, pages):
     # A library opened outside the strip can be hidden from the user's tabs.
-    for i in {0, 1, 2, 7, 8, 9, 11}.difference(entries):
+    for i in set(range(17)).difference(entries):
         home.setProperty(f"Abyss.Page{i}", "0")
     for page, indices in enumerate(pages):
         for i in indices:
@@ -186,7 +195,7 @@ def page_backdrop(palette, kind):
 
 
 def window_backdrop(window):
-    kind = {VIDEOS: "video", SHOWS: "sheet", GUIDE: "guide"}[window]
+    kind = {SHOWS: "sheet", GUIDE: "guide"}.get(window, "video")
     # @palette_backdrop
 
 
@@ -398,6 +407,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
     widths = ()
     retry = 0
     busy_until = 0
+    favourites = None
     while not monitor.waitForAbort(.018 if frames.pending or time.monotonic() < busy_until else .060):
         frames.poll()
         # getCondVisibility enters Kodi's frame-move guard. Polling it can
@@ -424,6 +434,13 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
             detail = None
         gallery = window != HOME
         dialog = xbmcgui.getCurrentWindowDialogId()
+        if window != FAVOURITE_TAB:
+            favourites = None
+        elif dialog in (CONTEXT_MENU, VIDEO_INFO) and not favourites:
+            from favourite_items import Changes
+            favourites = Changes()
+        elif favourites and favourites.complete(dialog == NO_DIALOG):
+            favourites = None
         if dialog != NO_DIALOG:
             if dialog == VIDEO_INFO:
                 if detail is None:
@@ -512,7 +529,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                 measure_at = time.monotonic() + .075
         if measure_at:
             continue
-        if window == GUIDE:
+        if window in (GUIDE, FAVOURITES, ADDONS, FAVOURITE_TAB, *BROWSERS):
             video = current_row = None
             offset = 0
         elif gallery:

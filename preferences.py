@@ -149,7 +149,7 @@ def settings():
 def settings_window(default, body):
     # A secondary window (Profiles, Events, File manager...) returns to its
     # launcher. Kodi clears the saved control on a new category activation.
-    return window(default, body).replace('always="true"', 'always="false"', 1)
+    return window(default, body, restore_focus=True)
 
 
 def to_rail(direction):
@@ -191,11 +191,13 @@ def categories():
              '<font>abyss21</font><align>center</align><aligny>center</aligny><textoffsetx>16</textoffsetx>'
              '<textcolor>CB1Muted</textcolor><focusedcolor>CB1Accent</focusedcolor>'
              '<shadowcolor>00000000</shadowcolor><texturenofocus/><alttexturenofocus/>'
-             f'<texturefocus {line}</texturefocus><alttexturefocus {line}</alttexturefocus>'
+             '<texturefocus border="11" colordiffuse="CB1Focus">abyss/corner.png</texturefocus>'
+             f'<alttexturefocus {line}</alttexturefocus>'
+             '<onclick>SetFocus(5)</onclick><altclick>SetFocus(5)</altclick>'
              '</control>')
     body += control("grouplist", 548, 224, 1257, 716,
-                    left + nav(0, 60, 3, 3) + back + "<pagecontrol>60</pagecontrol>" + motion(210), 5)
-    body += control("scrollbar", 1824, 224, 5, 716, nav(5, 5, 0, 0) + back +
+                    left + nav(0, 0, 3, 3) + tag("onback", 3) + "<pagecontrol>60</pagecontrol>" + motion(210), 5)
+    body += control("scrollbar", 1824, 224, 5, 716, nav(5, 5, 0, 0) + tag("onback", 5) +
                     '<orientation>vertical</orientation><showonepage>false</showonepage>'
                     '<texturesliderbackground colordiffuse="CB1Rule">colors/white.png</texturesliderbackground>'
                     '<texturesliderbar colordiffuse="CB1Muted">colors/white.png</texturesliderbar>'
@@ -263,12 +265,13 @@ def drawer():
     body += btn(31, "", 528, 110, 44, 44, "Back", nav(33, 32, 38, 33), icon="X", color=MUTED)
     body += divider(72, 259, 500) + divider(72, 493, 500)
     for i, (name, icon, target) in enumerate([(31725, "Power", "shutdownmenu"), (5, "Settings", "playersettings"),
-            (10134, "Heart", "FavouritesBrowser"), (31726, "ListVideo", "VideoPlaylist"),
+            (10134, "Heart", "1129"), (31726, "ListVideo", "VideoPlaylist"),
             (31706, "Grid3X3", "1121"), (31705, "Palette", "1125"), (31727, "Info", variant.SYSTEM_WINDOW)]):
         cid = 32+i
         action = f"ActivateWindow({target})"
         if target == "playersettings":
-            action = ["SetProperty(Abyss.ReturnSettings,true,home)", "Dialog.Close(1120)", action]
+            action = ["SetProperty(Abyss.ReturnSettings,true,home)", "Dialog.Close(1120,true)",
+                      action, "SetFocus(8300)"]
         elif target not in ("1121", "1125", "1128", "shutdownmenu"):
             action = ["Dialog.Close(1120)", action]
         if i < 2:
@@ -284,9 +287,7 @@ def drawer():
     backdrop = group(backdrop, active + " | Window.IsVisible(shutdownmenu)" + variant.SYSTEM_DIALOG)
     fade = '<animation effect="fade" time="85">VisibleChange</animation>'
     return window(32, backdrop + group(fade + body, active), 1120, '<animation effect="fade" time="160">WindowOpen</animation>'
-                  '<animation effect="slide" start="-45,0" time="210" tween="cubic" easing="out" condition="!Skin.HasSetting(Abyss.Reduce)">WindowOpen</animation>'
-                  '<onload condition="String.IsEqual(Window(Home).Property(Abyss.ReturnSettings),true)">SetFocus(33)</onload>'
-                  '<onload>ClearProperty(Abyss.ReturnSettings,home)</onload>')
+                  '<animation effect="slide" start="-45,0" time="210" tween="cubic" easing="out" condition="!Skin.HasSetting(Abyss.Reduce)">WindowOpen</animation>')
 
 
 def all_sections():

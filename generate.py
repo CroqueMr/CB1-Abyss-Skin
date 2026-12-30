@@ -6,12 +6,16 @@ import shutil
 import sys
 import xml.etree.ElementTree as ET
 
+import broadcast
+import forecast
 import cinema
 import variant
 import palettes
 import layout
 import preferences
 import library
+import favourites
+import media
 import playback
 import scene
 import windows
@@ -179,18 +183,33 @@ def build(base, dest):
                     text = fr if lang.startswith("fr") else ""
                 tr = json.dumps(text, ensure_ascii=False)
                 file.write(f'\nmsgctxt "#{i}"\nmsgid "{en}"\nmsgstr {tr}\n')
+            translations = favourites.TEXT["fr_fr" if lang == "fr_ca" else lang]
+            for i, en in enumerate(favourites.TEXT["en_gb"]):
+                text = "" if lang == "en_gb" else translations[i]
+                tr = json.dumps(text, ensure_ascii=False)
+                file.write(f'\nmsgctxt "#{i + 31763}"\nmsgid "{en}"\nmsgstr {tr}\n')
+            for i, en in enumerate(media.TEXT["en_gb"], 31768):
+                tr = media.TEXT["fr_fr" if lang == "fr_ca" else lang][i-31768]
+                text = json.dumps("" if lang == "en_gb" else tr, ensure_ascii=False)
+                file.write(f'\nmsgctxt "#{i}"\nmsgid "{en}"\nmsgstr {text}\n')
+            for i, en in enumerate(broadcast.TEXT["en_gb"], 31784):
+                tr = broadcast.TEXT["fr_fr" if lang == "fr_ca" else lang][i-31784]
+                text = json.dumps("" if lang == "en_gb" else tr, ensure_ascii=False)
+                file.write(f'\nmsgctxt "#{i}"\nmsgid "{en}"\nmsgstr {text}\n')
     video = library.gallery(base / "xml")
-    write(xml, "MyVideoNav", video)
+    write(xml, "MyVideoNav", media.video(ET.fromstring(video)))
     write(xml, "Custom_1126_Shows", library.show_gallery(video))
+    write(xml, "Custom_1129_Favourites", favourites.page())
+    write(xml, "Custom_1130_FavouriteTypes", favourites.menu())
     write(xml, "DialogVideoInfo", library.details(base / "xml"))
     write(xml, "DialogSelect", library.select_dialog(base / "xml"))
     variant.video(base, dest, write)
     defs = {f"Time{ms}": f'<scrolltime tween="circle" easing="out">{ms}</scrolltime>'
             for ms in (58, 90, 105, 110, 113, 115, 130, cinema.ROW_MS, cinema.RAIL_MS)}
     defs.update({f"Fade{ms}": f"<fadetime>{ms}</fadetime>" for ms in (125, 220)})
-    for active in (1, 2, 7, 8, 11):
+    for active in sorted(cinema.HEADER_IDS.keys() - {0, 9}):
         cinema.header(active, 8370, defs)
-    guide_top = cinema.header(9, 50, defs)
+    guide_top = cinema.header(9, 8370, defs)
     defs["SortMenu"] = library.sort_menu()
     defs["PaletteMenu"] = library.palette_menu()
     defs["SectionLatin"] = "<font>abyssSection</font>"
@@ -232,6 +251,8 @@ def build(base, dest):
         ET.SubElement(timer, "start").text = start
         ET.SubElement(timer, "stop").text = f"![{start}]"
         ET.SubElement(timer, "onstart").text = f"SetFocus({cid})"
+    media.focus_timer(timers)
+    forecast.focus_timers(timers)
     if variant.HIDE_PENDING_PARENT:
         timer = ET.SubElement(timers, "timer")
         ET.SubElement(timer, "name").text = "abysslibraryparent"
@@ -262,19 +283,28 @@ def build(base, dest):
         # A plain SetFocus restores the season list's original selection and scroll offset.
         ET.SubElement(timer, "onstart").text = "SetFocus(5104,0,absolute)" if rail == 5104 else "SetFocus(5106)"
     timer = ET.SubElement(timers, "timer")
-    ET.SubElement(timer, "name").text = "AbyssRestoreDrawer"
+    ET.SubElement(timer, "name").text = "AbyssRestoreTab"
+    # MyVideoNav shares a window across tabs. Even a hidden ribbon can report
+    # its children as visible, so check the group before focusing its anchor.
+    # TV and radio also share a layout with two separate ribbon groups.
+    shared = "[Window.IsActive(videos) | Window.IsActive(tvchannels) | Window.IsActive(radiochannels)]"
+    anchors = {base + 3: f"[{shared} + Control.IsVisible({base+9})] | "
+                         f"[!{shared} + Control.IsVisible({base+3})]"
+               for base in sorted(set(cinema.HEADER_IDS.values()))}
+    visible_tabs = " | ".join(anchors.values())
     start = ("String.IsEqual(Window(Home).Property(Abyss.ReturnSettings),true) + "
-             "[Window.IsActive(home) | Window.IsActive(videos)] + !System.HasActiveModalDialog")
+             f"!System.HasActiveModalDialog + [{visible_tabs}]")
     ET.SubElement(timer, "start").text = start
     ET.SubElement(timer, "stop").text = f"![{start}]"
-    for menu in sorted(set(cinema.HEADER_IDS.values())):
-        ET.SubElement(timer, "onstart", condition=f"Control.IsVisible({menu})").text = f"SetFocus({menu})"
-    ET.SubElement(timer, "onstart").text = "ActivateWindow(1120)"
+    for cid, visible in anchors.items():
+        ET.SubElement(timer, "onstart", condition=visible).text = f"SetFocus({cid})"
+    ET.SubElement(timer, "onstart").text = "ClearProperty(Abyss.ReturnSettings,home)"
     write(xml, "Timers", ET.tostring(timers, encoding="unicode"))
     file = xml / "Includes.xml"
     includes = "".join(f'<include name="Abyss{key}">{body}</include>' for key, body in defs.items())
     includes += cinema.header_variables() + cinema.background_variable() + cinema.neighbors() + library.title_variable() + scene.variables()
     includes += palettes.header_colors()
+    includes += favourites.variables() + media.variables()
     includes += layout.plot_variables(len(cinema.ROWS)) + seek_includes
     file.write_text(file.read_text(encoding="utf-8").replace("</includes>", includes + "</includes>"), encoding="utf-8")
     config = {zone: {entry[0]: [entry[1], True] for entry in entries}
@@ -303,8 +333,12 @@ def build(base, dest):
     playback.music(xml)
     surfaces.apply(xml, editor)
     sheets.guide(xml, guide_top)
+    broadcast.apply(xml, write)
+    write(xml, "MyWeather", forecast.page())
     # Only skip the drop if the outgoing page actually displayed our tabs.
-    for name, ids in (("MyVideoNav", (50, 51)), ("Custom_1126_Shows", (51,)), ("MyPVRGuide", (50,))):
+    for name, ids in (("MyVideoNav", (8109, 8509, 8609, 8709, 8809, 8909)), ("MyFavourites", (8109,)),
+                      ("Custom_1129_Favourites", (8109,)), ("AddonBrowser", (8509,)),
+                      ("Custom_1126_Shows", (51,)), ("MyPVRGuide", (50,))):
         path = xml / (name + ".xml")
         doc = ET.parse(path)
         shown = " | ".join(f"Control.IsVisible({cid})" for cid in ids)
