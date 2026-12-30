@@ -19,9 +19,11 @@ from header_metrics import (CLOCK_12H, CLOCK_24H, CLOCK_RIGHT, FILTER_ALPHA, HAS
                             VIDEO_TOOLS, home_glass_parts)
 
 HOME, VIDEOS, NO_DIALOG, VIDEO_INFO, DRAWER = 10000, 10025, 9999, 12003, 11120
-SHOWS, GUIDE = 11126, 10702
-SURFACES = {HOME: "Abyss.Glass", SHOWS: "Abyss.ShowsGlass", VIDEOS: "Abyss.LibraryGlass", GUIDE: "Abyss.GuideGlass"}
-HEADERS = {HOME: (8100,), SHOWS: (8600,), VIDEOS: (8100, 8600, 8700, 8800, 8900), GUIDE: (8100,)}
+SHOWS, GUIDE, FAVOURITES, ADDONS = 11126, 10702, 10060, 10040
+SURFACES = {HOME: "Abyss.Glass", SHOWS: "Abyss.ShowsGlass", GUIDE: "Abyss.GuideGlass",
+            VIDEOS: "Abyss.LibraryGlass", FAVOURITES: "Abyss.LibraryGlass", ADDONS: "Abyss.LibraryGlass"}
+HEADERS = {HOME: (8100,), SHOWS: (8600,), GUIDE: (8100,), FAVOURITES: (8100,), ADDONS: (8500,),
+           VIDEOS: (8100, 8500, 8600, 8700, 8800, 8900)}
 
 
 def worker_limit(cpus, pixels, dedicated):
@@ -135,7 +137,7 @@ def arrange(home, window, entries):
 
 def publish_tabs(home, entries, pages):
     # A library opened outside the strip can be hidden from the user's tabs.
-    for i in {0, 1, 2, 7, 8, 9, 11}.difference(entries):
+    for i in {0, 1, 2, 6, 7, 8, 9, 11, 14}.difference(entries):
         home.setProperty(f"Abyss.Page{i}", "0")
     for page, indices in enumerate(pages):
         for i in indices:
@@ -186,7 +188,7 @@ def page_backdrop(palette, kind):
 
 
 def window_backdrop(window):
-    kind = {VIDEOS: "video", SHOWS: "sheet", GUIDE: "guide"}[window]
+    kind = {SHOWS: "sheet", GUIDE: "guide"}.get(window, "video")
     # @palette_backdrop
 
 
@@ -512,7 +514,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                 measure_at = time.monotonic() + .075
         if measure_at:
             continue
-        if window == GUIDE:
+        if window in (GUIDE, FAVOURITES, ADDONS):
             video = current_row = None
             offset = 0
         elif gallery:

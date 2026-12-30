@@ -149,7 +149,7 @@ def settings():
 def settings_window(default, body):
     # A secondary window (Profiles, Events, File manager...) returns to its
     # launcher. Kodi clears the saved control on a new category activation.
-    return window(default, body).replace('always="true"', 'always="false"', 1)
+    return window(default, body, restore_focus=True)
 
 
 def to_rail(direction):
@@ -191,11 +191,13 @@ def categories():
              '<font>abyss21</font><align>center</align><aligny>center</aligny><textoffsetx>16</textoffsetx>'
              '<textcolor>CB1Muted</textcolor><focusedcolor>CB1Accent</focusedcolor>'
              '<shadowcolor>00000000</shadowcolor><texturenofocus/><alttexturenofocus/>'
-             f'<texturefocus {line}</texturefocus><alttexturefocus {line}</alttexturefocus>'
+             '<texturefocus border="11" colordiffuse="CB1Focus">abyss/corner.png</texturefocus>'
+             f'<alttexturefocus {line}</alttexturefocus>'
+             '<onclick>SetFocus(5)</onclick><altclick>SetFocus(5)</altclick>'
              '</control>')
     body += control("grouplist", 548, 224, 1257, 716,
-                    left + nav(0, 60, 3, 3) + back + "<pagecontrol>60</pagecontrol>" + motion(210), 5)
-    body += control("scrollbar", 1824, 224, 5, 716, nav(5, 5, 0, 0) + back +
+                    left + nav(0, 0, 3, 3) + tag("onback", 3) + "<pagecontrol>60</pagecontrol>" + motion(210), 5)
+    body += control("scrollbar", 1824, 224, 5, 716, nav(5, 5, 0, 0) + tag("onback", 5) +
                     '<orientation>vertical</orientation><showonepage>false</showonepage>'
                     '<texturesliderbackground colordiffuse="CB1Rule">colors/white.png</texturesliderbackground>'
                     '<texturesliderbar colordiffuse="CB1Muted">colors/white.png</texturesliderbar>'

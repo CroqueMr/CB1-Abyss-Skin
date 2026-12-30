@@ -136,9 +136,10 @@ def btn(cid, text, x, y, w, h, action, links, test="", icon="", extra="", color=
     return control("radiobutton", x, y, w, h, body, cid)
 
 
-def window(default, body, dialog=None, extra=""):
+def window(default, body, dialog=None, extra="", *, restore_focus=False):
     kind = f' type="dialog" id="{dialog}"' if dialog else ''
-    return (f'<window{kind}><defaultcontrol always="true">{default}</defaultcontrol>'
+    always = "false" if restore_focus else "true"
+    return (f'<window{kind}><defaultcontrol always="{always}">{default}</defaultcontrol>'
             + extra + '<controls>' + body + '</controls></window>')
 
 

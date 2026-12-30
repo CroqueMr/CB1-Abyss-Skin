@@ -633,7 +633,7 @@ def empty_favourites(doc, variants):
     text.remove(text.find("bottom"))
     for attr, value in (("top", "517"), ("height", "145"), ("left", "500"), ("width", "920")):
         put(text, attr, value)
-    chrome = shelf_header() + img("Heart", 911, 373, 98, 98, "CB1Tool")
+    chrome = library.backdrop() + img("Heart", 911, 373, 98, 98, "CB1Tool")
     variants["AbyssNoFavourites"] = ET.fromstring(f'<include name="AbyssNoFavourites">{chrome}</include>')
     empty.remove(top)
     empty.insert(1, ET.fromstring("<include>AbyssNoFavourites</include>"))
@@ -943,7 +943,7 @@ def apply(xml, write):
                  for part in doc.findall("include[@name]") if not part.get("name").startswith("Abyss")}
     variants = {}
 
-    def decorate(doc, video=False):
+    def decorate(doc, video=False, browser=False):
         style(doc)
         quick_motion(doc)
         for ref in doc.iter("include"):
@@ -952,14 +952,18 @@ def apply(xml, write):
             key = ref.get("content") or (ref.text or "").strip()
             if key not in templates:
                 continue
-            nav = video and (key.startswith("View_") or key in
-                             {"ListContainer", "TopBar", "TopBarLabels", "BreadcrumbsLabel",
-                              "MediaMenuCommon"})
-            name = ("AbyssVideo" if nav else "AbyssNative") + key
+            view = key.startswith("View_") or key == "ListContainer"
+            nav = video and (view or key == "MediaMenuCommon")
+            shelf = browser and view
+            name = ("AbyssVideo" if nav else "AbyssBrowser" if shelf else "AbyssNative") + key
             if name not in variants:
                 variant = deepcopy(templates[key])
                 variants[name] = variant
-                decorate(variant, nav)
+                decorate(variant, nav, shelf)
+                if shelf:
+                    for container in variant.findall(".//control[viewtype]"):
+                        for route in container.findall("onup"):
+                            route.text = "8374"
                 if nav:
                     library.video_view(variant)
                 variant.set("name", name)
@@ -1072,11 +1076,14 @@ def apply(xml, write):
             for item in doc.findall(".//control"):
                 if item.get("id") in {"2", "4"}:
                     item.find("texture").set("colordiffuse", WHITE)
-        decorate(doc, name == "MyVideoNav")
+        browser = {"MyFavourites": 6, "AddonBrowser": 14}.get(name)
+        decorate(doc, name == "MyVideoNav", browser is not None)
         if name in ("MyPics", "MyPlaylist", "MyMusicNav"):
             shelf_view(doc, variants, name)
         if name == "MyFavourites":
             empty_favourites(doc, variants)
+        if browser is not None:
+            library.browser_header(doc, browser)
         write(xml, name, ET.tostring(doc, encoding="unicode"))
     include = files["Includes"]
     fit_selector(variants)

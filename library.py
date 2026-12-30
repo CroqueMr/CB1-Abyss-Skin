@@ -26,6 +26,9 @@ def title_variable():
             '<value condition="Container.Content(tvshows)">$LOCALIZE[31735]</value>'
             '<value condition="!String.IsEmpty(Container.FolderName)">$INFO[Container.FolderName]</value>'
             '<value>$LOCALIZE[3]</value></variable>'
+            '<variable name="AbyssAddonTitle">'
+            '<value condition="!String.IsEmpty(Container.FolderName)">$INFO[Container.FolderName]</value>'
+            '<value>$LOCALIZE[24001]</value></variable>'
             '<variable name="AbyssVideoTitleInk">'
             f'<value condition="Control.HasFocus(8374)">{WHITE}</value><value>FFCECED1</value></variable>')
 
@@ -51,8 +54,32 @@ def video_view(view):
         motion = view.find("include[.='AbyssNativeOpenClose_Left']")
         if motion is not None:
             view.remove(motion)
-    if view.get("name") == "BreadcrumbsLabel":
-        ET.SubElement(view, "textcolor").text = "$VAR[AbyssVideoTitleInk]"
+
+
+def browser_title(title, up, down):
+    # The native views start at y=100. Keep their folder and position in the
+    # free space between Search and the ribbon, outside the scrolling content.
+    arrow = header_button(8374, "ChevronLeft", 162, "Action(Back)", "<onleft>9000</onleft>" + up + down)
+    return (arrow + label(title, 225, 15, 292, 36, 20, "$VAR[AbyssVideoTitleInk]",
+                          extra="<scroll>true</scroll>")
+            + label("$INFO[Container.SortMethod,,   ]$INFO[Container.CurrentItem,, / ]$INFO[Container.NumItems]",
+                    225, 49, 292, 28, 17, MUTED, test="Integer.IsGreater(Container.CurrentItem,0)"))
+
+
+def browser_header(doc, active):
+    base = HEADER_IDS[active]
+    controls = doc.find("controls")
+    views = controls.find("control")
+    views.remove(views.find("include[@content='AbyssNativeTopBar']"))
+    down = "".join(f'<ondown condition="Control.IsVisible({cid})">{cid}</ondown>'
+                   for cid in doc.findtext("views").split(","))
+    title = "$VAR[AbyssAddonTitle]" if active == 14 else "$LOCALIZE[1036]"
+    bar = img("fadeup", 0, 0, 1920, 100, "80FFFFFF")
+    bar += header(active, 50).replace("<ondown>50</ondown>", down)
+    bar += browser_title(title, tag("onup", base+1) + tag("onright", base+1), down)
+    # Outside the item group so an empty favourites library still has tabs.
+    controls.append(ET.fromstring(group(bar, "!$EXP[sidebar_visible]", cid=base+9)))
+    ET.SubElement(doc, "onload").text = "RunScript(skin.abyss,glass)"
 
 
 def backdrop():
@@ -98,16 +125,14 @@ def gallery(base):
     down = '<ondown condition="Control.IsVisible(50)">50</ondown><ondown condition="Control.IsVisible(51)">51</ondown>'
     other = [cid for cid in doc.findtext("views").split(",") if cid not in ("50", "51")]
     return_to_view = "".join(f'<ondown condition="Control.IsVisible({cid})">{cid}</ondown>' for cid in other)
+    top = views.find("include[@content='TopBar']")
     for node in list(views):
-        if node.get("content") in ("TopBar", "BottomBar") or node.find("include[.='MediaFlags']") is not None:
+        if node.get("content") == "BottomBar" or node.find("include[.='MediaFlags']") is not None:
             frame = ET.Element("control", type="group")
             ET.SubElement(frame, "visible").text = "!Control.IsVisible(51) + !Control.IsVisible(50)"
             views.insert(list(views).index(node), frame)
             views.remove(node)
             frame.append(node)
-            if node.get("content") == "TopBar":
-                arrow = header_button(8374, "ChevronLeft", 34, "Action(Back)", "<onleft>9000</onleft>" + return_to_view)
-                frame.append(ET.fromstring(group(arrow)))
     shows = "Container.Content(tvshows) | Container.Content(seasons) | Container.Content(episodes)"
     sidebar = views.find("control[include='MediaMenuCommon']")
     shelf = sidebar.find("control[@id='9000']")
@@ -140,9 +165,21 @@ def gallery(base):
     movies = f"Container.Content(movies) + !{sets}"
     files = f"![{shows}] + !Container.Content(movies) + !{sets} + !{clips}"
     tabs = [(1, movies), (2, shows), (7, files), (8, sets), (11, clips)]
+    # Video plug-ins can report movies or shows as their content type.
+    plugin = "String.StartsWith(Container.FolderPath,plugin://)"
+    tabs = [(i, f"!{plugin} + [{condition}]") for i, condition in tabs] + [(14, plugin)]
     up = "".join(f'<onup condition="{condition}">{HEADER_IDS[i]+1}</onup>' for i, condition in tabs)
     chrome = chrome.replace("<onup>8101</onup>", up)
-    chrome += "".join(group(header(i, 8370), condition, cid=HEADER_IDS[i]+9) for i, condition in tabs)
+    # The list and poster views have their own toolbar. In all other views
+    # the same ribbon should lead down to the original view, never a hidden list.
+    standard = "Control.IsVisible(51) | Control.IsVisible(50)"
+    down_to_title = (f'<ondown condition="{standard}">8370</ondown>'
+                     f'<ondown condition="![{standard}]">8374</ondown>')
+    bar = img("fadeup", 0, 0, 1920, 100, "80FFFFFF", f"![{standard}]")
+    bar += "".join(group(header(i, 8370).replace("<ondown>8370</ondown>", down_to_title),
+                        condition, cid=HEADER_IDS[i]+9) for i, condition in tabs)
+    arrow = browser_title("$VAR[BreadcrumbsVideoVar]", up + up.replace("onup", "onright"), return_to_view)
+    views[list(views).index(top)] = ET.fromstring(group(bar + group(arrow, f"![{standard}]"), "!$EXP[sidebar_visible]"))
     # Keep the filter, sort and view controls reachable when the title is a label.
     to_tools = ('<onup condition="Control.IsVisible(8370)">8370</onup>'
                 '<onup condition="!Control.IsVisible(8370) + Container.CanFilterAdvanced">8373</onup>'
@@ -166,12 +203,12 @@ def gallery(base):
         card += label(title, 0, 406, 264, 39, 20, "FFABABB1", test="!Control.HasFocus(51)" if focused else "")
         card += label("$INFO[ListItem.Year]$INFO[ListItem.Duration(hh:mm),  ·  ]", 0, 445, 264, 32, 18,
                       SECONDARY if focused else "FFABABB1")
-        card += img("CircleCheck", 215, 15, 33, 33, WHITE, "ListItem.IsPlayed")
+        card += img("CircleCheck", 215, 15, 33, 33, WHITE, WATCHED + " + !ListItem.IsResumable")
         card += img("CirclePlay", 215, 15, 33, 33, WHITE, "ListItem.IsResumable")
         body += f'<{kind} width="291" height="515">{card}</{kind}>'
     # View visibility is controlled by CGUIMediaWindow, outside the chrome group.
     views.insert(1, ET.fromstring(group(chrome.replace("<ondown>51</ondown>", down) + preview(),
-                                      "Control.IsVisible(51) | Control.IsVisible(50)")))
+                                      standard)))
     views.insert(2, ET.fromstring(listing().replace("<onup>8370</onup>", to_tools)))
     views.insert(2, ET.fromstring(control("panel", 100, 218, 1746, 862, body.replace("<onup>8370</onup>", to_tools), 51)))
     return ET.tostring(doc.getroot(), encoding="unicode")
@@ -309,6 +346,13 @@ def details(base):
     return ET.tostring(root, encoding="unicode")
 
 
+WATCHED = "Integer.IsGreater(ListItem.PlayCount,0)"
+# Match Estuary's WatchedStatusVar, including sets grouped into a movie list.
+HAS_COUNTS = ("[[String.IsEqual(ListItem.DBType,season) | String.IsEqual(ListItem.DBType,tvshow)]"
+              " + Integer.IsGreater(ListItem.Property(TotalEpisodes),0)"
+              " | String.IsEqual(ListItem.DBType,set) + Integer.IsGreater(ListItem.Property(Total),0)]")
+
+
 def movie_row(focused):
     line = img("corner", 0, 1, 1059, 78, "FFF2F2F4", border=16) if focused else ""
     ink = "FF0F1012" if focused else "FFD6D5DD"
@@ -322,12 +366,13 @@ def movie_row(focused):
                     '<visible>ListItem.IsResumable</visible><info>ListItem.PercentPlayed</info>'
                     '<texturebg colordiffuse="65FFFFFF">colors/white.png</texturebg>'
                     '<lefttexture/><righttexture/><overlaytexture/><midtexture>colors/white.png</midtexture>')
-    line += img("CircleCheck", 94, 12, 23, 23, WHITE, "ListItem.IsPlayed")
+    line += img("CircleCheck", 94, 12, 23, 23, WHITE, WATCHED)
     line += label(title, 146, 0, 485, 80, 23, ink, extra="<scroll>true</scroll>" if focused else "")
     line += label("$INFO[ListItem.Year]", 653, 0, 94, 80, 20, secondary, "center")
     line += img("Star", 801, 29, 21, 21, secondary, "!String.IsEmpty(ListItem.Rating)")
     line += label("$INFO[ListItem.Rating]", 831, 0, 66, 80, 21, ink)
-    line += label("$INFO[ListItem.Duration(hh:mm)]", 909, 0, 110, 80, 20, secondary, "right")
+    line += label("$INFO[ListItem.Duration(hh:mm)]", 909, 0, 110, 80, 20, secondary, "right", "!" + HAS_COUNTS)
+    line += label("$VAR[WatchedStatusVar]", 903, 0, 136, 80, 20, secondary, "right", HAS_COUNTS)
     return line
 
 
@@ -346,9 +391,17 @@ def listing():
         body += f'<{kind} width="1069" height="82" condition="{MOVIES}">{row}</{kind}>'
         line = img("corner", 0, 1, 880, 89, "CB1Focus", "Control.HasFocus(50)", border=14) if focused else ""
         line += img("$INFO[ListItem.Icon]", 1, 10, 108, 72, aspect="keep")
-        line += label("$INFO[ListItem.Label]", 126, 0, 724, 92, 22, "CB1FocusText" if focused else SECONDARY)
-        line += img("CircleCheck", 853, 33, 25, 25, MUTED, "ListItem.IsPlayed")
-        line += img("CirclePlay", 853, 33, 25, 25, MUTED, "ListItem.IsResumable")
+        ink = "CB1FocusText" if focused else SECONDARY
+        rated = "String.IsEqual(ListItem.DBType,episode) + !String.IsEmpty(ListItem.Rating)"
+        metadata = f"[{HAS_COUNTS} | [{rated}]]"
+        for width, test in ((724, "!" + metadata), (556, metadata)):
+            line += label("$INFO[ListItem.Label]", 126, 0, width, 92, 22, ink, test=test,
+                          extra="<scroll>true</scroll>" if focused else "")
+        line += label("$VAR[WatchedStatusVar]", 697, 0, 141, 92, 20, ink, "right", HAS_COUNTS)
+        line += img("Star", 751, 35, 21, 21, ink, rated)
+        line += label("$INFO[ListItem.Rating]", 780, 0, 58, 92, 21, ink, test=rated)
+        line += img("CircleCheck", 853, 33, 25, 25, ink, WATCHED + " + !ListItem.IsResumable")
+        line += img("CirclePlay", 853, 33, 25, 25, ink, "ListItem.IsResumable")
         body += f'<{kind} width="897" height="92">{line}{divider(0,91,880)}</{kind}>'
     body += ("<onfocus>SetProperty(Abyss.PosterSlot,list,videos)</onfocus>"
              "<onunfocus>ClearProperty(Abyss.PosterSlot,videos)</onunfocus>")
