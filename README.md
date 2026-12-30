@@ -1,63 +1,106 @@
 # CB1 Abyss Skin
 
-Install the single skin. Choose Ink, Slate, Altair, Frost or Boreal in **Configure skin**. The Kodi 22 Piers variant uses native player controls, system information and colour settings. It works independently of the CB1 engine. Classic keeps its own add-on ID, skin settings and profiles. Selecting a palette changes the active Kodi skin colour setting.
+[**Download the Kodi Vanilla ZIP · v0.6.0**](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/download/v0.6.0/skin.abyss.classic-0.6.0.zip) · [Release notes](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/tag/v0.6.0) · [SHA-256](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/download/v0.6.0/SHA256SUMS)
 
-## Ink
+Abyss gives your Kodi library a cinematic home screen, animated rows and a choice of five colour themes. It works with a standard Kodi installation and keeps your playback settings.
 
-Captured in [LibreELEC × CB1](https://github.com/CroqueMr/libreelec-CB1). The built-in edition adds playback shortcuts to the shared Kodi skin.
+![Ink, Slate, Altair, Frost and Boreal shown in the movie library, colour picker and playback bar](docs/screens/abyss-themes.gif)
 
-[Compare all five themes in the screenshot gallery](https://croquemr.github.io/CB1-Gallery/)
+## Install on Kodi
 
-### Continue watching
+1. Download **[skin.abyss.classic-0.6.0.zip](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/download/v0.6.0/skin.abyss.classic-0.6.0.zip)** and leave it zipped.
+2. Open **Add-ons → Add-on browser → Install from zip file** and choose the ZIP. If Kodi prompts you, enable **Unknown sources** for the installation and turn it off afterwards.
+3. Accept the switch to **CB1 Abyss Skin** and confirm that you want to keep it.
 
-![Ink — Continue watching](docs/screens/ink-home.webp)
+Tested on **Kodi 21.3 Omega** and **Kodi 22 RC2 Piers** in stock LibreELEC virtual machines. The skin uses Kodi’s Python and Pillow modules. To switch back, choose **Settings → Interface → Skin → Skin → Estuary**.
 
-### Movie library
+## Carousel or Scroller
 
-![Ink — Movie library](docs/screens/ink-movies.jpg)
+Open the top-left menu and choose **Configure skin → Home rows**. Carousel keeps the artwork large as you move between rows. Scroller makes room for a second row. Try both in the animated preview and change your choice at any time.
+
+![Carousel and Scroller playing side by side in Kodi’s Home rows settings](docs/screens/abyss-rows.gif)
+
+## Ink gallery
+
+[Home](#home) · [Movies](#movies) · [TV shows](#tv-shows) · [Playback](#playback) · [Customisation](#customisation)
+
+Select a screenshot to open the full-size image. The gallery combines shared Abyss library views with captures from the standalone Kodi skin.
+
+### Home
+
+![1917 in Continue watching](docs/screens/ink-home.webp)
+
+<p align="center">
+  <a href="docs/screens/ink-blade-runner-home.webp"><img src="docs/screens/ink-blade-runner-home.webp" width="49%" alt="Blade Runner 2049 selected in Continue watching"></a>
+  <a href="docs/screens/ink-oppenheimer-home.webp"><img src="docs/screens/ink-oppenheimer-home.webp" width="49%" alt="Oppenheimer with its full-width artwork"></a>
+</p>
+
+### Movies
+
+Browse by poster or switch to a list to see the year, rating and running time. Open a film for its synopsis, cast and playback options.
+
+<p align="center">
+  <a href="docs/screens/ink-movies.jpg"><img src="docs/screens/ink-movies.jpg" width="49%" alt="Movie poster grid in Ink"></a>
+  <a href="docs/screens/ink-movie-list.webp"><img src="docs/screens/ink-movie-list.webp" width="49%" alt="List view with Dune selected"></a>
+</p>
+
+<p align="center">
+  <a href="docs/screens/ink-1917.webp"><img src="docs/screens/ink-1917.webp" width="49%" alt="1917 movie details"></a>
+  <a href="docs/screens/ink-dune.webp"><img src="docs/screens/ink-dune.webp" width="49%" alt="Dune movie details"></a>
+</p>
+
+<p align="center">
+  <a href="docs/screens/ink-blade-runner.webp"><img src="docs/screens/ink-blade-runner.webp" width="49%" alt="Blade Runner 2049 movie details"></a>
+  <a href="docs/screens/ink-oppenheimer.webp"><img src="docs/screens/ink-oppenheimer.webp" width="49%" alt="Oppenheimer movie details"></a>
+</p>
 
 ### TV shows
 
-![Ink — TV shows](docs/screens/ink-shows.jpg)
+![TV shows in the Ink library](docs/screens/ink-shows.webp)
 
-### Playback controls
+Browse a series, choose a season and move through the episodes without leaving the series page.
 
-![Ink — Playback controls](docs/screens/ink-player.jpg)
+<p align="center">
+  <a href="docs/screens/ink-severance.webp"><img src="docs/screens/ink-severance.webp" width="49%" alt="Severance series overview"></a>
+  <a href="docs/screens/ink-season.webp"><img src="docs/screens/ink-season.webp" width="49%" alt="Severance with season two selected"></a>
+</p>
 
-### Home menu
+<p align="center">
+  <a href="docs/screens/ink-episodes.webp"><img src="docs/screens/ink-episodes.webp" width="49%" alt="Season two premiere, Hello, Ms. Cobel"></a>
+  <a href="docs/screens/ink-episode.webp"><img src="docs/screens/ink-episode.webp" width="49%" alt="Episode two, Goodbye, Mrs. Selvig"></a>
+</p>
 
-![Ink — Home menu](docs/screens/ink-menu.jpg)
+### Playback
 
-### Power options
+Use Kodi’s own playback commands to seek, jump between chapters, open bookmarks and select audio or subtitles. Available controls depend on the title.
 
-![Ink — Power options](docs/screens/ink-power.jpg)
+<p align="center">
+  <a href="docs/screens/ink-playback.webp"><img src="docs/screens/ink-playback.webp" width="49%" alt="1917 playing in Kodi with the Abyss transport bar"></a>
+  <a href="docs/screens/ink-player.png"><img src="docs/screens/ink-player.png" width="49%" alt="Chapter two of 1917 with the native Kodi controls"></a>
+</p>
 
-### Player settings
+### Customisation
 
-![Ink — Player settings](docs/screens/ink-settings.jpg)
+Open **Configure skin** to arrange the tabs and rows, change the layout or preview **Ink**, **Slate**, **Altair**, **Frost** and **Boreal**.
 
-### Skin preferences
+<p align="center">
+  <a href="docs/screens/ink-menu.jpg"><img src="docs/screens/ink-menu.jpg" width="49%" alt="Abyss home menu"></a>
+  <a href="docs/screens/ink-sections.webp"><img src="docs/screens/ink-sections.webp" width="49%" alt="Reorder or hide the top tabs"></a>
+</p>
 
-![Ink — Skin preferences](docs/screens/ink-preferences.jpg)
-
-### Theme preview
-
-![Ink — Theme preview](docs/screens/ink-theme.jpg)
-
-### Quick Switch in LibreELEC × CB1
-
-The check mark stays on the active circuit as you move through the list.
-
-![Ink — Quick Switch in LibreELEC × CB1](docs/screens/ink-switch.jpg)
+<p align="center">
+  <a href="docs/screens/ink-preferences.png"><img src="docs/screens/ink-preferences.png" width="49%" alt="Configure skin in Ink"></a>
+  <a href="docs/screens/ink-theme.png"><img src="docs/screens/ink-theme.png" width="49%" alt="The five colour themes in the Kodi Vanilla picker"></a>
+</p>
 
 ## Build and verify
+
+To reproduce the downloadable ZIP, check out [v0.6.0](https://github.com/CroqueMr/CB1-Abyss-Skin/tree/v0.6.0). The default branch also supplies shared skin sources to LibreELEC × CB1. The released ZIP is built from the standalone tag.
 
 Use Python 3.11 or later. Download the [pinned Kodi Piers source](https://codeload.github.com/xbmc/xbmc/tar.gz/d686683a55d50e576dd282f53fb2bf9914931b38) as piers.tar.gz. The builder checks its SHA-256 before extraction.
 
     python3 -B build.py piers.tar.gz
     PIERS_TAR=piers.tar.gz python3 -B -m unittest -v test_classic
-
-In Kodi select **Add-ons → Install from zip file** and choose the zip in dist. Requires xbmc.gui 5.18, Python 3 and the Kodi PIL module. Keep Estuary installed for fallback. Select it again in Interface → Skin to switch back.
 
 ## Contributing
 
