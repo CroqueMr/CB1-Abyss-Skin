@@ -52,10 +52,13 @@ class Classic(unittest.TestCase):
         actions = [a.text for a in restore.findall("onstart")]
         self.assertIn("SetFocus(8103)", actions)
         self.assertIn("SetFocus(8703)", actions)
+        self.assertIn("SetFocus(8603)", actions)
+        shared = "[Window.IsActive(videos) | Window.IsActive(tvchannels) | Window.IsActive(radiochannels)]"
         for action in restore.findall("onstart[@condition]"):
             anchor = int(action.text.removeprefix("SetFocus(").removesuffix(")"))
-            self.assertIn(f"Window.IsActive(videos) + Control.IsVisible({anchor + 6})",
-                          action.get("condition"))
+            self.assertEqual(action.get("condition"),
+                             f"[{shared} + Control.IsVisible({anchor + 6})] | "
+                             f"[!{shared} + Control.IsVisible({anchor})]")
         self.assertNotIn("ActivateWindow(1120)", actions)
         self.assertEqual(actions[-1], "ClearProperty(Abyss.ReturnSettings,home)")
         doc = ET.parse(self.skin / "xml/SettingsCategory.xml")

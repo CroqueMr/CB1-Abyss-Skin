@@ -286,8 +286,10 @@ def build(base, dest):
     ET.SubElement(timer, "name").text = "AbyssRestoreTab"
     # MyVideoNav shares a window across tabs. Even a hidden ribbon can report
     # its children as visible, so check the group before focusing its anchor.
-    anchors = {base + 3: f"[Window.IsActive(videos) + Control.IsVisible({base+9})] | "
-                         f"[!Window.IsActive(videos) + Control.IsVisible({base+3})]"
+    # TV and radio also share a layout with two separate ribbon groups.
+    shared = "[Window.IsActive(videos) | Window.IsActive(tvchannels) | Window.IsActive(radiochannels)]"
+    anchors = {base + 3: f"[{shared} + Control.IsVisible({base+9})] | "
+                         f"[!{shared} + Control.IsVisible({base+3})]"
                for base in sorted(set(cinema.HEADER_IDS.values()))}
     visible_tabs = " | ".join(anchors.values())
     start = ("String.IsEqual(Window(Home).Property(Abyss.ReturnSettings),true) + "
