@@ -97,11 +97,14 @@ def maps():
                       f'<property name="layer">{data(f"Map.{i}.Layer")}</property><onclick>noop</onclick></item>'
                       for i in range(1, 6))
     return group(control("list", 99, 221, 1722, 750, links+cells+"<content>"+entries+"</content>", 70000),
-                 f"String.IsEqual({MODE},maps)")
+                 f"String.IsEqual({MODE},maps)", cid=70001)
 
 
 def page():
-    content = library.backdrop() + cinema.header(16, 8370) + title(8)
+    header = cinema.header(16, 8370).replace(
+        "<ondown>8370</ondown>", '<ondown condition="Control.IsVisible(9599)">8370</ondown>'
+        '<ondown condition="Control.IsVisible(9598)">9510</ondown>')
+    content = library.backdrop() + header + title(8)
     buttons = [("$INFO[Weather.Location]", "ChevronDown", 292, "RunScript(skin.abyss,location)"),
                (33036, "Clock3", 202, "SetProperty(Abyss.Forecast,hours)"),
                (31791, "Calendar", 202, "SetProperty(Abyss.Forecast,days)"),
@@ -109,14 +112,17 @@ def page():
     tools = toolbar(buttons).replace("<onclick>RunScript(skin.abyss,location)</onclick>",
                                      "<onfocus>ClearProperty(Abyss.Forecast)</onfocus>"
                                      "<onclick>RunScript(skin.abyss,location)</onclick>")
-    tools = tools.replace("<ondown>50</ondown>", '<ondown condition="Control.IsVisible(15201)">15200</ondown>'
-                          '<ondown condition="Control.IsVisible(15101)">15100</ondown>'
-                          '<ondown condition="String.IsEmpty(Window.Property(Abyss.Forecast))">8375</ondown>')
-    content += group(tools, CURRENT, cid=9599)
-    content += group(week(), f"{CURRENT} + String.IsEmpty({MODE})")
-    content += group(table("hours", 15200) + table("days", 15100), CURRENT)
-    content += group(toolbar([(33035, "Images", 220, ["SetProperty(Abyss.Forecast,maps)", "SetFocus(70000)"])],
-                             down=70000, start=8375).replace("<top>137</top>", "<top>998</top>") + maps(), MAPS)
+    down = "".join(f'<ondown condition="Control.IsVisible({cid+1}) + '
+                   f'Integer.IsGreater(Container({cid}).NumItems,0)">{cid}</ondown>'
+                   for cid in (15200, 15100, 70000))
+    down += f'<ondown condition="String.IsEmpty({MODE}) + {MAPS}">8375</ondown>'
+    forecast = tools.replace("<ondown>50</ondown>", down)
+    forecast += group(week(), f"String.IsEmpty({MODE})")
+    forecast += table("hours", 15200) + table("days", 15100)
+    map_button = toolbar([(33035, "Images", 220, "SetProperty(Abyss.Forecast,maps)")],
+                         down=8375, start=8375).replace("<top>137</top>", "<top>998</top>")
+    forecast += group(map_button + maps(), MAPS)
+    content += group(forecast, CURRENT, cid=9599)
     empty = ""
     for when, msg in (("![" + LOCATION + "]", 31789), (LOCATION, 31790)):
         empty += group(state("resource://resource.images.weathericons.default/30.png", msg), when)
@@ -139,7 +145,13 @@ def focus_timers(timers):
 
     add("Summary", "Control.IsVisible(9599) + [String.IsEmpty(System.CurrentControlID) | "
         "Control.HasFocus(9510) | Control.HasFocus(9511)]", 8370)
-    add("Empty", "Control.IsVisible(9598) + String.IsEmpty(System.CurrentControlID)", 9510)
-    for cid, trigger in ((15200, 8371), (15100, 8372)):
+    add("Empty", "Control.IsVisible(9598) + [String.IsEmpty(System.CurrentControlID) | "
+        "ControlGroup(9599).HasFocus]", 9510)
+    # Kodi clears all weather window properties on refresh, including MODE,
+    # even when the remote still points at a list inside the old page.
+    add("Reset", f"Control.IsVisible(9599) + [[![{MAPS}] + Control.HasFocus(8375)] | "
+        f"[String.IsEmpty({MODE}) + [Control.HasFocus(15100) | Control.HasFocus(15200) | "
+        "Control.HasFocus(70000)]]]", 8370)
+    for cid, trigger in ((15200, 8371), (15100, 8372), (70000, 8375)):
         add(str(cid), f"Control.IsVisible(9599) + Control.IsVisible({cid+1}) + Control.HasFocus({trigger}) + "
             f"Integer.IsGreater(Container({cid}).NumItems,0)", cid)
