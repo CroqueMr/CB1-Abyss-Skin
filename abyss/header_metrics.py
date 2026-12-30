@@ -30,7 +30,7 @@ VIDEO_TOOLS = {
     8371: (1532, 137, 230),
     8372: (1772, 137, 48),
 }
-SHOW_TOOLS = {8370: (1620, 137, 200)}
+SHOW_TOOLS = {8370: (1562, 137, 200), 8372: (1772, 137, 48)}
 
 # CSS backdrop-filter: blur(16px) saturate(165%). Kodi blends the last
 # fifth with the live background, including transitions and subtle art.

@@ -522,7 +522,9 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                 video = library()
             focused = xbmc.getInfoLabel("System.CurrentControlID")
             video.update(focused)
-            if focused == "50":
+            if window == SHOWS and xbmc.getCondVisibility("String.IsEqual(Window.Property(Abyss.Rows),1)"):
+                publish(home, "Table", xbmc.getInfoLabel("Container(51).ListItem.Plot"))
+            elif focused == "50":
                 view = "Table" if xbmc.getInfoLabel("Container.Content") in ("movies", "tvshows") else "Video"
                 publish(home, view, xbmc.getInfoLabel("ListItem.Plot"))
         else:
