@@ -186,8 +186,10 @@ class Library:
             self.pending = path
             # @list_ready
         if focused == "51":
-            slot = xbmc.getInfoLabel("Container(51).Position")
-            if slot.isdigit() and self.window.getProperty("Abyss.PosterSlot") != slot:
+            rows = xbmcgui.getCurrentWindowId() == 11126 and xbmc.getCondVisibility(
+                "String.IsEqual(Window.Property(Abyss.Rows),1)")
+            slot = "list" if rows else xbmc.getInfoLabel("Container(51).Position")
+            if (rows or slot.isdigit()) and self.window.getProperty("Abyss.PosterSlot") != slot:
                 self.window.setProperty("Abyss.PosterSlot", slot)
 
 

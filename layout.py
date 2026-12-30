@@ -97,7 +97,13 @@ def plot_variables(rows):
         native = "$VAR[VideoInfoPlotVar]" if detail else f"$INFO[{source}]"
         prefix = f"Window(Home).Property(Abyss.{view}"
         ready = f"String.IsEqual({prefix}Source),{source}) + !String.IsEmpty({source})"
-        out += (f'<variable name="Abyss{view}Plot"><value condition="{ready}">$INFO[{prefix}Text)]</value>'
+        out += f'<variable name="Abyss{view}Plot">'
+        if view == "Table":
+            # The shows window has no default container while the toolbar has focus.
+            plot = "Container(51).ListItem.Plot"
+            out += (f'<value condition="Window.IsActive(11126) + String.IsEqual({prefix}Source),{plot})">'
+                    f'$INFO[{prefix}Text)]</value><value condition="Window.IsActive(11126)">$INFO[{plot}]</value>')
+        out += (f'<value condition="{ready}">$INFO[{prefix}Text)]</value>'
                 f'<value>{native}</value></variable>')
     return out
 

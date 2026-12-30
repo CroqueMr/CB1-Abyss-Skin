@@ -244,7 +244,8 @@ def video(doc):
     grid = doc.find(".//control[@id='51']")
     initial_item(doc, library.VIDEO_ROOT, 51)
     grid.find("visible").text += " | " + library.VIDEO_ROOT
-    views = doc.find("./controls/control/control[@id='51']/..")
+    # The poster motion group wraps both views, but the toolbar and empty states stay outside.
+    views = doc.find("./controls/control/control[postermotion]/..")
     chrome = views.find(".//control[@id='8370']/..")
     empty_rules = []
     for key in (7, 8, 11):

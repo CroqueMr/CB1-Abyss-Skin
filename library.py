@@ -239,11 +239,18 @@ def gallery(base):
         body += f'<{kind} width="291" height="515">{card}</{kind}>'
     # View visibility is controlled by CGUIMediaWindow, outside the chrome group.
     views.insert(1, ET.fromstring(group(backdrop(), standard)))
-    views.insert(2, ET.fromstring(group(chrome.replace("<ondown>51</ondown>", down) + preview(),
-                                      standard)))
-    views.insert(3, ET.fromstring(listing().replace("<onup>8370</onup>", to_tools)))
-    views.insert(3, ET.fromstring(control("panel", 100, 218, 1746, 862, body.replace("<onup>8370</onup>", to_tools), 51)))
+    views.insert(2, ET.fromstring(group(chrome.replace("<ondown>51</ondown>", down), standard)))
+    panel = control("panel", 100, 218, 1746, 862, body.replace("<onup>8370</onup>", to_tools), 51)
+    table = listing().replace("<onup>8370</onup>", to_tools)
+    views.insert(3, ET.fromstring(poster_motion(preview() + panel + table)))
     return ET.tostring(doc.getroot(), encoding="unicode")
+
+
+def poster_motion(content, rows=""):
+    enabled = "!Skin.HasSetting(Abyss.Reduce) + Control.HasFocus(8372)"
+    if not rows:
+        enabled += " + " + MOVIES
+    return group(tag("postermotion", enabled) + (tag("posterrows", rows) if rows else "") + content)
 
 
 def show_gallery(video):
@@ -257,7 +264,13 @@ def show_gallery(video):
     poster.find("onleft").text = "8370"
     for route in poster.findall("onup"):
         poster.remove(route)
-    ET.SubElement(poster, "onup").text = "8370"
+    ET.SubElement(poster, "onup").text = "8372"
+    rows = "String.IsEqual(Window.Property(Abyss.Rows),1)"
+    for focused in (False, True):
+        kind = "focusedlayout" if focused else "itemlayout"
+        poster.find(kind).set("condition", "!" + rows)
+        layout = ET.SubElement(poster, kind, condition=rows, width="1746", height="90")
+        layout.append(ET.fromstring(group(table_row(focused, 51), x=673, y=48, w=1069, h=82)))
     ET.SubElement(poster, "onclick").text = "Action(Info)"
     ET.SubElement(poster, "content", target="videos", sortby="title", sortorder="ascending",
                   limit="0", browse="never").text = "videodb://tvshows/titles/"
@@ -266,8 +279,13 @@ def show_gallery(video):
         '<ondown condition="!Library.HasContent(tvshows)">8375</ondown>')
     body += label("[B]$LOCALIZE[31735][/B]", 100, 130, 1137, 62, 39, SECONDARY)
     has_shows = "Library.HasContent(tvshows)"
-    body += library_tool(8370, 14022, "Rows3", nav(51, 51, 8601, 51),
+    body += library_tool(8370, 14022, "ListVideo", nav(51, 8372, 8601, 51),
                          "ActivateWindow(Videos,videodb://tvshows/titles/,return)", has_shows, tools=SHOW_TOOLS)
+    body += library_tool(8372, "", "Rows3", nav(8370, 51, 8601, 51), test=has_shows,
+                         extra=(f'<onclick condition="!{rows}">SetProperty(Abyss.Rows,1)</onclick>'
+                                f'<onclick condition="{rows}">ClearProperty(Abyss.Rows)</onclick>'),
+                         tools=SHOW_TOOLS, selected=rows, selected_icon="LayoutGrid")
+    table = movie_preview(rows, length=20360).replace("ListItem.", "Container(51).ListItem.")
     empty = label(20094, 103, 250, 1050, 52, 23, MUTED)
     empty += btn(8375, 10048, 100, 328, 580, 68, "ActivateWindow(Videos,sources://video/,return)",
                  nav(8600, 8601, 8601, 8601), icon="ListVideo", icon_x=18, offset=62, surface="CB1Panel")
@@ -275,7 +293,7 @@ def show_gallery(video):
     return ('<window id="1126"><defaultcontrol>51</defaultcontrol><menucontrol>8370</menucontrol>'
             '<onload condition="!Library.HasContent(tvshows)">SetFocus(8375)</onload>'
             '<onload>RunScript(skin.abyss,glass)</onload><controls>' + body
-            + ET.tostring(poster, encoding="unicode") + '</controls></window>')
+            + poster_motion(table + ET.tostring(poster, encoding="unicode"), rows) + '</controls></window>')
 
 
 def details(base):
@@ -408,6 +426,14 @@ def movie_row(focused):
     return line
 
 
+def table_row(focused, cid):
+    row = movie_row(False)
+    if not focused:
+        return row
+    return (group(row, f"!Control.HasFocus({cid})", w=1069, h=82)
+            + group(movie_row(True), f"Control.HasFocus({cid})", w=1069, h=82))
+
+
 def listing():
     body = (nav(9000, 9000, 8370, 50) + '<viewtype label="535">list</viewtype>'
             '<orientation>vertical</orientation>' + motion(260) + PENDING_PARENT)
@@ -418,10 +444,7 @@ def listing():
              f'condition="{VIDEO_ROOT} + !Container.Content(sets)">Conditional</animation>')
     for focused in (False, True):
         kind = "focusedlayout" if focused else "itemlayout"
-        row = movie_row(False)
-        if focused:
-            row = (group(row, "!Control.HasFocus(50)", w=1069, h=82)
-                   + group(movie_row(True), "Control.HasFocus(50)", w=1069, h=82))
+        row = table_row(focused, 50)
         body += f'<{kind} width="1069" height="82" condition="{MOVIES}">{row}</{kind}>'
         line = img("corner", 0, 1, 880, 89, "CB1Focus", "Control.HasFocus(50)", border=14) if focused else ""
         line += img("$INFO[ListItem.Icon]", 1, 10, 108, 72, aspect="keep")
@@ -442,7 +465,7 @@ def listing():
     return control("list", 773, 266, 1069, 9*82, body, 50)
 
 
-def movie_preview():
+def movie_preview(test=FILM_LIST, length=180):
     poster = first(art("ListItem", "poster"),
                    lambda t, c: img(t, *LIST_POSTER, test=c, aspect="scale", mask="jacket",
                                     extra="<fadetime>245</fadetime>"),
@@ -454,10 +477,10 @@ def movie_preview():
     poster += synopsis("Table", 103, 917, "FFD6D5DD", extra="<align>center</align>")
     table = group(poster, "!ListItem.IsParentFolder")
     for key, x, width, align in ((369, 919, 390, "left"), (562, 1426, 94, "center"),
-                                 (563, 1567, 90, "center"), (180, 1682, 115, "right")):
+                                 (563, 1567, 90, "center"), (length, 1682, 115, "right")):
         table += label(key, x, 205, width, 37, 18, "FFACABB2", align)
     table += img("colors/white.png", 786, 250, 1010, 1, "22FFFFFF")
-    return group(table, FILM_LIST)
+    return group(table, test)
 
 
 def preview():
