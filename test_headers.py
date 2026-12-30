@@ -21,6 +21,23 @@ class BrowserHeaders(unittest.TestCase):
         cls.xml = dest / "xml"
         cls.includes = ET.parse(cls.xml / "Includes.xml")
 
+    def test_favourites_share_selection_and_keep_the_classic_plugin_local(self):
+        page = ET.parse(self.xml / "Custom_1129_Favourites.xml")
+        panel = page.find(".//control[@id='51']")
+        for layout in ("itemlayout", "focusedlayout"):
+            layouts = panel.findall(layout)
+            self.assertEqual([node.get("condition") for node in layouts],
+                             ["Skin.HasSetting(Abyss.FavouriteLines)", "!Skin.HasSetting(Abyss.FavouriteLines)"])
+        self.assertEqual(page.findtext(".//control[@id='8550']/content"), "favourites://")
+        source = self.includes.findtext(".//variable[@name='AbyssFavouriteURL']/value")
+        self.assertTrue(source.startswith(f"plugin://{variant.ID}/items/"))
+        manifest = ET.parse(self.xml.parent / "addon.xml")
+        plugin = manifest.find("extension[@point='xbmc.python.pluginsource']")
+        self.assertTrue((self.xml.parent / plugin.get("library")).is_file())
+        for control in range(8375, 8379):
+            self.assertEqual(page.findtext(f".//control[@id='{control}']/onup"), "8101")
+        self.assertEqual(page.findtext(".//control[@id='8373']/onclick"), "ActivateWindow(1130)")
+
     def test_browser_tabs_live_outside_empty_and_populated_lists(self):
         for name, base, index in (("MyFavourites", 8100, 6), ("AddonBrowser", 8500, 14)):
             page = ET.parse(self.xml / (name + ".xml"))

@@ -20,9 +20,12 @@ from header_metrics import (CLOCK_12H, CLOCK_24H, CLOCK_RIGHT, FILTER_ALPHA, HAS
 
 HOME, VIDEOS, NO_DIALOG, VIDEO_INFO, DRAWER = 10000, 10025, 9999, 12003, 11120
 SHOWS, GUIDE, FAVOURITES, ADDONS = 11126, 10702, 10060, 10040
+FAVOURITE_TAB, CONTEXT_MENU = 11129, 10106
 SURFACES = {HOME: "Abyss.Glass", SHOWS: "Abyss.ShowsGlass", GUIDE: "Abyss.GuideGlass",
-            VIDEOS: "Abyss.LibraryGlass", FAVOURITES: "Abyss.LibraryGlass", ADDONS: "Abyss.LibraryGlass"}
-HEADERS = {HOME: (8100,), SHOWS: (8600,), GUIDE: (8100,), FAVOURITES: (8100,), ADDONS: (8500,),
+            VIDEOS: "Abyss.LibraryGlass", FAVOURITE_TAB: "Abyss.LibraryGlass",
+            FAVOURITES: "Abyss.LibraryGlass", ADDONS: "Abyss.LibraryGlass"}
+HEADERS = {HOME: (8100,), SHOWS: (8600,), GUIDE: (8100,), FAVOURITE_TAB: (8100,),
+           FAVOURITES: (8100,), ADDONS: (8500,),
            VIDEOS: (8100, 8500, 8600, 8700, 8800, 8900)}
 
 
@@ -400,6 +403,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
     widths = ()
     retry = 0
     busy_until = 0
+    favourites = None
     while not monitor.waitForAbort(.018 if frames.pending or time.monotonic() < busy_until else .060):
         frames.poll()
         # getCondVisibility enters Kodi's frame-move guard. Polling it can
@@ -426,6 +430,13 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
             detail = None
         gallery = window != HOME
         dialog = xbmcgui.getCurrentWindowDialogId()
+        if window != FAVOURITE_TAB:
+            favourites = None
+        elif dialog in (CONTEXT_MENU, VIDEO_INFO) and not favourites:
+            from favourite_items import Changes
+            favourites = Changes()
+        elif favourites and favourites.complete(dialog == NO_DIALOG):
+            favourites = None
         if dialog != NO_DIALOG:
             if dialog == VIDEO_INFO:
                 if detail is None:
@@ -514,7 +525,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                 measure_at = time.monotonic() + .075
         if measure_at:
             continue
-        if window in (GUIDE, FAVOURITES, ADDONS):
+        if window in (GUIDE, FAVOURITES, ADDONS, FAVOURITE_TAB):
             video = current_row = None
             offset = 0
         elif gallery:

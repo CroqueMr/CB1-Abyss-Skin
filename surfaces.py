@@ -70,7 +70,8 @@ def apply(xml, editor):
     for path in [*xml.glob("*.xml"), *editor.glob("*.xml")]:
         if path.stem in ("Startup", "Font", "Timers", "DialogPlayerProcessInfo"):
             continue
-        native_only = path.stem in ("Home", "MyVideoNav", "DialogVideoInfo", "Custom_1126_Shows", "Includes")
+        native_only = path.stem in ("Home", "MyVideoNav", "DialogVideoInfo", "Custom_1126_Shows",
+                                    "Custom_1129_Favourites", "Custom_1130_FavouriteTypes", "Includes")
         tree = ET.parse(path)
         updated = False
         for node in tree.iter():
