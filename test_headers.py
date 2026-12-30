@@ -196,7 +196,13 @@ class BrowserHeaders(unittest.TestCase):
         self.assertIsNotNone(page.find(".//onclick[.='Weather.Refresh']"))
         self.assertIsNotNone(page.find(".//onclick[.='RunScript(skin.abyss.classic,location)']"))
         timers = ET.parse(self.xml / "Timers.xml")
-        for cid in (15100, 15200):
+        empty = timers.find(".//timer[name='AbyssWeatherEmpty']")
+        self.assertIn("ControlGroup(9599).HasFocus", empty.findtext("start"))
+        self.assertEqual(empty.findtext("onstart"), "SetFocus(9510)")
+        reset = timers.find(".//timer[name='AbyssWeatherReset']")
+        self.assertEqual(reset.findtext("onstart"), "SetFocus(8370)")
+        for cid in (15100, 15200, 70000):
+            self.assertIn(f"Control.HasFocus({cid})", reset.findtext("start"))
             timer = timers.find(f".//timer[name='AbyssWeather{cid}']")
             self.assertIn(f"Control.IsVisible({cid+1})", timer.findtext("start"))
             self.assertIn(f"Integer.IsGreater(Container({cid}).NumItems,0)", timer.findtext("start"))
