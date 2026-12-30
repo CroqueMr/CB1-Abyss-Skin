@@ -87,6 +87,41 @@ class Classic(unittest.TestCase):
                 return {c.get("id") for c in ET.parse(root / f"xml/{name}.xml").iter("control") if c.get("id")}
             self.assertFalse(controls(self.base) - controls(self.skin), name)
 
+    def test_native_video_actions(self):
+        source = ET.parse(self.base / "xml/VideoOSD.xml")
+        output = ET.parse(self.skin / "xml/VideoOSD.xml")
+        for cid in (600, 601, 603, 606, 607, 608, 804, *range(70040, 70049)):
+            def commands(doc):
+                item = doc.find(f".//control[@id='{cid}']")
+                return [(e.tag, e.text, e.attrib) for e in item
+                        if e.tag in ("onclick", "enable", "visible")]
+            self.assertTrue(commands(source))
+            self.assertEqual(commands(source), commands(output), cid)
+        self.assertEqual(output.findtext(".//control[@id='602']/onclick"), "PlayerControl(Play)")
+        self.assertEqual(output.findtext(".//control[@id='87']/onright"), "StepForward")
+        self.assertEqual(output.findtext(".//control[@type='progress']/info"), "Player.Progress")
+        self.assertEqual(output.findtext(".//control[@id='70044']/onclick"), "ActivateWindow(videobookmarks)")
+        for marker in ("Omniphony", "Quick Switch", "CB1.", "PlayerInfo", "SignalAnalyzer"):
+            self.assertNotIn(marker.lower(), ET.tostring(output.getroot(), encoding="unicode").lower())
+
+    def test_rows_from_settings(self):
+        rows = ET.parse(self.skin / "xml/Custom_1127_HomeRows.xml")
+        self.assertIn("ActivateWindow(1127)", self.xml)
+        for cid, other in ((70, 71), (71, 70)):
+            item = rows.find(f".//control[@id='{cid}']")
+            self.assertEqual(item.findtext("onright"), str(other))
+            self.assertIn("Skin.ToggleSetting(Abyss.Scroller)", [e.text for e in item.findall("onclick")])
+        for kind in ("fade", "slide"):
+            delays = {e.get("delay") for e in rows.iter("effect")
+                      if e.get("type") == kind and e.get("time") == "520"}
+            self.assertEqual(delays, {"900", "2000", "3100", "4200"})
+
+    def test_vanilla_compatibility(self):
+        manifest = ET.parse(self.skin / "addon.xml")
+        imports = {i.get("addon"): i.get("version") for i in manifest.findall("requires/import")}
+        self.assertEqual(imports, {"xbmc.gui": "5.17.0", "xbmc.python": "3.0.0", "script.module.pil": "5.1.0"})
+        self.assertNotIn("31597", str(variant.SAMPLES))
+
     def test_installable(self):
         archive = package(self.skin, self.root)
         with ZipFile(archive) as z:

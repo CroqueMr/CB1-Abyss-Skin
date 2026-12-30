@@ -71,7 +71,7 @@ STRINGS = [
     ("Choose a version", "Choisir la version"),
     ("Source", "Source"),
     ("Video", "Vidéo"),
-    ("CB1 theme", "Thème CB1"),
+    ("Colour theme", "Thème de couleurs"),
     ("Home rows", "Bandeau d’accueil"),
     ("Carousel", "Carrousel"),
     ("Scroller", "Scroller"),

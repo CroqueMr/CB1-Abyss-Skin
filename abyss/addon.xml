@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<addon id="skin.abyss" version="0.5.2" name="CB1 Skins" provider-name="CB1, phil65, Ichabod Fletchman">
+<addon id="skin.abyss" version="0.6.0" name="CB1 Skins" provider-name="CB1, phil65, Ichabod Fletchman">
     <requires>
-        <import addon="xbmc.gui" version="5.18.0"/>
+        <import addon="xbmc.gui" version="5.17.0"/>
         <import addon="xbmc.python" version="3.0.0"/>
         <import addon="script.module.pil" version="5.1.0"/>
     </requires>
@@ -21,8 +21,8 @@
         <license>GPL-2.0-only AND CC-BY-SA-4.0 AND ISC AND MIT AND OFL-1.1</license>
         <summary lang="en_GB">CB1 Skins · Cinema interface for Kodi</summary>
         <summary lang="fr_FR">CB1 Skins · Interface cinéma pour Kodi</summary>
-        <description lang="en_GB">A remote-first skin built on Estuary. Uses your Kodi library and playback settings.</description>
-        <description lang="fr_FR">Un habillage pour la télécommande, basé sur Estuary. Utilise votre médiathèque et vos réglages Kodi.</description>
+        <description lang="en_GB">Browse your Kodi library with five colour themes, animated home rows and cinematic movie and episode views. Uses Kodi’s own playback controls.</description>
+        <description lang="fr_FR">Cinq thèmes, des rangées animées et des fiches de films et de séries pour votre médiathèque. Utilise les commandes de lecture de Kodi.</description>
         <assets><icon>resources/icon.png</icon></assets>
     </extension>
 </addon>

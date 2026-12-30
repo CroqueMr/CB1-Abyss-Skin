@@ -15,7 +15,7 @@ SYSTEM_WINDOW = "SystemInfo"
 HIDE_PENDING_PARENT = False
 SYSTEM_DIALOG = ""
 THEME_HINT = 31762
-SAMPLES = (("Info", "$LOCALIZE[31597]"), ("Palette", "$LOCALIZE[31705]"), ("Settings", "$LOCALIZE[5]"))
+SAMPLES = (("ListVideo", "$LOCALIZE[342]"), ("Palette", "$LOCALIZE[31705]"), ("Settings", "$LOCALIZE[5]"))
 OSD_ICONS = ()
 SIMPLE_LIST = ""
 PALETTES = {"Ink": "SKINDEFAULT", "Vert": "Slate", "Altair": "Altair", "Frost": "Frost", "Boreal": "Boreal"}
@@ -47,8 +47,12 @@ def seek(timers):
 
 
 def video(base, dest, write):
-    # Stock Kodi owns all transport, PVR, audio and seek controls.
-    pass
+    from video_osd import osd
+    xml = dest / "xml"
+    seekbar = ET.parse(xml / "DialogSeekBar.xml")
+    ET.SubElement(seekbar.getroot(), "visible").text = "!Window.IsActive(videoosd) | VideoPlayer.Content(livetv)"
+    seekbar.write(xml / "DialogSeekBar.xml", encoding="utf-8", xml_declaration=True)
+    write(xml, "VideoOSD", osd(base / "xml"))
 
 
 def system(xml, write):
@@ -58,7 +62,7 @@ def system(xml, write):
 
 def prepare(dest):
     include(dest, "glass.py", {"palette_backdrop": (
-        'theme = xbmc.getInfoLabel("Skin.CurrentColourTheme").removesuffix(".xml")\n'
+        'theme = xbmc.getInfoLabel("Skin.CurrentColourTheme").rsplit(".xml", 1)[0]\n'
         'return page_backdrop("Vert" if theme == "Slate" else theme, kind)\n')})
     include(dest, "sections.py", dict.fromkeys(
         ("library_hooks", "list_ready", "initial_action", "system_info"), ""))

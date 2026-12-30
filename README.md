@@ -1,54 +1,54 @@
-# CB1 Abyss Skin
+# CB1 Abyss Skin · Kodi Vanilla 0.6.0
 
-Install the single skin. Choose Ink, Slate, Altair, Frost or Boreal in **Configure skin**. The Kodi 22 Piers variant uses native player controls, system information and colour settings. It works independently of the CB1 engine. Classic keeps its own add-on ID, skin settings and profiles. Selecting a palette changes the active Kodi skin colour setting.
+[**Download CB1 Abyss Skin for Kodi**](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/download/v0.6.0/skin.abyss.classic-0.6.0.zip) · [Installation and screenshots](https://github.com/CroqueMr/CB1-Abyss-Skin/tree/v0.6.0#install)
 
-## Ink
+Bring the Abyss home screen, animated rows and film library to a standard Kodi installation. One skin includes **Ink, Slate, Altair, Frost and Boreal**. Your playback settings stay in Kodi.
 
-Captured in [LibreELEC × CB1](https://github.com/CroqueMr/libreelec-CB1). The built-in edition adds playback shortcuts to the shared Kodi skin.
+![Ink home screen with 1917 in Continue watching](docs/screens/ink-home.webp)
 
-[Compare all five themes in the screenshot gallery](https://croquemr.github.io/CB1-Gallery/)
+## Install
 
-### Continue watching
+1. Download **skin.abyss.classic-0.6.0.zip** from this release. Leave it zipped.
+2. In Kodi, open **Add-ons → Add-on browser → Install from zip file** and select the file. If prompted, enable **Unknown sources** for the installation and turn it off afterwards.
+3. Accept the skin change and confirm that you want to keep it. To switch back, choose **Settings → Interface → Skin → Skin → Estuary**.
 
-![Ink — Continue watching](docs/screens/ink-home.webp)
+The two GitHub source archives are for developers. The installable ZIP uses Kodi’s Python and Pillow modules. No custom Kodi build, separate service or CB1 engine is required.
 
-### Movie library
+## Choose how the home screen moves
 
-![Ink — Movie library](docs/screens/ink-movies.jpg)
+Open the top-left menu and select **Configure skin → Home rows**. **Carousel** keeps the artwork large and displays one row at a time. **Scroller** makes room for a second row as you move down. Both previews animate, and you can switch at any time.
 
-### TV shows
+![Carousel and Scroller in Configure skin](docs/screens/ink-rows.png)
 
-![Ink — TV shows](docs/screens/ink-shows.jpg)
+## Browse your library
 
-### Playback controls
+Switch between posters and a list, open movie details, and browse seasons and episodes with the remote.
 
-![Ink — Playback controls](docs/screens/ink-player.jpg)
+![Movies in Ink](docs/screens/ink-movies.jpg)
+![TV shows in Ink](docs/screens/ink-shows.webp)
 
-### Home menu
+## Watch with Kodi’s own controls
 
-![Ink — Home menu](docs/screens/ink-menu.jpg)
+The Abyss playback bar uses Kodi’s timeline, chapter navigation, bookmarks, stream selector and settings. Available actions depend on the video.
 
-### Power options
+![Playback controls on standard Kodi](docs/screens/ink-player.png)
 
-![Ink — Power options](docs/screens/ink-power.jpg)
+## Choose a colour theme
 
-### Player settings
+Preview the five palettes in **Configure skin → Colour theme**.
 
-![Ink — Player settings](docs/screens/ink-settings.jpg)
+![Ink in the colour selector](docs/screens/ink-theme.png)
 
-### Skin preferences
+## Home menu and skin settings
 
-![Ink — Skin preferences](docs/screens/ink-preferences.jpg)
+![Home menu](docs/screens/ink-menu.jpg)
+![Configure skin](docs/screens/ink-preferences.png)
 
-### Theme preview
+## Compatibility
 
-![Ink — Theme preview](docs/screens/ink-theme.jpg)
+Tested at 1920 × 1080 on stock LibreELEC virtual machines running **Kodi 21.3 Omega** and **Kodi 22 RC2 Piers**. Checks covered ZIP installation, palette changes, both home layouts, library navigation, playback, seeking and switching back to Estuary. Live TV and other operating systems have not been verified.
 
-### Quick Switch in LibreELEC × CB1
-
-The check mark stays on the active circuit as you move through the list.
-
-![Ink — Quick Switch in LibreELEC × CB1](docs/screens/ink-switch.jpg)
+The home and library images come from the shared Abyss gallery. The layout picker, playback bar and colour picker were captured on standard Kodi. Artwork and available rows depend on your library and Kodi settings.
 
 ## Build and verify
 
@@ -56,8 +56,6 @@ Use Python 3.11 or later. Download the [pinned Kodi Piers source](https://codelo
 
     python3 -B build.py piers.tar.gz
     PIERS_TAR=piers.tar.gz python3 -B -m unittest -v test_classic
-
-In Kodi select **Add-ons → Install from zip file** and choose the zip in dist. Requires xbmc.gui 5.18, Python 3 and the Kodi PIL module. Keep Estuary installed for fallback. Select it again in Interface → Skin to switch back.
 
 ## Contributing
 
