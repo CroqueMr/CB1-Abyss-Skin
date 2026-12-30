@@ -13,6 +13,7 @@ import layout
 import preferences
 import library
 import favourites
+import media
 import playback
 import scene
 import windows
@@ -185,8 +186,12 @@ def build(base, dest):
                 text = "" if lang == "en_gb" else translations[i]
                 tr = json.dumps(text, ensure_ascii=False)
                 file.write(f'\nmsgctxt "#{i + 31763}"\nmsgid "{en}"\nmsgstr {tr}\n')
+            for i, en in enumerate(media.TEXT["en_gb"], 31768):
+                tr = media.TEXT["fr_fr" if lang == "fr_ca" else lang][i-31768]
+                text = json.dumps("" if lang == "en_gb" else tr, ensure_ascii=False)
+                file.write(f'\nmsgctxt "#{i}"\nmsgid "{en}"\nmsgstr {text}\n')
     video = library.gallery(base / "xml")
-    write(xml, "MyVideoNav", video)
+    write(xml, "MyVideoNav", media.video(ET.fromstring(video)))
     write(xml, "Custom_1126_Shows", library.show_gallery(video))
     write(xml, "Custom_1129_Favourites", favourites.page())
     write(xml, "Custom_1130_FavouriteTypes", favourites.menu())
@@ -196,7 +201,7 @@ def build(base, dest):
     defs = {f"Time{ms}": f'<scrolltime tween="circle" easing="out">{ms}</scrolltime>'
             for ms in (58, 90, 105, 110, 113, 115, 130, cinema.ROW_MS, cinema.RAIL_MS)}
     defs.update({f"Fade{ms}": f"<fadetime>{ms}</fadetime>" for ms in (125, 220)})
-    for active in (1, 2, 6, 7, 8, 11, 14):
+    for active in sorted(cinema.HEADER_IDS.keys() - {0, 9}):
         cinema.header(active, 8370, defs)
     guide_top = cinema.header(9, 50, defs)
     defs["SortMenu"] = library.sort_menu()
@@ -240,6 +245,7 @@ def build(base, dest):
         ET.SubElement(timer, "start").text = start
         ET.SubElement(timer, "stop").text = f"![{start}]"
         ET.SubElement(timer, "onstart").text = f"SetFocus({cid})"
+    media.focus_timer(timers)
     if variant.HIDE_PENDING_PARENT:
         timer = ET.SubElement(timers, "timer")
         ET.SubElement(timer, "name").text = "abysslibraryparent"
@@ -283,7 +289,7 @@ def build(base, dest):
     includes = "".join(f'<include name="Abyss{key}">{body}</include>' for key, body in defs.items())
     includes += cinema.header_variables() + cinema.background_variable() + cinema.neighbors() + library.title_variable() + scene.variables()
     includes += palettes.header_colors()
-    includes += favourites.variables()
+    includes += favourites.variables() + media.variables()
     includes += layout.plot_variables(len(cinema.ROWS)) + seek_includes
     file.write_text(file.read_text(encoding="utf-8").replace("</includes>", includes + "</includes>"), encoding="utf-8")
     config = {zone: {entry[0]: [entry[1], True] for entry in entries}

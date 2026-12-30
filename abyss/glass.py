@@ -21,10 +21,13 @@ from header_metrics import (CLOCK_12H, CLOCK_24H, CLOCK_RIGHT, FILTER_ALPHA, HAS
 HOME, VIDEOS, NO_DIALOG, VIDEO_INFO, DRAWER = 10000, 10025, 9999, 12003, 11120
 SHOWS, GUIDE, FAVOURITES, ADDONS = 11126, 10702, 10060, 10040
 FAVOURITE_TAB, CONTEXT_MENU = 11129, 10106
-SURFACES = {HOME: "Abyss.Glass", SHOWS: "Abyss.ShowsGlass", GUIDE: "Abyss.GuideGlass",
+BROWSERS = (10001, 10002, 10502, 10821)  # Programs, pictures, music and games
+SURFACES = {**dict.fromkeys(BROWSERS, "Abyss.LibraryGlass"),
+            HOME: "Abyss.Glass", SHOWS: "Abyss.ShowsGlass", GUIDE: "Abyss.GuideGlass",
             VIDEOS: "Abyss.LibraryGlass", FAVOURITE_TAB: "Abyss.LibraryGlass",
             FAVOURITES: "Abyss.LibraryGlass", ADDONS: "Abyss.LibraryGlass"}
-HEADERS = {HOME: (8100,), SHOWS: (8600,), GUIDE: (8100,), FAVOURITE_TAB: (8100,),
+HEADERS = {**dict.fromkeys(BROWSERS, (8100,)),
+           HOME: (8100,), SHOWS: (8600,), GUIDE: (8100,), FAVOURITE_TAB: (8100,),
            FAVOURITES: (8100,), ADDONS: (8500,),
            VIDEOS: (8100, 8500, 8600, 8700, 8800, 8900)}
 
@@ -525,7 +528,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                 measure_at = time.monotonic() + .075
         if measure_at:
             continue
-        if window in (GUIDE, FAVOURITES, ADDONS, FAVOURITE_TAB):
+        if window in (GUIDE, FAVOURITES, ADDONS, FAVOURITE_TAB, *BROWSERS):
             video = current_row = None
             offset = 0
         elif gallery:

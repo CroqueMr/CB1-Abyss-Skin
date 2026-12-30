@@ -191,6 +191,35 @@ class Library:
                 self.window.setProperty("Abyss.PosterSlot", slot)
 
 
+def music_nodes():
+    from xbmcgui import Dialog
+    nodes = [(132, "musicdb://albums/"), (133, "musicdb://artists/"), (134, "musicdb://songs/"),
+             (135, "musicdb://genres/"), (136, "special://musicplaylists/"), (744, "sources://music/")]
+    index = Dialog().select(xbmc.getLocalizedString(2), [xbmc.getLocalizedString(i) for i, _ in nodes])
+    if index >= 0:
+        xbmc.executebuiltin(f"ReplaceWindow(Music,{nodes[index][1]},return)")
+
+
+def add_source():
+    # Keep Kodi's source editor, permissions and content settings. Never
+    # click a different entry if the source list changes during dispatch.
+    for view in (50, 51, 52):
+        if not xbmc.getCondVisibility(f"Control.IsVisible({view})"):
+            continue
+        for i in range(3):
+            if xbmc.getInfoLabel(f"Container({view}).ListItemAbsolute({i}).FileNameAndPath") == "add":
+                window = xbmcgui.Window(xbmcgui.getCurrentWindowId())
+                window.setProperty("Abyss.Adding", "1")
+                try:
+                    xbmc.executebuiltin(f"SetFocus({view},{i},absolute)", True)
+                    if (xbmc.getCondVisibility(f"Control.HasFocus({view})")
+                            and xbmc.getInfoLabel(f"Container({view}).ListItem.FileNameAndPath") == "add"):
+                        xbmc.executebuiltin("Action(Select)", True)
+                finally:
+                    window.clearProperty("Abyss.Adding")
+                return
+
+
 def details(toggle):
     if not xbmc.getCondVisibility("Window.IsActive(movieinformation)"):
         return
@@ -224,6 +253,10 @@ if __name__ == "__main__" and xbmc.getSkinDir() == "skin.abyss":
         from sheets_runtime import open_sheet
         open_sheet(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "")
     # @system_info
+    elif sys.argv[1:] == ["musicnodes"]:
+        music_nodes()
+    elif sys.argv[1:] == ["addsource"]:
+        add_source()
     elif sys.argv[1:] == ["palette"]:
         from sheets_runtime import choose_theme
         choose_theme()
