@@ -4,6 +4,8 @@
 
 Abyss gives your Kodi library a cinematic home screen, animated rows and a choice of five colour themes. It works with a standard Kodi installation and keeps your playback settings.
 
+![1917 in Continue watching](docs/screens/ink-home.webp)
+
 ![Ink, Slate, Altair, Frost and Boreal shown in the movie library, colour picker and playback bar](docs/screens/abyss-themes.gif)
 
 ## Install on Kodi
@@ -27,8 +29,6 @@ Open the top-left menu and choose **Configure skin → Home rows**. Carousel kee
 Select a screenshot to open the full-size image. The gallery combines shared Abyss library views with captures from the standalone Kodi skin.
 
 ### Home
-
-![1917 in Continue watching](docs/screens/ink-home.webp)
 
 <p align="center">
   <a href="docs/screens/ink-blade-runner-home.webp"><img src="docs/screens/ink-blade-runner-home.webp" width="49%" alt="Blade Runner 2049 selected in Continue watching"></a>
