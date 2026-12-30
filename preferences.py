@@ -270,7 +270,8 @@ def drawer():
         cid = 32+i
         action = f"ActivateWindow({target})"
         if target == "playersettings":
-            action = ["SetProperty(Abyss.ReturnSettings,true,home)", "Dialog.Close(1120)", action]
+            action = ["SetProperty(Abyss.ReturnSettings,true,home)", "Dialog.Close(1120,true)",
+                      action, "SetFocus(8300)"]
         elif target not in ("1121", "1125", "1128", "shutdownmenu"):
             action = ["Dialog.Close(1120)", action]
         if i < 2:
@@ -286,9 +287,7 @@ def drawer():
     backdrop = group(backdrop, active + " | Window.IsVisible(shutdownmenu)" + variant.SYSTEM_DIALOG)
     fade = '<animation effect="fade" time="85">VisibleChange</animation>'
     return window(32, backdrop + group(fade + body, active), 1120, '<animation effect="fade" time="160">WindowOpen</animation>'
-                  '<animation effect="slide" start="-45,0" time="210" tween="cubic" easing="out" condition="!Skin.HasSetting(Abyss.Reduce)">WindowOpen</animation>'
-                  '<onload condition="String.IsEqual(Window(Home).Property(Abyss.ReturnSettings),true)">SetFocus(33)</onload>'
-                  '<onload>ClearProperty(Abyss.ReturnSettings,home)</onload>')
+                  '<animation effect="slide" start="-45,0" time="210" tween="cubic" easing="out" condition="!Skin.HasSetting(Abyss.Reduce)">WindowOpen</animation>')
 
 
 def all_sections():
