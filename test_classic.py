@@ -43,6 +43,21 @@ class Classic(unittest.TestCase):
                 self.assertIn(f"String.IsEmpty(ListItem.Art({art}))", logo.findtext("visible"))
 
     def test_settings_back_and_focus_are_separate_from_selection(self):
+        menu = ET.parse(self.skin / "xml/Custom_1120_Abyss.xml")
+        entry = menu.findall(".//control[@id='33']/onclick")
+        self.assertEqual([a.text for a in entry][-2:], ["ActivateWindow(playersettings)", "SetFocus(8300)"])
+        timers = ET.parse(self.skin / "xml/Timers.xml")
+        restore = timers.find(".//timer[name='AbyssRestoreTab']")
+        self.assertIsNotNone(restore)
+        actions = [a.text for a in restore.findall("onstart")]
+        self.assertIn("SetFocus(8103)", actions)
+        self.assertIn("SetFocus(8703)", actions)
+        for action in restore.findall("onstart[@condition]"):
+            anchor = int(action.text.removeprefix("SetFocus(").removesuffix(")"))
+            self.assertIn(f"Window.IsActive(videos) + Control.IsVisible({anchor + 6})",
+                          action.get("condition"))
+        self.assertNotIn("ActivateWindow(1120)", actions)
+        self.assertEqual(actions[-1], "ClearProperty(Abyss.ReturnSettings,home)")
         doc = ET.parse(self.skin / "xml/SettingsCategory.xml")
         tab = doc.find(".//control[@id='10']")
         self.assertEqual(tab.findtext("texturefocus"), "abyss/corner.png")

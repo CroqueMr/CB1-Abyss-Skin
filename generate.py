@@ -276,14 +276,20 @@ def build(base, dest):
         # A plain SetFocus restores the season list's original selection and scroll offset.
         ET.SubElement(timer, "onstart").text = "SetFocus(5104,0,absolute)" if rail == 5104 else "SetFocus(5106)"
     timer = ET.SubElement(timers, "timer")
-    ET.SubElement(timer, "name").text = "AbyssRestoreDrawer"
+    ET.SubElement(timer, "name").text = "AbyssRestoreTab"
+    # MyVideoNav shares a window across tabs. Even a hidden ribbon can report
+    # its children as visible, so check the group before focusing its anchor.
+    anchors = {base + 3: f"[Window.IsActive(videos) + Control.IsVisible({base+9})] | "
+                         f"[!Window.IsActive(videos) + Control.IsVisible({base+3})]"
+               for base in sorted(set(cinema.HEADER_IDS.values()))}
+    visible_tabs = " | ".join(anchors.values())
     start = ("String.IsEqual(Window(Home).Property(Abyss.ReturnSettings),true) + "
-             "[Window.IsActive(home) | Window.IsActive(videos)] + !System.HasActiveModalDialog")
+             f"!System.HasActiveModalDialog + [{visible_tabs}]")
     ET.SubElement(timer, "start").text = start
     ET.SubElement(timer, "stop").text = f"![{start}]"
-    for menu in sorted(set(cinema.HEADER_IDS.values())):
-        ET.SubElement(timer, "onstart", condition=f"Control.IsVisible({menu})").text = f"SetFocus({menu})"
-    ET.SubElement(timer, "onstart").text = "ActivateWindow(1120)"
+    for cid, visible in anchors.items():
+        ET.SubElement(timer, "onstart", condition=visible).text = f"SetFocus({cid})"
+    ET.SubElement(timer, "onstart").text = "ClearProperty(Abyss.ReturnSettings,home)"
     write(xml, "Timers", ET.tostring(timers, encoding="unicode"))
     file = xml / "Includes.xml"
     includes = "".join(f'<include name="Abyss{key}">{body}</include>' for key, body in defs.items())
