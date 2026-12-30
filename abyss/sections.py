@@ -60,7 +60,7 @@ def refresh(reordered):
     xbmcgui.Window(10000).setProperty("Abyss.RefreshGenres", "1")
     # Drawer dialogs leave the current window loaded. Its conditional XML
     # includes must see the same order as the live up/down actions.
-    if reordered and xbmcgui.getCurrentWindowId() in (10000, 10025, 10702, 11126):
+    if reordered and xbmcgui.getCurrentWindowId() in (10000, 10025, 10702, 11126, 11129):
         xbmc.executebuiltin("ReloadSkin()")
 
 

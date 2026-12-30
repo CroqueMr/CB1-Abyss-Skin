@@ -265,7 +265,7 @@ def drawer():
     body += btn(31, "", 528, 110, 44, 44, "Back", nav(33, 32, 38, 33), icon="X", color=MUTED)
     body += divider(72, 259, 500) + divider(72, 493, 500)
     for i, (name, icon, target) in enumerate([(31725, "Power", "shutdownmenu"), (5, "Settings", "playersettings"),
-            (10134, "Heart", "FavouritesBrowser"), (31726, "ListVideo", "VideoPlaylist"),
+            (10134, "Heart", "1129"), (31726, "ListVideo", "VideoPlaylist"),
             (31706, "Grid3X3", "1121"), (31705, "Palette", "1125"), (31727, "Info", variant.SYSTEM_WINDOW)]):
         cid = 32+i
         action = f"ActivateWindow({target})"

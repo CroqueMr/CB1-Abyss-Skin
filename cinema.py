@@ -21,7 +21,7 @@ TABS = [
     ("Home", 10000, "Home"), ("Movies", 342, "Videos,videodb://movies/titles/,return"),
     ("Shows", 20343, "Videos,videodb://tvshows/titles/,return"), ("TV", "TV", "TVChannels"),
     ("DVR", "DVR", "TVRecordings"), ("Music", 2, "Music"),
-    ("Favourites", 10134, "FavouritesBrowser"), ("Files", 744, "Videos,sources://video/,return"),
+    ("Favourites", 10134, "1129"), ("Files", 744, "Videos,sources://video/,return"),
     ("Sets", 31722, "Videos,videodb://movies/sets/,return"), ("Guide", 31721, "TVGuide"),
     ("Radio", 19021, "RadioChannels"), ("Clips", 31723, "Videos,videodb://musicvideos/titles/,return"),
     ("Pictures", 31724, "Pictures"), ("Games", 15016, "Games"), ("Addons", 24001, "AddonBrowser"),
@@ -406,15 +406,18 @@ def rating_badge(item):
     return group(chip, f"!String.IsEmpty({item}.Rating)", w=78, h=46)
 
 
-def format_badges(item):
+def format_badges(item, *, properties=False):
+    def field(name):
+        return f"{item}.Property({name})" if properties else f"{item}.{name}"
+
     # The stream descriptor belongs to this title, never to the current HDMI output.
     result = ""
     for key, text, width in (("720", "HD", 46), ("1080", "Full HD", 78), ("4K", "4K", 42), ("8K", "8K", 42)):
-        result += badge(text, width, f"String.IsEqual({item}.VideoResolution,{key})")
+        result += badge(text, width, f"String.IsEqual({field('VideoResolution')},{key})")
     for key, text, width in (("dolbyvision", "Dolby Vision", 119), ("hdr10plus", "HDR10+", 84),
                              ("hdr10", "HDR10", 74), ("hlg", "HLG", 58), ("hdr", "HDR", 58)):
-        result += badge(text, width, f"String.IsEqual({item}.HdrType,{key})")
-    codec = item + ".AudioCodec"
+        result += badge(text, width, f"String.IsEqual({field('HdrType')},{key})")
+    codec = field("AudioCodec")
     # Atmos and DTS:X require an explicit codec profile. Channel count alone is ambiguous.
     def matches(keys):
         return " | ".join(f"String.IsEqual({codec},{key})" for key in keys)

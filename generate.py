@@ -12,6 +12,7 @@ import palettes
 import layout
 import preferences
 import library
+import favourites
 import playback
 import scene
 import windows
@@ -179,9 +180,16 @@ def build(base, dest):
                     text = fr if lang.startswith("fr") else ""
                 tr = json.dumps(text, ensure_ascii=False)
                 file.write(f'\nmsgctxt "#{i}"\nmsgid "{en}"\nmsgstr {tr}\n')
+            translations = favourites.TEXT["fr_fr" if lang == "fr_ca" else lang]
+            for i, en in enumerate(favourites.TEXT["en_gb"]):
+                text = "" if lang == "en_gb" else translations[i]
+                tr = json.dumps(text, ensure_ascii=False)
+                file.write(f'\nmsgctxt "#{i + 31763}"\nmsgid "{en}"\nmsgstr {tr}\n')
     video = library.gallery(base / "xml")
     write(xml, "MyVideoNav", video)
     write(xml, "Custom_1126_Shows", library.show_gallery(video))
+    write(xml, "Custom_1129_Favourites", favourites.page())
+    write(xml, "Custom_1130_FavouriteTypes", favourites.menu())
     write(xml, "DialogVideoInfo", library.details(base / "xml"))
     write(xml, "DialogSelect", library.select_dialog(base / "xml"))
     variant.video(base, dest, write)
@@ -275,6 +283,7 @@ def build(base, dest):
     includes = "".join(f'<include name="Abyss{key}">{body}</include>' for key, body in defs.items())
     includes += cinema.header_variables() + cinema.background_variable() + cinema.neighbors() + library.title_variable() + scene.variables()
     includes += palettes.header_colors()
+    includes += favourites.variables()
     includes += layout.plot_variables(len(cinema.ROWS)) + seek_includes
     file.write_text(file.read_text(encoding="utf-8").replace("</includes>", includes + "</includes>"), encoding="utf-8")
     config = {zone: {entry[0]: [entry[1], True] for entry in entries}
@@ -305,7 +314,8 @@ def build(base, dest):
     sheets.guide(xml, guide_top)
     # Only skip the drop if the outgoing page actually displayed our tabs.
     for name, ids in (("MyVideoNav", (8109, 8509, 8609, 8709, 8809, 8909)), ("MyFavourites", (8109,)),
-                      ("AddonBrowser", (8509,)), ("Custom_1126_Shows", (51,)), ("MyPVRGuide", (50,))):
+                      ("Custom_1129_Favourites", (8109,)), ("AddonBrowser", (8509,)),
+                      ("Custom_1126_Shows", (51,)), ("MyPVRGuide", (50,))):
         path = xml / (name + ".xml")
         doc = ET.parse(path)
         shown = " | ".join(f"Control.IsVisible({cid})" for cid in ids)
