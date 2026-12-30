@@ -170,6 +170,11 @@ class BrowserHeaders(unittest.TestCase):
             self.assertEqual(actions[0].text, f"ActivateWindow({wid})")
             self.assertEqual(actions[1].get("condition"), f"![{actions[0].get('condition')}]")
 
+    def test_pvr_shortcuts_return_to_the_same_view_as_the_outer_drawer(self):
+        menu = self.includes.find("include[@name='AbyssNativePVRSideBar']")
+        for cid in (9000, 6056):
+            self.assertEqual(menu.findtext(f".//control[@id='{cid}']/onback"), "50")
+
     def test_guide_uses_native_paging_date_search_and_dialog_controls(self):
         doc = ET.parse(self.xml / "MyPVRGuide.xml")
         grid = doc.find(".//control[@type='epggrid'][@id='50']")

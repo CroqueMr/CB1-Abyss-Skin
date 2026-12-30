@@ -307,6 +307,11 @@ def style(root):
                 rail.remove(clock)
     elif name == "FileManagerPanel":
         put(root.find("definition/control"), "onup", "8320")
+    elif name == "PVRSideBar":
+        # The nested shortcut row handles Back before the outer media menu.
+        row = root.find(".//control[@id='6056']")
+        if row is not None:
+            put(row, "onback", "50")
     elif name == "MediaMenuCommon":
         backdrop = root.findall("control[@type='image']")[1]
         put(backdrop, "width", "520")
