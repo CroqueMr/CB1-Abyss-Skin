@@ -6,6 +6,8 @@ import shutil
 import sys
 import xml.etree.ElementTree as ET
 
+import broadcast
+import forecast
 import cinema
 import variant
 import palettes
@@ -190,6 +192,10 @@ def build(base, dest):
                 tr = media.TEXT["fr_fr" if lang == "fr_ca" else lang][i-31768]
                 text = json.dumps("" if lang == "en_gb" else tr, ensure_ascii=False)
                 file.write(f'\nmsgctxt "#{i}"\nmsgid "{en}"\nmsgstr {text}\n')
+            for i, en in enumerate(broadcast.TEXT["en_gb"], 31784):
+                tr = broadcast.TEXT["fr_fr" if lang == "fr_ca" else lang][i-31784]
+                text = json.dumps("" if lang == "en_gb" else tr, ensure_ascii=False)
+                file.write(f'\nmsgctxt "#{i}"\nmsgid "{en}"\nmsgstr {text}\n')
     video = library.gallery(base / "xml")
     write(xml, "MyVideoNav", media.video(ET.fromstring(video)))
     write(xml, "Custom_1126_Shows", library.show_gallery(video))
@@ -203,7 +209,7 @@ def build(base, dest):
     defs.update({f"Fade{ms}": f"<fadetime>{ms}</fadetime>" for ms in (125, 220)})
     for active in sorted(cinema.HEADER_IDS.keys() - {0, 9}):
         cinema.header(active, 8370, defs)
-    guide_top = cinema.header(9, 50, defs)
+    guide_top = cinema.header(9, 8370, defs)
     defs["SortMenu"] = library.sort_menu()
     defs["PaletteMenu"] = library.palette_menu()
     defs["SectionLatin"] = "<font>abyssSection</font>"
@@ -246,6 +252,7 @@ def build(base, dest):
         ET.SubElement(timer, "stop").text = f"![{start}]"
         ET.SubElement(timer, "onstart").text = f"SetFocus({cid})"
     media.focus_timer(timers)
+    forecast.focus_timers(timers)
     if variant.HIDE_PENDING_PARENT:
         timer = ET.SubElement(timers, "timer")
         ET.SubElement(timer, "name").text = "abysslibraryparent"
@@ -318,6 +325,8 @@ def build(base, dest):
     playback.music(xml)
     surfaces.apply(xml, editor)
     sheets.guide(xml, guide_top)
+    broadcast.apply(xml, write)
+    write(xml, "MyWeather", forecast.page())
     # Only skip the drop if the outgoing page actually displayed our tabs.
     for name, ids in (("MyVideoNav", (8109, 8509, 8609, 8709, 8809, 8909)), ("MyFavourites", (8109,)),
                       ("Custom_1129_Favourites", (8109,)), ("AddonBrowser", (8509,)),

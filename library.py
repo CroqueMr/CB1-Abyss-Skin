@@ -74,6 +74,8 @@ def browser_title(title, up, down):
 
 def browser_header(doc, active):
     base = HEADER_IDS[active]
+    if active == 14:
+        doc.find("views").text = "50,52"
     controls = doc.find("controls")
     views = controls.find("control")
     views.remove(views.find("include[@content='AbyssNativeTopBar']"))
