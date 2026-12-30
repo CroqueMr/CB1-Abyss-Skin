@@ -2,6 +2,9 @@
 """Abyss library sheets, in the same 1080p coordinates as the home strip."""
 from xml.etree import ElementTree as ET
 
+import broadcast
+import library
+import scene
 from cinema import RAIL_MS
 from layout import btn, control, divider, glass, group, header_button, header_clock, img, label, motion, nav, tag, visible, window
 
@@ -209,42 +212,45 @@ def guide(xml, topbar):
             holder.append(child)
 
     show = "Control.IsVisible(50)"
-    bg = img("colors/white.png",0,0,1920,1080,"CB1Base")
-    bg += img("$INFO[Container(50).ListItem.EpgEventIcon]",440,0,1480,832,aspect="scale",mask="detail-photo")
-    bg += img("hero-shade",0,0,1920,1080,"CB1SurfaceTint")
-    bg += img("floor",0,150,1920,390,"CB1SurfaceTint")
-    bg += img("colors/white.png",0,535,1920,545,"CB1Base")
-    bg += topbar
-    bg += text("$INFO[Container(50).ListItem.ChannelName]    ·    $INFO[Container(50).ListItem.StartTime] – "
-               "$INFO[Container(50).ListItem.EndTime]    ·    $INFO[ListItem.Duration]",
-               99,191,960,43,20,DIM)
-    bg += text("$INFO[ListItem.Title]",99,227,1110,81,42,bold=True)
-    bg += control("textbox",99,315,812,108,"<label>$INFO[Container(50).ListItem.Plot]</label>"
-                  "<font>abyss21</font><textcolor>CB1Text</textcolor>")
-    bg += divider(99,534,1722)
-    outer.insert(1, ET.fromstring(group(bg,show)))
-    epg = (nav(9000,60,8102,8102) + '<orientation>vertical</orientation><pagecontrol>60</pagecontrol>'
-           '<scrolltime tween="quadratic" easing="out">300</scrolltime><timeblocks>180</timeblocks>'
+    bg = library.backdrop() + topbar
+    bg += broadcast.title(31721)
+    bg += broadcast.toolbar([("$INFO[Control.GetLabel(30)]", "ListFilter", 267, "SendClick(28)"),
+                             (552, "Calendar", 186, "PVR.EpgGridControl(selectdate)"),
+                             (19030, "Clock3", 182, ["PVR.EpgGridControl(currentprogramme)", "SetFocus(50)"]),
+                             ("", "Search", 56, "ActivateWindow(TVSearch,return)")])
+    bg += divider(99, 823, 1722)
+    info = broadcast.visual("guide", 99, 849, 334, 188)
+    info += text("$INFO[ListItem.Title]", 464, 842, 1300, 51, 30, bold=True)
+    info += text("$INFO[ListItem.ChannelName]    $INFO[ListItem.StartTime]$INFO[ListItem.EndTime, – ]"
+                 "    $INFO[ListItem.Duration]", 464, 895, 1345, 37, 19, DIM)
+    info += broadcast.plot(464, 942, 1330, 98)
+    bg += group(info, "Integer.IsGreater(Container(50).NumItems,0)")
+    bg += group(broadcast.state(*broadcast.MISSING[9], ((19279, broadcast.PVR_CLIENTS),
+                                                         (14204, broadcast.PVR_SETTINGS))),
+                "!Integer.IsGreater(Container(50).NumItems,0)")
+    outer.insert(1, ET.fromstring(group(bg, show)))
+    epg = (nav(9000, 60, 8370, 8370) + '<orientation>vertical</orientation><pagecontrol>60</pagecontrol>'
+           '<scrolltime tween="cubic" easing="out">197</scrolltime><timeblocks>180</timeblocks>'
            '<minspertimeblock>1</minspertimeblock><rulerunit>6</rulerunit>'
            '<viewtype label="19298">list</viewtype><progresstexture border="0,12,16,2" '
            'colordiffuse="CB1Track">abyss/guide-time.png</progresstexture>')
     epg += '<rulerdatelayout width="264" height="58" condition="false"/>'
-
-    epg += '<rulerlayout height="58" width="1458">'+text("$INFO[ListItem.Label]",0,0,255,58,17,DIM)+'</rulerlayout>'
-    for prefix in ("","focused"):
-        channel = text("$INFO[ListItem.ChannelNumberLabel]",0,0,42,95,17,DIM)
-        channel += text("$INFO[ListItem.ChannelName]",43,0,216,95,21,FG,bold=True)
-        epg += f'<{prefix}channellayout height="95" width="264">{channel}{divider(0,94,260)}</{prefix}channellayout>'
-    for kind, ink, fill in (("itemlayout",FG,"CB1Active"), ("focusedlayout",FOCUS,"CB1Focus")):
-        epg += f'<{kind} height="95" width="60"><control type="image" id="2"><left>0</left><top>4</top>' \
-               f'<right>4</right><height>86</height><texture colordiffuse="{fill}" border="8">abyss/corner.png</texture></control>'
-        for y, size, value, color in [(11,21,"$INFO[ListItem.Label]",ink),
-                                       (48,16,"$INFO[ListItem.StartTime] – $INFO[ListItem.EndTime]",DIM)]:
-            epg += f'<control type="label" id="1"><left>18</left><top>{y}</top><right>18</right><height>34</height>' \
-                   f'<font>abyss{size}</font><label>{value}</label><textcolor>{color}</textcolor><aligny>center</aligny></control>'
+    epg += '<rulerlayout height="58" width="1458">'+text("$INFO[ListItem.Label]",0,0,255,58,18,DIM)+'</rulerlayout>'
+    for prefix in ("", "focused"):
+        channel = text("$INFO[ListItem.ChannelNumberLabel]", 0, 0, 43, 68, 17, DIM)
+        channel += img("$INFO[ListItem.ChannelLogo]", 48, 11, 48, 46, aspect="keep", mask="round-mask")
+        channel += text("$INFO[ListItem.ChannelName]", 103, 0, 152, 68, 19, FG, bold=True)
+        epg += f'<{prefix}channellayout height="68" width="264">{channel}{divider(0,67,260)}</{prefix}channellayout>'
+    for kind, ink, fill in (("itemlayout",FG,"CB1Active"), ("focusedlayout",scene.BUTTON_INK,scene.PAPER)):
+        epg += f'<{kind} height="68" width="60"><control type="image" id="2"><left>0</left><top>3</top>' \
+               f'<right>5</right><height>62</height><texture colordiffuse="{fill}" border="9">abyss/corner.png</texture></control>'
+        epg += f'<control type="label" id="1"><left>15</left><top>0</top><right>15</right><height>68</height>' \
+               f'<font>abyss20</font><label>$INFO[ListItem.Label]</label><textcolor>{ink}</textcolor><aligny>center</aligny></control>'
         epg += f'</{kind}>'
-    group63.insert(0, ET.fromstring(control("epggrid",99,337,1722,533,epg,50)))
-    group63.insert(1, ET.fromstring(control("scrollbar",1840,395,6,475,visible(show)+nav(50,50,0,0)+
-                                          '<orientation>vertical</orientation>',60)))
-    ET.indent(doc,space="  ")
-    doc.write(path,encoding="utf-8",xml_declaration=True)
+    # Estuary places group 63 inside the channel group strip.
+    top = 207 - int(frames.findtext("top", "0"))
+    group63.insert(0, ET.fromstring(control("epggrid", 99, top, 1722, 602, epg, 50)))
+    group63.insert(1, ET.fromstring(control("scrollbar", 1840, top+58, 6, 544, visible(show)+nav(50,50,0,0)+
+                                           '<orientation>vertical</orientation>', 60)))
+    ET.indent(doc, space="  ")
+    doc.write(path, encoding="utf-8", xml_declaration=True)

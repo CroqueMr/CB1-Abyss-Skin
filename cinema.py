@@ -82,16 +82,12 @@ def ordered(zone, controls):
     return out
 
 
-PROVIDERS = {"TV", "DVR", "Guide", "Radio", "Weather"}
+PROVIDERS = {"TV": 1131, "DVR": 1132, "Guide": 1133, "Radio": 1134, "Weather": 1135}
 
 
 def provider_actions(name, action):
-    if name == "Weather":
-        missing = "String.IsEmpty(Weather.Plugin)"
-        setup = "ActivateWindow(servicesettings,weather)"
-    else:
-        missing = "!System.HasPVRAddon"
-        setup = "ActivateWindow(addonbrowser,addons://default_binary_addons_source/kodi.pvrclient,return)"
+    missing = "String.IsEmpty(Weather.Plugin)" if name == "Weather" else "!System.HasPVRAddon"
+    setup = f"ActivateWindow({PROVIDERS[name]})"
     return (f'<onclick condition="{missing}">{setup}</onclick>'
             f'<onclick condition="![{missing}]">{action}</onclick>')
 
@@ -103,8 +99,8 @@ def home_destinations(xml):
                        '<ondown condition="!Control.IsVisible(515)">510</ondown>')
 
 
-HEADER_IDS = {0: 8100, 1: 8100, 2: 8600, 5: 8100, 6: 8100, 7: 8700, 8: 8800,
-              9: 8100, 11: 8900, 12: 8100, 13: 8100, 14: 8500, 15: 8100}
+HEADER_IDS = {0: 8100, 1: 8100, 2: 8600, 3: 8100, 4: 8100, 5: 8100, 6: 8100, 7: 8700, 8: 8800,
+              9: 8100, 10: 8600, 11: 8900, 12: 8100, 13: 8100, 14: 8500, 15: 8100, 16: 8100}
 
 
 def enter(mode, delay, duration, x=0, y=0, *, fade=None, when="", easing="cubic", shared=False):
@@ -279,7 +275,9 @@ def header(active, down, defs=None, *, shows=False):
                 # Kodi redirects focus on a view ID to the active media view.
                 # Files, sets and music videos can restore views without a header.
                 target = 50 if i in (5, 7, 8, 11, 12, 13, 15) else HEADER_IDS[i] + 3
-                guard = ' condition="System.HasPVRAddon"' if i == 9 else ""
+                guard = ' condition="System.HasPVRAddon"' if i in (3, 4, 9, 10) else ""
+                if i == 16:
+                    guard = ' condition="!String.IsEmpty(Weather.Plugin)"'
                 extra += f'<onclick{guard}>SetFocus({target})</onclick>'
         page = f"Window(Home).Property(Abyss.Page{i})"
         on_page = f"String.IsEqual(Control.GetLabel({base+4}),{page})"

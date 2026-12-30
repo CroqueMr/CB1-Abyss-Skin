@@ -255,6 +255,16 @@ if __name__ == "__main__" and xbmc.getSkinDir() == "skin.abyss":
     # @system_info
     elif sys.argv[1:] == ["musicnodes"]:
         music_nodes()
+    elif sys.argv[1:] == ["location"]:
+        count = xbmc.getInfoLabel("Weather.Data(Locations)")
+        locations = [xbmc.getInfoLabel(f"Weather.Data(Location{i+1})")
+                     for i in range(int(count) if count.isdecimal() else 0)]
+        if len(locations) > 1:
+            selected = xbmcgui.Dialog().select(xbmc.getLocalizedString(396), locations)
+            if selected >= 0:
+                xbmc.executebuiltin(f"Weather.LocationSet({selected+1})")
+        else:
+            xbmc.executebuiltin("ActivateWindow(servicesettings,weather)")
     elif sys.argv[1:] == ["addsource"]:
         add_source()
     elif sys.argv[1:] == ["palette"]:

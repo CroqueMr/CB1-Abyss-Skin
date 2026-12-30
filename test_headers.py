@@ -137,3 +137,84 @@ class BrowserHeaders(unittest.TestCase):
         self.assertIn("Abyss.Adding", timer.findtext("start"))
         self.assertEqual({node.text for node in timer.findall("onstart")},
                          {f"SetFocus({9400+i*2})" for i in (5, 7, 8, 11, 12, 13, 15)})
+
+    def test_pvr_and_addon_lists_keep_focus_and_animate_the_incoming_view(self):
+        for name, grid in (("MyPVRChannels", 51), ("MyPVRRecordings", 51), ("AddonBrowser", 52)):
+            doc = ET.parse(self.xml / (name + ".xml"))
+            self.assertEqual(doc.findtext("views"), f"50,{grid}")
+            for cid in (50, grid):
+                view, = doc.findall(f".//control[@id='{cid}']")
+                self.assertEqual(view.findtext("onup"), "8370")
+                self.assertEqual(view.findtext("onleft"), "9000")
+                motion = view.find("animation[@type='Conditional']")
+                self.assertIn("!Skin.HasSetting(Abyss.Reduce)", motion.get("condition"))
+                self.assertIn(f"Control.IsVisible({cid})", motion.get("condition"))
+                self.assertEqual(motion.find("effect[@type='slide']").get("time"), "440")
+                self.assertIsNone(view.find("content"))
+                self.assertIsNotNone(doc.find(f".//onclick[.='Container.SetViewMode({cid})']"))
+        recording = ET.parse(self.xml / "MyPVRRecordings.xml")
+        self.assertNotIn("SendClick(7)", [a.text for a in recording.iter("onclick")])
+        self.assertEqual([a.text for a in recording.findall(".//control[@id='8371']/onclick")],
+                         ["SetFocus(7)", "Action(Select)", "SetFocus(50)"])
+
+    def test_provider_setup_returns_to_the_right_search_button(self):
+        for wid, key, tab, base in ((1131, "TV", 3, 8100), (1132, "DVR", 4, 8100), (1133, "Guide", 9, 8100),
+                                    (1134, "Radio", 10, 8600), (1135, "Weather", 16, 8100)):
+            doc = ET.parse(self.xml / f"Custom_{wid}_{key}.xml")
+            self.assertIsNotNone(doc.find(f".//include[.='AbyssTabs{tab}']"))
+            self.assertEqual(doc.findtext("defaultcontrol"), "9510")
+            for cid in (9510, 9511):
+                self.assertEqual(doc.findtext(f".//control[@id='{cid}']/onup"), str(base+1))
+            self.assertEqual(doc.findtext(f".//control[@id='{base+1}']/ondown"), "9510")
+            actions = self.includes.findall(f"./include[@name='AbyssTab0{key}']/control/onclick")
+            self.assertEqual(actions[0].text, f"ActivateWindow({wid})")
+            self.assertEqual(actions[1].get("condition"), f"![{actions[0].get('condition')}]")
+
+    def test_guide_uses_native_paging_date_search_and_dialog_controls(self):
+        doc = ET.parse(self.xml / "MyPVRGuide.xml")
+        grid = doc.find(".//control[@type='epggrid'][@id='50']")
+        self.assertEqual(grid.findtext("onup"), "8370")
+        self.assertEqual(grid.findtext("pagecontrol"), "60")
+        self.assertEqual(grid.findtext("itemlayout/control[@type='label']/label"), "$INFO[ListItem.Label]")
+        self.assertEqual(grid.find("itemlayout").get("height"), grid.find("channellayout").get("height"))
+        actions = {a.text for a in doc.findall(".//onclick")}
+        self.assertTrue({"SendClick(28)", "PVR.EpgGridControl(selectdate)",
+                         "PVR.EpgGridControl(currentprogramme)", "ActivateWindow(TVSearch,return)"} <= actions)
+        self.assertIn("ActivateWindow(RadioSearch,return)", actions)
+        dvr = ET.parse(self.xml / "MyPVRRecordings.xml")
+        for mode, condition in (("TV", "!"), ("Radio", "")):
+            button = dvr.find(f".//onclick[.='ActivateWindow({mode}Timers,return)']")
+            self.assertEqual(button.get("condition"), condition + "Window.IsActive(10706)")
+        guide = ET.parse(self.xml / "DialogPVRChannelGuide.xml")
+        self.assertEqual(guide.findtext("defaultcontrol"), "11")
+        detail = ET.parse(self.xml / "DialogPVRInfo.xml")
+        ids = {p.get("value") for p in detail.findall(".//control[@id='5000']//param[@name='id']")}
+        self.assertTrue({"4", "5", "6", "8", "9", "11"} <= ids)
+
+    def test_weather_tables_return_to_the_summary_and_use_provider_data(self):
+        page = ET.parse(self.xml / "MyWeather.xml")
+        self.assertIsNotNone(page.find(".//onclick[.='Weather.Refresh']"))
+        self.assertIsNotNone(page.find(".//onclick[.='RunScript(skin.abyss.classic,location)']"))
+        timers = ET.parse(self.xml / "Timers.xml")
+        for cid in (15100, 15200):
+            timer = timers.find(f".//timer[name='AbyssWeather{cid}']")
+            self.assertIn(f"Control.IsVisible({cid+1})", timer.findtext("start"))
+            self.assertIn(f"Integer.IsGreater(Container({cid}).NumItems,0)", timer.findtext("start"))
+            self.assertEqual(timer.findtext("onstart"), f"SetFocus({cid})")
+        for cid, source in ((15100, "Day0.Title"), (15200, "Hourly.1.Time"), (70000, "Map.1.Area")):
+            table = page.find(f".//control[@id='{cid}']")
+            self.assertEqual(table.findtext("onback"), "8370")
+            self.assertIn(source, table.findtext("content/item/visible"))
+        self.assertIn("ClearProperty", page.findtext(".//control[@id='8370']/onfocus"))
+
+    def test_broadcast_translations_are_complete_and_unique(self):
+        import broadcast
+        for lang in (*broadcast.TEXT, "fr_ca"):
+            rel = f"language/resource.language.{lang}/strings.po"
+            po = (self.xml.parent / rel).read_text(encoding="utf-8")
+            for key, original in enumerate(broadcast.TEXT["en_gb"], 31784):
+                msg = f'msgctxt "#{key}"'
+                self.assertEqual(po.count(msg), 1, (lang, key))
+                value = broadcast.TEXT["fr_fr" if lang == "fr_ca" else lang][key-31784]
+                self.assertTrue(value)
+                self.assertIn(f'{msg}\nmsgid "{original}"\nmsgstr "{"" if lang == "en_gb" else value}"', po)
