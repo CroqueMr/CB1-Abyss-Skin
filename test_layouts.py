@@ -58,6 +58,16 @@ class Layouts(TestCase):
                     self.assertEqual(filtered.findtext("rule[@field='lastplayed'][@operator='inthelast']/value"), f"{7*w} days")
                     self.assertEqual(filtered.find("rule[@field='inprogress']").get("operator"),"true")
 
+    def test_only_loaded_shelves_reserve_space_during_playback_updates(self):
+        for page in ("Home", "Movies", "Shows", "Favourites"):
+            defs = {}
+            root = ET.fromstring(cinema.home(defs, page))
+            self.assertEqual(root.findtext(".//control[@id='510']/collapsedisabled"), "true")
+            rows = [v for k, v in defs.items() if "Row" in k and v.startswith('<control type="group" id="54')]
+            self.assertTrue(rows)
+            for row in rows:
+                self.assertIn(".NumItems,0)</enable>", row)
+
     def test_favourites_are_subscribed_in_both_windows(self):
         defs = {}
         for page in ("Home", "Favourites"):
