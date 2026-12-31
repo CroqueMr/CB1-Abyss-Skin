@@ -70,7 +70,29 @@ class PreviewTests(unittest.TestCase):
         }
         with patch.dict(sys.modules, stubs):
             spec.loader.exec_module(module)
+        self.module = module
         self.dialog = module.Editor()
+
+    def test_apply_defers_persistence_until_window_close_has_finished(self):
+        module = self.module
+        dlg = self.dialog
+        dlg.reset = False
+        dlg.commit = True
+        module.Editor = Mock(return_value=dlg)
+        module.options = Mock(return_value={"palette": "Ink", "tabs": [], "rows": {"Home": []}})
+        dlg.doModal = lambda: dlg.data.update(palette="Boreal")
+        events = []
+        module.xbmc.getCondVisibility.side_effect = [True, True, False]
+        monitor = module.xbmc.Monitor.return_value
+        monitor.waitForAbort.side_effect = lambda _: events.append("frame")
+        module.apply_theme = lambda name: events.append(name)
+        save, store = Mock(), Mock()
+        module.open_editor(None, save, store, ".")
+        self.assertEqual(events, ["frame", "frame", "Boreal"])
+        module.xbmc.getCondVisibility.assert_called_with("Window.IsVisible(InkConfigure.xml)")
+        save.assert_not_called()
+        store.assert_not_called()
+        module.xbmc.executebuiltin.assert_not_called()
 
     def test_reorder_preserves_native_controls_and_avoids_repainting(self):
         dlg = self.dialog

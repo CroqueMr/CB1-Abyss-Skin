@@ -521,18 +521,28 @@ def open_editor(read, save, store, root):
     dlg.data = options(read)
     dlg.original = deepcopy(dlg.data)
     dlg.doModal()
-    if dlg.reset:
+    # doModal returns when close starts. IsActive is already false during
+    # the closing animation, but the window manager still owns this dialog.
+    # Let Kodi remove it before a palette, reset or layout reload destroys it.
+    monitor = xbmc.Monitor()
+    while xbmc.getCondVisibility("Window.IsVisible(InkConfigure.xml)"):
+        if monitor.waitForAbort(0.016):
+            return
+    reset_requested, commit = dlg.reset, dlg.commit
+    d, old = dlg.data, dlg.original
+    del dlg
+    if reset_requested:
         xbmc.executebuiltin("RunScript(skin.abyss,reset)")
         return
-    if not dlg.commit:
+    if not commit or d == old:
         return
-    d, old = dlg.data, dlg.original
+    palette_changed = d["palette"] != old["palette"]
     zones = {}
     if d["tabs"] != old["tabs"]:
         zones["Tab"] = d["tabs"]
     if d["rows"]["Home"] != old["rows"]["Home"]:
         zones["Row"] = d["rows"]["Home"]
-    if d != old:
+    if any(d[k] != old[k] for k in d if k != "palette"):
         for p in PAGES:
             store(setting(p, "Artwork"), d["art"][p] if d["art"][p] != "6" else "")
             if p != "Home":
@@ -556,8 +566,10 @@ def open_editor(read, save, store, root):
             home.setProperty("Abyss.RefreshGenres", "1")
             home.setProperty("Abyss.Reflow", "1")
             xbmc.executebuiltin("ActivateWindow(Home)", True)
-            xbmc.executebuiltin("ReloadSkin()", True)
-    if d["palette"] != old["palette"]:
+            # Both Kodi colour settings trigger a full reload on their own.
+            if not palette_changed:
+                xbmc.executebuiltin("ReloadSkin()", True)
+    if palette_changed:
         apply_theme(d["palette"])
 
 
