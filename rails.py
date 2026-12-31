@@ -74,13 +74,13 @@ def history(playlists):
     return out
 
 
-def layouts(defs, n, tile):
+def layouts(defs, n, tile, favourites=False):
     w, h, step = FORMATS[n]
     out = ""
     for role in ("itemlayout", "focusedlayout"):
-        body = tile(role == "focusedlayout", "$PARAM[rail]", n)
+        body = tile(role == "focusedlayout", "$PARAM[rail]", n, favourites)
         out += f'<{role} width="{step}" height="{h + 53}">{body}</{role}>'
-    defs["Artwork" + str(n)] = out
+    defs[("Favourite" if favourites else "") + "Artwork" + str(n)] = out
 
 
 def geometry(defs, page, entries, mode):
@@ -94,11 +94,12 @@ def geometry(defs, page, entries, mode):
     return out
 
 
-def list_layout(defs, page, cid, body, edges):
+def list_layout(defs, page, cid, body, edges, favourites=False):
     # Define a template per page instead of duplicating every provider three times.
     out = ""
+    kind = "Favourite" if favourites else ""
     for n, (w, h, step) in FORMATS.items():
-        prefix = "List" + str(n)
+        prefix = kind + "List" + str(n)
         if prefix not in defs:
             defs[prefix] = (
                 "".join(
@@ -110,7 +111,7 @@ def list_layout(defs, page, cid, body, edges):
                         tag("endmovement", n - 1),
                     )
                 )
-                + f'<include content="AbyssArtwork{n}"><param name="rail" value="$PARAM[rail]"/></include>'
+                + f'<include content="Abyss{kind}Artwork{n}"><param name="rail" value="$PARAM[rail]"/></include>'
             )
         out += f'<include condition="{art_test(page, n)}" content="Abyss{prefix}"><param name="rail" value="{cid}"/></include>'
     return f'<control type="fixedlist" id="{cid}">{out}{body}</control>' + "".join(

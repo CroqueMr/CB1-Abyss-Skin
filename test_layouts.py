@@ -62,6 +62,52 @@ class Layouts(TestCase):
         self.assertIn("$VAR[AbyssFavouriteRailAll]",defs["FavouritesRowAll"])
         self.assertIn("AbyssFavouriteRailaddon",defs["FavouritesRowaddon"])
 
+    def test_shortcut_tiles_fit_the_icon_and_follow_the_theme(self):
+        for count, (w, h, _) in cinema.FORMATS.items():
+            for focus in (False, True):
+                self.assertNotIn("Property(kind)", cinema.tile(focus, 5100, count))
+                xml = ET.fromstring(cinema.tile(focus, 5100, count, favourites=True))
+                icon = xml.find(".//control[texture='abyss/Puzzle.png']")
+                parent = next(c for c in xml.iter("control") if icon in c)
+                self.assertIn("Property(kind)", parent.findtext("visible"))
+                self.assertIsNotNone(parent.find("./control[texture='abyss/Folder.png']"))
+                self.assertIsNotNone(parent.find("./control[texture='abyss/Ellipsis.png']"))
+                thumb = parent.find("./control[texture='$INFO[ListItem.Art(thumb)]']")
+                self.assertEqual(thumb.findtext("aspectratio"), "keep")
+                self.assertEqual(thumb.find("aspectratio").get("align"), "center")
+                self.assertLess(int(thumb.findtext("height")), h)
+                for c in (icon, thumb):
+                    self.assertLessEqual(abs(int(c.findtext("left"))*2 + int(c.findtext("width")) - w), 1)
+                    self.assertLessEqual(abs(int(c.findtext("top"))*2 + int(c.findtext("height")) - h), 1)
+                self.assertEqual(icon.find("texture").get("colordiffuse"), "CB1Tool")
+                self.assertIsNone(parent.find("./control[texture='$INFO[ListItem.Icon]']"))
+
+    def test_scroll_rings_keep_preview_corners_and_equal_insets(self):
+        for count, (w, h, step) in cinema.FORMATS.items():
+            rings = ET.fromstring("<controls>"+cinema.edges(5100, count)+"</controls>")
+            self.assertEqual(len(rings), count)
+            for i, image in enumerate(rings):
+                self.assertEqual(image.findtext("texture"), "abyss/demo-ring.png")
+                self.assertGreaterEqual(int(image.find("texture").get("border")), 22)
+                self.assertEqual(int(image.findtext("left")) + 7, 107 + step*i)
+                self.assertEqual(int(image.findtext("top")) + 7, 20)
+                self.assertEqual(int(image.findtext("width")), w+14)
+                self.assertEqual(int(image.findtext("height")), h+14)
+
+    def test_shortcut_backdrop_precedes_thumbnail_for_home_and_favourites(self):
+        import variant
+        var = ET.fromstring("<vars>"+cinema.background_variable()+"</vars>")[0]
+        for row in (5100, 5104, 5107):
+            item = f"Container({row}).ListItem"
+            values = [v for v in var if item in v.get("condition")]
+            self.assertEqual(values[0].text, variant.LUEUR)
+            self.assertIn("Property(kind)",values[0].get("condition"))
+            self.assertTrue(any(v.text == f"$INFO[{item}.Art(thumb)]" for v in values))
+        for page, row in (("Home",5107), ("Favourites",5100)):
+            defs = {}
+            self.assertIn(f"$INFO[Container({row}).ListItem.Property(typeLabel)]", cinema.home(defs, page))
+            self.assertIn("AbyssFavouriteList", defs["RowFavourites" if page == "Home" else "FavouritesRowAll"])
+
     def test_scroller_copy_and_headers_keep_their_own_space(self):
         for page in PAGES:
             defs = {}

@@ -34,6 +34,8 @@ class LanguageReloadTests(unittest.TestCase):
                 labels=["Control.GetLabel(5190)", "Control.GetLabel(5192)", "Control.GetLabel(5193)"],
             )
             stubs["xbmc"].getInfoLabel.assert_not_called()
+            self.assertEqual(glass.cached("abyss/lueur-Boreal.jpg"), glass.ART / "lueur-Boreal.jpg")
+            stubs["xbmc"].executeJSONRPC.assert_not_called()
             rpc.return_value = {"Container(510).Position": "0", "Container(5102).Position": "3"}
             self.assertEqual(glass.control_labels(5190, "Container(510).Position",
                                                  "Container(5102).Position"), ("", "0", "3"))

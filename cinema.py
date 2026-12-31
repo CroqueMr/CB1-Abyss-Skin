@@ -2,6 +2,7 @@
 from abyss.genres import SLOTS
 from abyss.views import FORMATS, WINDOWS, setting
 import rails
+import variant
 from abyss.header_metrics import SCROLL_ZOOM, home_glass_parts
 from layout import (BOXES, MUTED, WHITE, btn, control, divider, group, header_button,
                     header_clock, img, label,
@@ -371,12 +372,25 @@ def first(keys, draw, fallback=None):
     return out
 
 
+# Only Kodi shortcuts have these kinds. TV shows can also be folders, so
+# ListItem.IsFolder cannot decide whether to use the media artwork.
+SHORTCUTS = (("addon", "Puzzle"), ("folder", "Folder"), ("other", "Ellipsis"))
+
+
+def shortcut(item):
+    return "[" + " | ".join(f"String.IsEqual({item}.Property(kind),{kind})" for kind, _ in SHORTCUTS) + "]"
+
+
 def background_variable():
     def artwork(name, *keys):
         values = ""
         for cid in range(5100, 5100 + len(ROWS)):
             selected = f"String.IsEqual(Window(Home).Property(Abyss.Row),{cid})"
-            for key in art(f"Container({cid}).ListItem", *keys):
+            item = f"Container({cid}).ListItem"
+            if name == "Backdrop":
+                # A favourite's thumbnail is an icon, not fanart.
+                values += f'<value condition="{selected} + {shortcut(item)}">{variant.LUEUR}</value>'
+            for key in art(item, *keys):
                 values += f'<value condition="{selected} + !String.IsEmpty({key})">$INFO[{key}]</value>'
         return f'<variable name="Abyss{name}">{values}</variable>'
     return (artwork("Backdrop", "fanart", "tvshow.fanart", "landscape", "thumb", "poster")
@@ -467,13 +481,21 @@ def format_badges(item, *, properties=False):
     return result
 
 
-def hero(cid, selected, compact):
+def hero(cid, selected, compact, favourites=False):
     p = f"Container({cid}).ListItem"
     no_art = " + ".join(f"String.IsEmpty({key})" for key in art(p, "clearlogo", "tvshow.clearlogo"))
     name = f"[B]$INFO[{p}.Label][/B]"
-    fallback = label(name, 99, LOGO_TOP-30, 1060, 147, 55, test=f"{no_art} + ![{compact}]")
+    # Shortcuts have a single type line in place of the film metadata.
+    # Bring the title closer to it, but keep the compact side-by-side layout.
+    inset = (f'<animation effect="slide" end="0,36" time="0" condition="{shortcut(p)}">'
+             'Conditional</animation>') if favourites else ""
+    fallback = label(name, 99, LOGO_TOP-30, 1060, 147, 55, test=f"{no_art} + ![{compact}]", extra=inset)
     fallback += label(name, 99, LOGO_TOP-30, 493, 147, 55, test=f"{no_art} + {compact}")
     facts = ""
+    if favourites:
+        for kind, icon in SHORTCUTS:
+            facts += img(icon, 0, 0, 24, 46, "CB1Tool", f"String.IsEqual({p}.Property(kind),{kind})", aspect="keep")
+        facts += label(f"$INFO[{p}.Property(typeLabel)]", 0, 0, "auto", 46, 20, "CB1Text", test=shortcut(p))
     for kind, title, size in (("movie", 20338, 60), ("episode", 20359, 86), ("tvshow", 20364, 76)):
         facts += badge(f"[UPPERCASE]{loc(title)}[/UPPERCASE]", size, f"![{compact}] + String.IsEqual({p}.DBType,{kind})", True)
     facts += label(f"$INFO[{p}.Year]$INFO[{p}.Duration(hh:mm),    ]", 0, 0, "auto", 46, 18, "FFC9C9CE")
@@ -507,6 +529,23 @@ def item_motion(steps):
             '</animation>')
 
 
+def shortcut_art(w, h, mask):
+    # Use the same light as the library and leave its one-pixel rim inside
+    # the existing focus ring. Keep custom icons at their natural ratio.
+    out = img(mask, 0, 0, w, h, "CB1Focus")
+    out += img(variant.LUEUR, 1, 1, w-2, h-2, mask=mask)
+    out += img("sheet-wash", 1, 1, w-2, h-2, "19FFFFFF", mask=mask)
+    size = round(min(w, h) * .38)
+    empty = "String.IsEmpty(ListItem.Art(thumb))"
+    for kind, icon in SHORTCUTS:
+        out += img(icon, (w-size)//2, (h-size)//2, size, size, "CB1Tool",
+                   f"{empty} + String.IsEqual(ListItem.Property(kind),{kind})")
+    iw, ih = round(w * .68), round(min(w, h) * .58)
+    out += img("$INFO[ListItem.Art(thumb)]", (w-iw)//2, (h-ih)//2, iw, ih,
+               test="!" + empty, aspect="keep", mask="corner").replace('align="left"', 'align="center"')
+    return group(out, shortcut("ListItem"), w=w, h=h)
+
+
 def tile_art(count=5):
     w,h,step=FORMATS[count]
     portrait=count==7
@@ -514,9 +553,6 @@ def tile_art(count=5):
     names=(("poster","season.poster","tvshow.poster","thumb","landscape","fanart") if portrait else
            ("landscape","tvshow.landscape","thumb","fanart","tvshow.fanart","poster"))
     out=img(mask,0,0,w,h,"FF172027")
-    for kind, icon in (("addon", "Puzzle"), ("folder", "Folder"), ("other", "Ellipsis")):
-        out += img(icon, (w-64)//2, (h-64)//2, 64, 64, "CB1Text",
-                   f"String.IsEqual(ListItem.Property(kind),{kind}) + String.IsEmpty(ListItem.Art(thumb))")
     out+=first(art("ListItem",*names)+["ListItem.Icon"],
                lambda t,c: img(t,0,0,w,h,test=c,aspect="scale",mask=mask).replace('align="left"','align="center"'))
     out+=img("floor",0,h-82,w,82,"B0FFFFFF",mask="tile-bottom")
@@ -536,9 +572,14 @@ def tile_art(count=5):
     return out
 
 
-def tile(focused,cid,count=5):
+def tile(focused, cid, count=5, favourites=False):
     w,h,step=FORMATS[count]
     out=tile_art(count)
+    # Only the favourite providers can mix actions with media. Keep the
+    # other lists and the source of the poster animation free of extra layers.
+    if favourites:
+        out = group(out, "!" + shortcut("ListItem"), w=w, h=h)
+        out += shortcut_art(w, h, "poster" if count == 7 else "tile")
     if not focused:
         out+=img("poster" if count==7 else "tile",0,0,w,h,"33000000")
     out+=label("[B]$INFO[ListItem.Label][/B]",0,h+6,w,43,18,WHITE if focused else "D9FFFFFF",
@@ -548,11 +589,14 @@ def tile(focused,cid,count=5):
                  w=w,h=h+53)
 
 
-def edges(cid,count=5):
-    w,h,step=FORMATS[count]
-    return "".join(img("rail-ring",102+step*i,15,w+10,h+10,WHITE,
+def edges(cid, count=5):
+    w, h, step = FORMATS[count]
+    # Use the same native-size ring as the layout preview. Preserve the
+    # whole corner in the nine-slice so it cannot stretch into a bevel.
+    inset = 7
+    return "".join(img("demo-ring", 107 + step*i - inset, 20 - inset, w + 2*inset, h + 2*inset, WHITE,
                        f"{SCROLLER} + Control.HasFocus({cid}) + Container({cid}).Position({i+1})",
-                       extra=f"<include>AbyssEdgeEntry{count}_{i}</include>",border=22) for i in range(count))
+                       extra=f"<include>AbyssEdgeEntry{count}_{i}</include>", border=26) for i in range(count))
 
 
 def arrows(cid, top):
@@ -782,7 +826,8 @@ def home(defs,page="Home"):
                             + enter("tab", 76, 145, y=5, fade=125))
     if primary:
         for count in FORMATS:
-            rails.layouts(defs,count,tile)
+            rails.layouts(defs, count, tile)
+            rails.layouts(defs, count, tile, favourites=True)
             defs[f"TileEntry{count}"] = tile_cascade(count)
             for i in range(count):
                 defs[f"EdgeEntry{count}_{i}"] = tile_entry(i,count=count)
@@ -810,7 +855,8 @@ def home(defs,page="Home"):
             show += " + PVR.HasTVChannels"
         selected = (f"String.IsEqual(Window(Home).Property(Abyss.Row),{cid})"
                     f" + Integer.IsGreater(Container({cid}).NumItems,0) + {show}")
-        details.append(hero(cid, selected, compact))
+        favourites_row = target == "favouritesbrowser"
+        details.append(hero(cid, selected, compact, favourites_row))
         heading = row_heading(cid,title,defs)
         for n,(_,h,_) in FORMATS.items():
             name = prefix+f"Roll{cid}_{n}"
@@ -855,7 +901,7 @@ def home(defs,page="Home"):
             body += f'<content target="{target}" limit="0" browse="never">{path}</content>'
         if primary and cid == 5100:
             body += '<content target="videos" limit="0" browse="never">$VAR[AbyssResumeSeries]</content>'
-        rail = rails.list_layout(defs,page,cid,body,edges)
+        rail = rails.list_layout(defs, page, cid, body, edges, favourites_row)
         # A dynamically populated directory gets its first update only when
         # the parent is visible. Don't require items before loading a new path.
         if row == "Episodes":

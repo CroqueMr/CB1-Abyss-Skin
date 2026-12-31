@@ -62,6 +62,10 @@ def capacity():
 
 
 def cached(url):
+    # The shortcut backdrop ships in the skin. It is not a library
+    # thumbnail and will never appear in Kodi's textures database.
+    if url.startswith("abyss/lueur-") and url.endswith(".jpg"):
+        return ART / Path(url).name
     request = {"jsonrpc": "2.0", "id": 1, "method": "Textures.GetTextures",
                "params": {"properties": ["cachedurl"],
                           "filter": {"field": "url", "operator": "is", "value": url}}}
