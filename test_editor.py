@@ -101,7 +101,8 @@ class PreviewTests(unittest.TestCase):
                 for text in (342, 20343, 287, 13376):
                     self.assertIn(f"$LOCALIZE[{text}]", labels)
                 palette = colors(name)
-                for role in ("Track", "Focus", "Accent"):
+                self.assertNotEqual(palette["Top"], palette["Bottom"])
+                for role in ("Track", "Focus", "Accent", "Bottom", "Top"):
                     self.assertIn(palette[role], ET.tostring(card, encoding="unicode"))
                 self.assertIsNotNone(card.find('.//animation[@pulse="true"]/effect[@type="zoom"]'))
                 self.assertIsNotNone(card.find('.//animation[@pulse="true"]/effect[@type="slide"]'))
