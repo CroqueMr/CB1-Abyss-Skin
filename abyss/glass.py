@@ -124,6 +124,17 @@ def folded(label):
     return text[:cut].rstrip() + "[CR]" + text[cut:].lstrip() + ("…" if text != label else "")
 
 
+def control_labels(*ids):
+    # A language/theme switch can destroy controls on the GUI thread while this
+    # worker is running. XBMC.GetInfoLabels uses Kodi's TMSG_GUI_INFOLABEL,
+    # so the entire snapshot is evaluated there, never against a torn-down skin.
+    from sheets_runtime import rpc
+
+    labels = [f"Control.GetLabel({cid})" for cid in ids]
+    result = rpc("XBMC.GetInfoLabels", labels=labels)
+    return tuple(result.get(label, "") for label in labels)
+
+
 def arrange(home, window, entries):
     # Kodi measures the translated labels at the active font size. Read once
     # after layout, never while the user is moving along the row.
@@ -140,7 +151,7 @@ def arrange(home, window, entries):
         for i, w in tabs:
             if w >= 220:
                 prop = f"Abyss.NavTitle{i}"
-                text = home.getProperty(prop) or xbmc.getInfoLabel(f"Control.GetLabel({base+10+i})")
+                text = home.getProperty(prop) or control_labels(base + 10 + i)[0]
                 if text:
                     home.setProperty(prop, folded(text))
         return None
@@ -575,27 +586,30 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
             # Switch between two independent rails with the same control id.
             # Kodi can restore focus without firing onfocus on a cached list.
             focus = xbmc.getInfoLabel("System.CurrentControlId")
-            if focus != row and focus.isdigit() and 5100 <= int(focus) < 5140:
-                position = xbmc.getInfoLabel(f"Control.GetLabel({int(focus)+400})")
+            moved = focus != row and focus.isdigit() and 5100 <= int(focus) < 5140
+            extra = (int(focus) + 400,) if moved else ()
+            first, url, plot, *selection = control_labels(5190, 5192, 5193, *extra)
+            if moved:
+                position = selection[0]
                 if position.isdecimal():
                     home.setProperty("Abyss.Slot",position)
                     home.setProperty("Abyss.Row",focus)
                     row = focus
             if current_row != row:
                 current_row = row
-                offset = 24 if (home.getProperty("Abyss.ScrollLayout") == "true" and
-                                xbmc.getInfoLabel("Control.GetLabel(5190)")) else 0
+                offset = 24 if home.getProperty("Abyss.ScrollLayout") == "true" and first else 0
             slot = xbmc.getInfoLabel(f"Container({row}).Position") if row.isdigit() else ""
             if slot in ("1", "2", "3", "4", "5", "6", "7") and home.getProperty("Abyss.HomeSlot") != slot:
                 home.setProperty("Abyss.HomeSlot", slot)
-            publish(home, "Home", xbmc.getInfoLabel("Control.GetLabel(5193)"))
+            publish(home, "Home", plot)
             monitor.genres.update(first_genre)
         # Never use the selected item's fanart as a substitute for the
         # library background, even while the home window is fading out.
         prop = SURFACES[window]
         # A palette change updates the background without resizing the tabs.
         page = window_backdrop(window) if gallery else None
-        url = "" if gallery else xbmc.getInfoLabel("Control.GetLabel(5192)")
+        if gallery:
+            url = ""
         now = time.monotonic()
         if previous != (window, page or url, widths, offset, clock_width, profile_width):
             previous = (window, page or url, widths, offset, clock_width, profile_width)
@@ -627,7 +641,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                 continue
         frame = previous if picture else (window, None, widths, 0, clock_width, profile_width)
         output = frames.get(frame, render, picture, profile_width, widths, offset, clock_width)
-        if output and (gallery or xbmc.getInfoLabel("Control.GetLabel(5192)") == url):
+        if output and (gallery or control_labels(5192)[0] == url):
             frames.pin(prop, output)
             home.setProperty(prop, str(output))
             retry = float("inf")

@@ -10,7 +10,30 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import customise
-from abyss import views
+from abyss import excerpt, header_metrics, views
+
+
+class LanguageReloadTests(unittest.TestCase):
+    def test_control_labels_use_one_gui_snapshot_even_during_skin_reload(self):
+        rpc = Mock(return_value={"Control.GetLabel(5192)": "art", "Control.GetLabel(5193)": "plot"})
+        stubs = {
+            "xbmc": Mock(),
+            "xbmcgui": Mock(),
+            "xbmcvfs": Mock(),
+            "excerpt": excerpt,
+            "header_metrics": header_metrics,
+            "sheets_runtime": SimpleNamespace(rpc=rpc),
+        }
+        spec = importlib.util.spec_from_file_location("glass", Path(__file__).parent / "abyss/glass.py")
+        glass = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, stubs):
+            spec.loader.exec_module(glass)
+            self.assertEqual(glass.control_labels(5190, 5192, 5193), ("", "art", "plot"))
+            rpc.assert_called_once_with(
+                "XBMC.GetInfoLabels",
+                labels=["Control.GetLabel(5190)", "Control.GetLabel(5192)", "Control.GetLabel(5193)"],
+            )
+            stubs["xbmc"].getInfoLabel.assert_not_called()
 
 
 class PreviewTests(unittest.TestCase):
