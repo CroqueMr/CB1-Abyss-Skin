@@ -4,6 +4,7 @@
 import json
 from pathlib import Path
 
+from abyss.views import CHAPTERS
 from layout import MUTED, btn, control, divider, group, img, label, motion, nav, tag, window
 from layout_preview import illustration, is_value, prop, stretch_strip
 from palettes import NAMES, colors, swatches
@@ -76,6 +77,9 @@ Playing|En lecture
 Paused|En pause
 {0} weeks|{0} semaines
 Choose Carousel or Scroller on a visible tab to organise its rows.|Choisissez Carrousel ou Défilement sur un onglet visible pour organiser ses lignes.
+Later|Plus tard
+Change these settings at any time|Retrouvez ces réglages à tout moment
+Kodi menu|Menu Kodi
 """.strip().splitlines()
 
 
@@ -163,6 +167,8 @@ def editor_variables():
             "<value>CB1Text</value></variable>"
         )
     result += (
+        f'<variable name="EditorCancelLabel"><value condition="{is_value("welcome")}">$LOCALIZE[31868]</value>'
+        "<value>$LOCALIZE[31824]</value></variable>"
         '<variable name="EditorApplyLabel"><value condition="Control.HasFocus(93)">CB1Text</value>'
         "<value>CB1Accent</value></variable>"
     )
@@ -177,9 +183,9 @@ def editor_variables():
 def chapter_strip():
     # The 49px hit box floats in a 63px lane. The rule sits on its baseline.
     tabs = "<orientation>horizontal</orientation><itemgap>18</itemgap><measurebuttons>true</measurebuttons>"
-    for i in range(5):
+    for pos, i in enumerate(CHAPTERS):
         cid = 81 + i
-        links = nav(81 + (i - 1) % 5, 81 + (i + 1) % 5, 94, 90)
+        links = nav(81 + CHAPTERS[pos - 1], 81 + CHAPTERS[(pos + 1) % len(CHAPTERS)], 94, 90)
         tab = btn(
             cid,
             f"$LOCALIZE[{31800 + i}]",
@@ -331,7 +337,13 @@ def editor():
     name += label("$INFO[System.ProfileName]", 0, 0, "auto", 60, 22, "CB1Muted").replace(
         "<width>auto", '<width min="1" max="402">auto'
     )
-    body += control("grouplist", 1277, 122, 444, 60, name)
+    welcome = is_value("welcome")
+    body += control("grouplist", 1277, 122, 444, 60, f"<visible>!{welcome}</visible>" + name)
+    body += label(31869, 964, 119, 757, 30, 19, "CB1Muted", "right", welcome)
+    path = f"<visible>{welcome}</visible><orientation>horizontal</orientation><align>right</align><itemgap>10</itemgap>"
+    path += img("Menu", 0, 0, 21, 33, "CB1Track", aspect="keep")
+    path += label("$LOCALIZE[31870]  ›  $LOCALIZE[31705]", 0, 0, "auto", 33, 21, "CB1Text")
+    body += control("grouplist", 964, 149, 757, 33, path)
     body += divider(199, 258, 1522)
     body += chapter_strip() + lists()
     body += illustration()
@@ -351,10 +363,10 @@ def editor():
     )
     body += divider(199, 886, 1522) + legend()
     actions = "<orientation>horizontal</orientation><align>right</align><itemgap>16</itemgap>"
-    for cid, title, tint in ((93, 31824, "0BFFFFFF"), (94, 31823, "CB1Active")):
+    for cid, title, tint in ((93, "$VAR[EditorCancelLabel]", "0BFFFFFF"), (94, 31823, "CB1Active")):
         button = btn(
             cid,
-            f"$LOCALIZE[{title}]",
+            title,
             0,
             0,
             "auto",
@@ -384,4 +396,4 @@ def editor():
     )
     for size in (14, 19, 21, 22, 23, 26, 39):
         body = body.replace(f"<font>abyss{size}</font>", f"<font>editor{size}</font>")
-    return window(81, bg + group(effects + body))
+    return window(81 + CHAPTERS[0], bg + group(effects + body))

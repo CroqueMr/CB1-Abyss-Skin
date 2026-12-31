@@ -291,9 +291,12 @@ if __name__ == "__main__" and xbmc.getSkinDir() == "skin.abyss":
             inspect(sys.argv[1])
     elif sys.argv[1:] in (["details"], ["favourite"]):
         details(sys.argv[1] == "favourite")
-    elif sys.argv[1:] == ["configure"]:
+    elif sys.argv[1:] in (["configure"], ["configure", "welcome"]):
         from configure import open_editor
-        open_editor(read, save, store_string, ROOT)
+        welcome = sys.argv[1:] == ["configure", "welcome"]
+        finished = open_editor(read, save, store_string, ROOT, welcome=welcome)
+        if welcome:
+            xbmcgui.Window(10000).setProperty("CB1.EditorResult", "done" if finished else "interrupted")
     elif sys.argv[1:] == ["reset"]:
         from configure import reset
         reset(store_string)

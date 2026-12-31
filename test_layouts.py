@@ -30,9 +30,14 @@ class Layouts(TestCase):
 
     def test_editor_tabs_are_reachable_and_distinct(self):
         doc = ET.fromstring(customise.editor())
-        for i in range(5):
-            control = doc.find(f".//control[@id='{81+i}']")
-            self.assertEqual(control.findtext("onright"), str(81+(i+1)%5))
+        tabs = doc.findall(".//control[@id='80']/control[@type='button']")
+        self.assertEqual([x.findtext("label") for x in tabs],
+                         [f"$LOCALIZE[{i}]" for i in (31803, 31800, 31801, 31802, 31804)])
+        ids = [t.get("id") for t in tabs]
+        self.assertEqual(doc.findtext("defaultcontrol"), ids[0])
+        for i, control in enumerate(tabs):
+            self.assertEqual(control.findtext("onleft"), ids[i-1])
+            self.assertEqual(control.findtext("onright"), ids[(i+1) % len(ids)])
             self.assertEqual(control.findtext("ondown"), "90")
         self.assertIsNotNone(doc.find(".//control[@id='94']"))
 

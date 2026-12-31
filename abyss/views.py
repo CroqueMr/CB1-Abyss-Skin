@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """One description for the layout editor, home and independent library rails."""
 
+# Keep page IDs stable across translations, focus targets and saved positions.
+CHAPTERS = (3, 0, 1, 2, 4)  # Appearance, layout, tabs, rows, advanced
 PAGES = ("Home", "Movies", "Shows", "Favourites", "Sets")
 WINDOWS = {"Movies": 1141, "Shows": 1142, "Favourites": 1143, "Sets": 1144}
 MODES = ("Grid", "List", "Carousel", "Scroller")

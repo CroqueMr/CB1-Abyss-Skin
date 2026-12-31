@@ -10,7 +10,7 @@ from weakref import proxy
 import xbmc
 import xbmcgui
 from sheets_runtime import THEMES, apply_theme, current_theme, rpc
-from views import ART, EXTRA, MODES, PAGES, ROWS, WEEKS, base_mode, label_age, pages_of, setting
+from views import ART, CHAPTERS, EXTRA, MODES, PAGES, ROWS, WEEKS, base_mode, label_age, pages_of, setting
 
 
 def get(key):
@@ -163,7 +163,7 @@ class Ribbon:
         self.widths = {k: max(42, round(mini(s)) + 26) for k, s in window.names.items()}
         self.chapters = []
         left = 0.0
-        for i in range(5):
+        for i in CHAPTERS:
             right = left + main(get(31800 + i)) + 32
             span = round(right) - round(left)
             window.getControl(81 + i).setWidth(span)
@@ -203,7 +203,7 @@ class Ribbon:
         self.window.setProperty(f"strip{cid}", str(layer))
 
     def chapter(self, page):
-        left, span = self.chapters[page]
+        left, span = self.chapters[CHAPTERS.index(page)]
         self.pill(202, left, span, 22, 220)
 
     def draw(self, shown, selected, profile):
@@ -225,6 +225,9 @@ class Ribbon:
 
 
 class Editor(xbmcgui.WindowXMLDialog):
+    welcome = False
+    deferred = False
+
     def onInit(self):
         if getattr(self, "started", False):
             return
@@ -239,16 +242,18 @@ class Editor(xbmcgui.WindowXMLDialog):
             p: {key: i for i, (key, _, _) in enumerate(rows)} for p, rows in self.data["rows"].items()
         }
         self.reset = False
-        self.page = 0
+        if self.welcome:
+            self.setProperty("welcome", "1")
+        self.page = CHAPTERS[0]
         self.section = "Home"
-        self.positions = [0] * 5
+        self.positions = [0] * len(CHAPTERS)
         self.choice = None
         self.column = 0
         self.rows = self.getControl(90)
         self.sections = self.getControl(91)
         self.names = {k: n for k, n, _ in self.data["tabs"]}
         self.ribbon = Ribbon(self)
-        self.show_page(0)
+        self.show_page(self.page)
 
     def layout(self):
         d = self.data
@@ -294,7 +299,8 @@ class Editor(xbmcgui.WindowXMLDialog):
         else:
             yield ("weeks", get(31818), "Clock3", label_age(d["weeks"], get))
             yield ("background", get(31817), "Monitor", "", "", d["background"])
-            yield ("reset", get(31711), "RotateCcw")
+            if not self.welcome:
+                yield ("reset", get(31711), "RotateCcw")
 
     def fill(self, item, idx):
         k, title, icon, value, art, toggle = (*self.entries[idx], "", "", "", None)[:6]
@@ -545,11 +551,12 @@ class Editor(xbmcgui.WindowXMLDialog):
         self.selected = current
         self.render(next((i + 1 for i, (k, n) in enumerate(self.choice) if k == current), 1))
 
-    def back(self):
-        if self.choice:
+    def back(self, *, leave=False):
+        if self.choice and not leave:
             self.choice = None
             self.render(self.positions[self.page])
         elif self.data == self.original or xbmcgui.Dialog().yesno(get(31705), get(31719)):
+            self.deferred = True
             self.close()
 
     def accept(self, value):
@@ -645,7 +652,7 @@ class Editor(xbmcgui.WindowXMLDialog):
         elif cid in (90, 91):
             self.activate()
         elif cid == 93:
-            self.back()
+            self.back(leave=self.welcome)
         elif cid == 94:
             if self.choice:
                 self.activate()
@@ -689,8 +696,9 @@ class Editor(xbmcgui.WindowXMLDialog):
             self.preview()
 
 
-def open_editor(read, save, store, root):
+def open_editor(read, save, store, root, *, welcome=False):
     dlg = Editor("InkConfigure.xml", str(root), "Default", "1080i")
+    dlg.welcome = welcome
     dlg.data = options(read)
     dlg.original = deepcopy(dlg.data)
     dlg.doModal()
@@ -701,14 +709,14 @@ def open_editor(read, save, store, root):
     while xbmc.getCondVisibility("Window.IsVisible(InkConfigure.xml)"):
         if monitor.waitForAbort(0.016):
             return
-    reset_requested, commit = dlg.reset, dlg.commit
+    reset_requested, commit, deferred = dlg.reset, dlg.commit, dlg.deferred
     d, old = dlg.data, dlg.original
     del dlg
     if reset_requested:
         xbmc.executebuiltin("RunScript(skin.abyss,reset)")
         return
     if not commit or d == old:
-        return
+        return commit or deferred
     palette_changed = d["palette"] != old["palette"]
     zones = {}
     if d["tabs"] != old["tabs"]:
@@ -743,7 +751,8 @@ def open_editor(read, save, store, root):
             if not palette_changed:
                 xbmc.executebuiltin("ReloadSkin()", True)
     if palette_changed:
-        apply_theme(d["palette"])
+        return apply_theme(d["palette"])
+    return True
 
 
 def reset(store):

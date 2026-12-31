@@ -165,6 +165,42 @@ class PreviewTests(unittest.TestCase):
         self.assertLessEqual(sum(t[2] for t in compact.values()), 282)
         self.assertEqual(compact["Home"][1], "abyss/House.png")
 
+    def test_appearance_is_the_initial_page(self):
+        dlg = self.dialog
+        dlg.getControl = Mock()
+        dlg.setProperty = Mock()
+        dlg.data = {"tabs": [], "rows": {}}
+        dlg.show_page = Mock()
+        with patch.object(self.module, "Ribbon"):
+            dlg.onInit()
+        dlg.show_page.assert_called_once_with(3)
+
+    def test_first_run_secondary_action_is_explicit_and_never_saves(self):
+        dlg = self.dialog
+        dlg.welcome = True
+        dlg.data = dlg.original = {}
+        dlg.choice = [("Ink", "Ink")]
+        dlg.commit = dlg.deferred = False
+        dlg.close = Mock()
+        dlg.onClick(93)
+        self.assertTrue(dlg.deferred)
+        self.assertFalse(dlg.commit)
+        dlg.close.assert_called_once()
+        names = customise.catalog()
+        self.assertEqual(names['fr_fr'][31868], 'Plus tard')
+        for loc, messages in names.items():
+            self.assertNotEqual(messages[31868], messages[31824], loc)
+            self.assertTrue(messages[31869] and messages[31870], loc)
+
+    def test_interrupted_first_run_is_not_a_later_choice(self):
+        module, dlg = self.module, self.dialog
+        dlg.commit = dlg.reset = dlg.deferred = False
+        dlg.doModal = Mock()
+        module.options = Mock(return_value={})
+        module.xbmc.getCondVisibility.return_value = False
+        with patch.object(module, "Editor", return_value=dlg):
+            self.assertFalse(module.open_editor(None, None, None, ".", welcome=True))
+
     def test_tab_arrows_change_pages_without_stealing_focus(self):
         dlg = self.dialog
         dlg.entries, dlg.choice, dlg.page = [], None, 0
@@ -187,8 +223,8 @@ class PreviewTests(unittest.TestCase):
         with patch.object(self.module, "text_metrics", return_value=(lambda s: next(measure), len)):
             bar = self.module.Ribbon(dlg)
         self.assertEqual([x for x, _ in bar.chapters], [0, 171, 490, 792, 961])
-        for i, (_, width) in enumerate(bar.chapters):
-            controls[81 + i].setWidth.assert_called_once_with(width)
+        for page, (_, width) in zip(views.CHAPTERS, bar.chapters):
+            controls[81 + page].setWidth.assert_called_once_with(width)
         bar.pill(210, 50, 180, 36)
         bar.pill(210, 50, 180, 36)
         for cid in range(210, 213):

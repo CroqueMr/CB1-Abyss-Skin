@@ -66,7 +66,10 @@
     "31864": "Wiedergabe",
     "31865": "Pausiert",
     "31866": "{0} Wochen",
-    "31867": "Keine Zeilen verfügbar. Wähle Karussell oder Scrollen für einen sichtbaren Tab."
+    "31867": "Keine Zeilen verfügbar. Wähle Karussell oder Scrollen für einen sichtbaren Tab.",
+    "31868": "Später",
+    "31869": "Diese Einstellungen sind jederzeit verfügbar",
+    "31870": "Kodi-Menü"
   },
   "es_es": {
     "31712": "¿Restablecer CB1 Skins?",
@@ -135,7 +138,10 @@
     "31864": "Reproduciendo",
     "31865": "En pausa",
     "31866": "{0} semanas",
-    "31867": "Elige Carrusel o Desplazamiento en una pestaña visible para organizar sus filas."
+    "31867": "Elige Carrusel o Desplazamiento en una pestaña visible para organizar sus filas.",
+    "31868": "Más tarde",
+    "31869": "Puedes cambiar estos ajustes en cualquier momento",
+    "31870": "Menú de Kodi"
   },
   "hu_hu": {
     "31712": "Visszaállítod a CB1 Skins beállításait?",
@@ -204,7 +210,10 @@
     "31864": "Lejátszás",
     "31865": "Szünet",
     "31866": "{0} hét",
-    "31867": "A sorok rendezéséhez válassz Körhinta vagy Görgetés nézetet egy látható lapon."
+    "31867": "A sorok rendezéséhez válassz Körhinta vagy Görgetés nézetet egy látható lapon.",
+    "31868": "Később",
+    "31869": "Ezek a beállítások bármikor módosíthatók",
+    "31870": "Kodi menü"
   },
   "it_it": {
     "31712": "Ripristinare CB1 Skins?",
@@ -273,7 +282,10 @@
     "31864": "In riproduzione",
     "31865": "In pausa",
     "31866": "{0} settimane",
-    "31867": "Scegli Carosello o Scorrimento per una scheda visibile per organizzarne le righe."
+    "31867": "Scegli Carosello o Scorrimento per una scheda visibile per organizzarne le righe.",
+    "31868": "Più tardi",
+    "31869": "Puoi modificare queste impostazioni in qualsiasi momento",
+    "31870": "Menu di Kodi"
   },
   "ja_jp": {
     "31712": "CB1 スキンの設定をリセットしますか？",
@@ -342,7 +354,10 @@
     "31864": "再生中",
     "31865": "一時停止中",
     "31866": "{0} 週間",
-    "31867": "行を編集するには、表示中のタブでカルーセルかスクロールを選択してください。"
+    "31867": "行を編集するには、表示中のタブでカルーセルかスクロールを選択してください。",
+    "31868": "後で",
+    "31869": "設定はいつでも変更できます",
+    "31870": "Kodi メニュー"
   },
   "ko_kr": {
     "31712": "CB1 스킨 설정을 초기화할까요?",
@@ -411,7 +426,10 @@
     "31864": "재생 중",
     "31865": "일시 정지",
     "31866": "{0}주",
-    "31867": "행을 정리하려면 표시된 탭에서 캐러셀 또는 스크롤을 선택하세요."
+    "31867": "행을 정리하려면 표시된 탭에서 캐러셀 또는 스크롤을 선택하세요.",
+    "31868": "나중에",
+    "31869": "언제든지 설정을 변경할 수 있습니다",
+    "31870": "Kodi 메뉴"
   },
   "nl_nl": {
     "31712": "CB1 Skins herstellen?",
@@ -480,7 +498,10 @@
     "31864": "Speelt af",
     "31865": "Gepauzeerd",
     "31866": "{0} weken",
-    "31867": "Kies Carrousel of Scrollen op een zichtbaar tabblad om de rijen te ordenen."
+    "31867": "Kies Carrousel of Scrollen op een zichtbaar tabblad om de rijen te ordenen.",
+    "31868": "Later",
+    "31869": "Je kunt deze instellingen altijd wijzigen",
+    "31870": "Kodi-menu"
   },
   "pl_pl": {
     "31712": "Przywrócić ustawienia CB1 Skins?",
@@ -549,7 +570,10 @@
     "31864": "Odtwarzanie",
     "31865": "Wstrzymano",
     "31866": "{0} tygodnie",
-    "31867": "Wybierz karuzelę lub przewijanie na widocznej karcie, aby uporządkować wiersze."
+    "31867": "Wybierz karuzelę lub przewijanie na widocznej karcie, aby uporządkować wiersze.",
+    "31868": "Później",
+    "31869": "Te ustawienia możesz zmienić w dowolnej chwili",
+    "31870": "Menu Kodi"
   },
   "pt_br": {
     "31712": "Restaurar as configurações do CB1 Skins?",
@@ -618,7 +642,10 @@
     "31864": "Reproduzindo",
     "31865": "Em pausa",
     "31866": "{0} semanas",
-    "31867": "Escolha Carrossel ou Rolagem em uma aba visível para organizar as linhas."
+    "31867": "Escolha Carrossel ou Rolagem em uma aba visível para organizar as linhas.",
+    "31868": "Mais tarde",
+    "31869": "Você pode alterar estas opções a qualquer momento",
+    "31870": "Menu do Kodi"
   },
   "pt_pt": {
     "31712": "Repor as definições do CB1 Skins?",
@@ -687,7 +714,10 @@
     "31864": "A reproduzir",
     "31865": "Em pausa",
     "31866": "{0} semanas",
-    "31867": "Escolha Carrossel ou Deslocamento num separador visível para organizar as filas."
+    "31867": "Escolha Carrossel ou Deslocamento num separador visível para organizar as filas.",
+    "31868": "Mais tarde",
+    "31869": "Pode alterar estas opções a qualquer momento",
+    "31870": "Menu do Kodi"
   },
   "ru_ru": {
     "31712": "Сбросить настройки CB1 Skins?",
@@ -756,7 +786,10 @@
     "31864": "Воспроизведение",
     "31865": "На паузе",
     "31866": "{0} недели",
-    "31867": "Выберите карусель или прокрутку на видимой вкладке для настройки рядов."
+    "31867": "Выберите карусель или прокрутку на видимой вкладке для настройки рядов.",
+    "31868": "Позже",
+    "31869": "Эти настройки можно изменить в любой момент",
+    "31870": "Меню Kodi"
   },
   "tr_tr": {
     "31712": "CB1 Skins ayarları sıfırlansın mı?",
@@ -825,7 +858,10 @@
     "31864": "Oynatılıyor",
     "31865": "Duraklatıldı",
     "31866": "{0} hafta",
-    "31867": "Satırları düzenlemek için görünür bir sekmede Döngü veya Kaydırma’yı seçin."
+    "31867": "Satırları düzenlemek için görünür bir sekmede Döngü veya Kaydırma’yı seçin.",
+    "31868": "Daha sonra",
+    "31869": "Bu ayarları istediğiniz zaman değiştirebilirsiniz",
+    "31870": "Kodi menüsü"
   },
   "zh_cn": {
     "31712": "重置 CB1 皮肤设置？",
@@ -894,7 +930,10 @@
     "31864": "播放中",
     "31865": "已暂停",
     "31866": "{0} 周",
-    "31867": "请为可见的标签页选择轮播或滚动，然后再调整内容行。"
+    "31867": "请为可见的标签页选择轮播或滚动，然后再调整内容行。",
+    "31868": "稍后",
+    "31869": "您可以随时更改这些设置",
+    "31870": "Kodi 菜单"
   },
   "zh_tw": {
     "31712": "重設 CB1 佈景主題設定？",
@@ -963,6 +1002,9 @@
     "31864": "播放中",
     "31865": "已暫停",
     "31866": "{0} 週",
-    "31867": "請為可見的分頁選擇輪播或捲動，再調整內容列。"
+    "31867": "請為可見的分頁選擇輪播或捲動，再調整內容列。",
+    "31868": "稍後",
+    "31869": "您隨時都可以變更這些設定",
+    "31870": "Kodi 選單"
   }
 }
