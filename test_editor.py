@@ -342,6 +342,12 @@ class PreviewTests(unittest.TestCase):
         dlg.render(1)
         self.assertEqual(events, [("fill", 0), ("fill", 1), "reset", ("bind", 2), ("select", 1), ("focus", 90)])
 
+    def test_layout_sections_remain_visible_until_the_picker_has_focus(self):
+        tree = ET.fromstring(customise.editor())
+        visible = tree.findtext('.//control[@id="91"]/visible')
+        self.assertIn("String.IsEqual(Window.Property(split),1)", visible)
+        self.assertIn("| Control.HasFocus(91)", visible)
+
     def test_move_does_not_read_old_selection_after_async_select(self):
         dlg = self.dialog
         dlg.getFocusId = lambda: 90

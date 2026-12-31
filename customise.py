@@ -229,7 +229,10 @@ def lists():
     )
     body = control("list", 199, 296, 752, 553, links + upper, 90)
     body += label("$LOCALIZE[31063]", 217, 444, 710, 46, 19, "CB1Muted", test=split)
-    body += control("list", 199, 492, 752, 346, tag("visible", split) + nav(0, 0, 90, 94) + lower, 91)
+    # setFocusId(90) is queued. Hiding the focused list first makes Kodi
+    # focus the default chapter and dismiss the picker before it opens.
+    sections = tag("visible", split + " | Control.HasFocus(91)")
+    body += control("list", 199, 492, 752, 346, sections + nav(0, 0, 90, 94) + lower, 91)
     body += img("ChevronDown", 562, 852, 22, 22, MUTED, "Container(90).HasNext")
     body += img("ChevronUp", 562, 267, 22, 22, MUTED, "Container(90).HasPrevious")
     return body
