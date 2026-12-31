@@ -8,6 +8,8 @@ from layout import (BOXES, MUTED, WHITE, btn, control, divider, group, header_bu
                     loc, motion, nav, panel, synopsis, tab_type, tag, visible, window)
 
 ROW_MS = 131
+FOLD_MS = 238
+POSTER_MS = 312
 RAIL_MS = 200
 SCROLL_SETTING = "Skin.HasSetting(Abyss.Scroller)"
 # Kodi defers ReloadSkin until the drawer closes. Bind live effects to the
@@ -103,17 +105,16 @@ HEADER_IDS = {0: 8100, 1: 8100, 2: 8600, 3: 8100, 4: 8100, 5: 8100, 6: 8100, 7: 
               9: 8100, 10: 8600, 11: 8900, 12: 8100, 13: 8100, 14: 8500, 15: 8100, 16: 8100}
 
 
-def enter(mode, delay, duration, x=0, y=0, *, fade=None, when="", easing="cubic", shared=False):
-    """Final milliseconds. quick_motion halves window XML, not shared includes."""
+def enter(mode, delay, duration, x=0, y=0, *, fade=None, when="", easing="cubic"):
+    """Use the same playback clock in generated windows and shared controls."""
     cue = f"String.IsEqual(Window(Home).Property(Abyss.Entry),{mode})"
     if when:
         cue += " + " + when
-    scale = 1 if shared else 2
-    effects = (f'<effect type="fade" start="0" end="100" delay="{delay*scale}" '
-               f'time="{(fade or duration)*scale}" tween="sine" easing="inout"/>')
+    effects = (f'<effect type="fade" start="0" end="100" delay="{delay}" '
+               f'time="{fade or duration}" tween="sine" easing="inout"/>')
     if x or y:
-        effects += (f'<effect type="slide" start="{x},{y}" end="0,0" time="{duration*scale}" '
-                    f'delay="{delay*scale}" tween="{easing}" easing="out"/>')
+        effects += (f'<effect type="slide" start="{x},{y}" end="0,0" time="{duration}" '
+                    f'delay="{delay}" tween="{easing}" easing="out"/>')
     return f'<animation type="Conditional" condition="{cue}" reversible="false">{effects}</animation>'
 
 
@@ -138,8 +139,8 @@ def tile_entry(index, when="", count=5):
     # Arm the individual cells once the first selected item is bound.
     ready = "Skin.TimerIsRunning(abyssentry)"
     when = f"{ready} + {when}" if when else ready
-    return (enter("full", 227+round(178*index/(count-1)), 287, y=40, fade=232, when=when, shared=True)
-            + enter("tab", 66+round(33*index/(count-1)), 131, y=13, fade=106, when=when, shared=True))
+    return (enter("full", 227+round(178*index/(count-1)), 287, y=40, fade=232, when=when)
+            + enter("tab", 66+round(33*index/(count-1)), 131, y=13, fade=106, when=when))
 
 
 def visible_tiles(cid):
@@ -371,35 +372,49 @@ def first(keys, draw, fallback=None):
 
 
 def background_variable():
-    values = ""
-    for i in range(len(ROWS)):
-        cid = 5100 + i
-        selected = f"String.IsEqual(Window(Home).Property(Abyss.Row),{cid})"
-        for key in art(f"Container({cid}).ListItem", "fanart", "tvshow.fanart", "landscape", "thumb", "poster"):
-            values += f'<value condition="{selected} + !String.IsEmpty({key})">$INFO[{key}]</value>'
-    return '<variable name="AbyssBackdrop">' + values + '</variable>'
+    def artwork(name, *keys):
+        values = ""
+        for cid in range(5100, 5100 + len(ROWS)):
+            selected = f"String.IsEqual(Window(Home).Property(Abyss.Row),{cid})"
+            for key in art(f"Container({cid}).ListItem", *keys):
+                values += f'<value condition="{selected} + !String.IsEmpty({key})">$INFO[{key}]</value>'
+        return f'<variable name="Abyss{name}">{values}</variable>'
+    return (artwork("Backdrop", "fanart", "tvshow.fanart", "landscape", "thumb", "poster")
+            + artwork("ClearLogo", "clearlogo", "tvshow.clearlogo"))
 
 
-def shift(effect, end, condition=EXPANDED, center=None):
+def shift(effect, end, condition=EXPANDED, center=None, ms=FOLD_MS, *, lead=False):
     """Kodi reverses a conditional animation from its current position."""
     start = ' start="100" center="{}"'.format(center) if center else ''
+    tween, ease = ("cubic", "out") if lead else ("sine", "inout")
     return "".join(
         f'<animation effect="{effect}" condition="{condition} + {prefix}Skin.HasSetting(Abyss.Reduce)"'
-        f'{start} end="{end}" time="{time}" tween="cubic" easing="out">Conditional</animation>'
-        for prefix, time in (("!", 238), ("", 0)))
+        f'{start} end="{end}" time="{time}" tween="{tween}" easing="{ease}">Conditional</animation>'
+        for prefix, time in (("!", ms), ("", 0)))
 
 
-def backdrop():
+def fold(page, effect, end, center=None):
+    portrait = rails.art_test(page, 7)
+    return (shift(effect, end, f"{EXPANDED} + !{portrait}", center)
+            + shift(effect, end, f"{EXPANDED} + {portrait}", center, POSTER_MS))
+
+
+def backdrop(page):
     # Keep one texture alive across row changes so the outgoing backdrop
     # remains on screen while the next fanart is being loaded.
     fade = ('<include condition="Skin.HasSetting(Abyss.Reduce)">AbyssFade125</include>'
             '<include condition="!Skin.HasSetting(Abyss.Reduce)">AbyssFade220</include>')
     back = img("$VAR[AbyssBackdrop]", 0, 0, 1920, 1080, "FFE6E6E6", aspect="scale", extra=fade)
     # Keep both edges covered as the second row rises. Shade only from below.
-    layers = group(shift("zoom", SCROLL_ZOOM, center="0,1080") + back)
-    return (layers + img("floor", 0, -160, 1920, 1240)
-            + group(shift("slide", "0,-898") + img("floor", 0, 1080, 1920, 278)
-                    + img("colors/white.png", 0, 1358, 1920, 620, "FF080A0E"), SCROLLER))
+    layers = group(fold(page, "zoom", SCROLL_ZOOM, center="0,1080") + back)
+    # Fade the final shade in place. A moving opaque edge sweeps over the
+    # synopsis when changing direction before the row has settled.
+    shade = img("floor", 0, 182, 1920, 278)
+    shade += img("colors/white.png", 0, 460, 1920, 620, "FF080A0E")
+    shade += img("colors/white.png", 0, 0, 1920, 1080, "70020912", rails.art_test(page, 7))
+    fade = (f'<animation effect="fade" time="{FOLD_MS}" condition="!Skin.HasSetting(Abyss.Reduce)" '
+            'tween="sine" easing="inout">VisibleChange</animation>')
+    return layers + img("floor", 0, -160, 1920, 1240) + group(fade + shade, EXPANDED)
 
 
 def badge(title, width, condition, kind=False):
@@ -452,37 +467,44 @@ def format_badges(item, *, properties=False):
     return result
 
 
-def hero(cid):
+def hero(cid, selected, compact):
     p = f"Container({cid}).ListItem"
-    copy = first(art(p, "clearlogo", "tvshow.clearlogo"),
-                 lambda t, c: img(t, 99, LOGO_TOP, 493, 119, test=c, aspect="keep"),
-                 lambda c: label(f"[B]$INFO[{p}.Label][/B]", 99, LOGO_TOP-30, 1060, 147, 55, test=c))
-    copy = group('<include>AbyssScaleLogo</include>' + copy_entry(86, 59) + copy)
+    no_art = " + ".join(f"String.IsEmpty({key})" for key in art(p, "clearlogo", "tvshow.clearlogo"))
+    name = f"[B]$INFO[{p}.Label][/B]"
+    fallback = label(name, 99, LOGO_TOP-30, 1060, 147, 55, test=f"{no_art} + ![{compact}]")
+    fallback += label(name, 99, LOGO_TOP-30, 493, 147, 55, test=f"{no_art} + {compact}")
     facts = ""
     for kind, title, size in (("movie", 20338, 60), ("episode", 20359, 86), ("tvshow", 20364, 76)):
-        facts += badge(f"[UPPERCASE]{loc(title)}[/UPPERCASE]", size, f"String.IsEqual({p}.DBType,{kind})", True)
+        facts += badge(f"[UPPERCASE]{loc(title)}[/UPPERCASE]", size, f"![{compact}] + String.IsEqual({p}.DBType,{kind})", True)
     facts += label(f"$INFO[{p}.Year]$INFO[{p}.Duration(hh:mm),    ]", 0, 0, "auto", 46, 18, "FFC9C9CE")
     facts += label(f"$INFO[{p}.Genre]", 0, 0, "auto", 46, 18, "FFE6E6E9",
-                   test=f"!String.IsEmpty({p}.Genre)")
+                   test=f"![{compact}] + !String.IsEmpty({p}.Genre)")
     facts += rating_badge(p)
-    copy += control("grouplist", 99, LOGO_TOP+115, 1560, 46,
+    facts = control("grouplist", 99, LOGO_TOP+115, 1560, 46,
                     "<orientation>horizontal</orientation><itemgap>12</itemgap>" +
-                    copy_entry(122, 67) + facts + format_badges(p))
-    copy += synopsis("Home", 99, LOGO_TOP+162, "FFF1F1F1", test=f"![{EXPANDED}]", extra=copy_entry(155, 72))
-    copy += label(f"$INFO[{p}.Plot]", 99, LOGO_TOP+162, 885, 32, 20, "FFF1F1F1", test=EXPANDED)
-    # Kodi reports a single movement frame, even when a short shelf wraps.
-    # Seed that frame, then ease the entire copy in together. Never reverse
-    # the previous slide when another key arrives during the transition.
+                    facts + format_badges(p))
+    # The second line needs headroom on the way back. Wait for the shelf
+    # edge to clear it, without delaying first paint or horizontal navigation.
+    restore = (f'<animation effect="fade" start="0" end="100" time="85" delay="100" '
+               f'condition="{SCROLLER} + !Skin.HasSetting(Abyss.Reduce)">Visible</animation>')
+    story = synopsis("Home", 99, LOGO_TOP+162, "FFF1F1F1", test=f"![{EXPANDED}]", extra=restore)
+    story += label(f"$INFO[{p}.Plot]", 99, LOGO_TOP+162, 885, 32, 20, "FFF1F1F1", test=f"{EXPANDED} + ![{compact}]")
+    story += label(f"$INFO[{p}.Plot]", 99, LOGO_TOP+162, 1280, 34, 19, WHITE, test=compact)
+    # Trigger on genuine item movements only, including wrapping short shelves.
     step = (f"Control.HasFocus({cid}) + Integer.IsGreater(Container({cid}).NumItems,1)"
-            f" + [Container({cid}).OnNext | Container({cid}).OnPrevious]"
-            " + !Skin.HasSetting(Abyss.Reduce)")
+            f" + [Container({cid}).OnNext | Container({cid}).OnPrevious]")
+    return step, group(fallback, selected), group(facts, selected), group(story, selected)
+
+
+def item_motion(steps):
+    step = "[" + " | ".join(steps) + "] + !Skin.HasSetting(Abyss.Reduce)"
     return (f'<animation type="Conditional" condition="{step}" reversible="false">'
             '<effect type="slide" end="22,0" time="0"/>'
             '<effect type="fade" end="40" time="0"/></animation>'
             f'<animation type="Conditional" condition="![{step}]" reversible="false">'
-            '<effect type="slide" start="22,0" end="0,0" time="360" tween="cubic" easing="out"/>'
-            '<effect type="fade" start="40" end="100" time="360" tween="quadratic" easing="out"/>'
-            '</animation>' + copy)
+            '<effect type="slide" start="22,0" end="0,0" time="238" tween="cubic" easing="out"/>'
+            '<effect type="fade" start="40" end="100" time="238" tween="quadratic" easing="out"/>'
+            '</animation>')
 
 
 def tile_art(count=5):
@@ -611,14 +633,27 @@ def scroll_shelf(count):
 
 
 def geometry(defs, page, part):
+    def row_duration(ms, tween):
+        key = f"RowDuration{ms}"
+        ease = "inout" if tween == "sine" else "out"
+        defs[key] = f'<scrolltime tween="{tween}" easing="{ease}">{ms}</scrolltime>'
+        return (f'<include condition="!Skin.HasSetting(Abyss.Reduce)">Abyss{key}</include>'
+                '<include condition="Skin.HasSetting(Abyss.Reduce)">AbyssInstant</include>')
+
+
     test=rails.scroller(page)
     def generate(n,w,h,step):
         height=h+77
         top, stride, inset = scroll_shelf(n)
         if part=="Viewport":
             a = tag("top",1033-height)+tag("height",height)
-            b = tag("top",top)+tag("height",2*stride)
-            b += shift("slide",f"0,{stride}","String.IsEmpty(Control.GetLabel(5190))")
+            # Start on row one. Share the direction of the hero's easing,
+            # including when Kodi reverses an interrupted transition.
+            duration = POSTER_MS if n == 7 else FOLD_MS
+            b = tag("top",top+stride)+tag("height",2*stride)
+            b += shift("slide", f"0,{-stride}", ms=duration)
+            a += row_duration(196 if n == 7 else ROW_MS, "circle")
+            b += row_duration(284 if n == 7 else duration, "sine")
         else:
             a = tag("top",0)
             b = tag("top",inset)
@@ -674,21 +709,65 @@ def empty_library(empty):
     return group(body, empty, cid=515)
 
 
-def compact_hero(rows):
-    out=""
-    for i in range(len(rows)):
-        item=f"Container({5100+i}).ListItem"
-        test=f"String.IsEqual(Window(Home).Property(Abyss.Row),{5100+i})"
-        logo=first(art(item,"clearlogo","tvshow.clearlogo"),
-                   lambda t,c:img(t,102,106,280,65,test=c,aspect="keep"),
-                   lambda c:label(f"[B]$INFO[{item}.Label][/B]",102,106,285,65,26,test=c))
-        facts=label(f"$INFO[{item}.Year]$INFO[{item}.Duration(hh:mm),    ]",0,0,"auto",46,18)
-        facts+=rating_badge(item)+format_badges(item)
-        line=control("grouplist",410,102,1320,46,"<orientation>horizontal</orientation><itemgap>12</itemgap>"+facts)
-        line+=label(f"$INFO[{item}.Plot]",410,140,1280,34,19,WHITE)
-        out+=group(logo+line,test)
-    return group('<animation effect="fade" time="180">Visible</animation>' +
-                 out)
+def hero_offset(count):
+    # The first expanded heading starts 34 px below the landscape synopsis.
+    if count == 7:
+        return 106 - (LOGO_TOP + 185 - FORMATS[count][1])
+    top, _, inset = scroll_shelf(count)
+    bottom = LOGO_TOP + 185 - FORMATS[count][1] + 162 + 32
+    return top + inset - 42 - 34 - bottom
+
+
+def logo_rect(count, expanded):
+    y = LOGO_TOP + 185 - FORMATS[count][1]
+    if not expanded:
+        return 99, y, 493, 119
+    y += hero_offset(count)
+    if count == 7:
+        return 102, y, 276, 67
+    return 99, y + 25, 375, 90
+
+
+def side_step(compact, dy):
+    # Move beside the logo before rising above its baseline. Both axes run
+    # on the same reversible clock, even if Up follows Down mid-transition.
+    cross = round(POSTER_MS * .62)
+    return (f'<animation type="Conditional" condition="{compact} + !Skin.HasSetting(Abyss.Reduce)">'
+            f'<effect type="slide" end="311,0" time="{cross}" tween="sine" easing="out"/>'
+            f'<effect type="slide" end="0,{dy}" delay="{POSTER_MS-cross}" time="{cross}" tween="sine" easing="inout"/>'
+            '</animation>'
+            f'<animation effect="slide" end="311,{dy}" time="0" '
+            f'condition="{compact} + Skin.HasSetting(Abyss.Reduce)">Conditional</animation>')
+
+
+def hero_stack(rows, page, compact):
+    # Keep the animated parents visible when Kodi swaps the selected provider.
+    # Otherwise a row change instantiates the next logo at its final scale.
+    steps, names, facts, stories = zip(*rows)
+    change = item_motion(steps)
+    # A single image control retains the old texture while the next file loads.
+    art = img("$VAR[AbyssClearLogo]", 99, LOGO_TOP, 493, 119, aspect="keep",
+              extra="<fadetime>105</fadetime>") + "".join(names)
+    motion = ""
+    for n in FORMATS:
+        motion += shift("slide", f"0,{hero_offset(n)}", f"{EXPANDED} + {rails.art_test(page, n)}",
+                        ms=POSTER_MS if n == 7 else FOLD_MS, lead=n == 7)
+    size = shift("zoom", 76, f"{EXPANDED} + !{rails.art_test(page, 7)}", f"99,{LOGO_TOP+105}")
+    size += shift("zoom", 56, compact, f"99,{LOGO_TOP}", POSTER_MS, lead=True)
+    def layer(entry, controls):
+        return group(entry + group(change + controls))
+
+    # Transfer ownership on the first frame; crossfading leaves a second
+    # logo at the origin. On return keep the zero-distance effect running
+    # until the moving copy is back, with the original texture still warm.
+    transfer = ('<animation type="Conditional" condition="Window.IsActive(movieinformation)">'
+                '<effect type="fade" start="100" end="0" time="1"/>'
+                '<effect type="slide" start="0,0" end="0,0" time="160"/></animation>')
+    logo = group(transfer + shift("slide", "3,0", compact, ms=POSTER_MS)
+                 + group(size + layer(copy_entry(86, 59), art)))
+    meta = group(side_step(compact, -119) + layer(copy_entry(122, 67), "".join(facts)))
+    story = group(side_step(compact, -128) + layer(copy_entry(155, 72), "".join(stories)))
+    return raised(group(motion + logo + meta + story), page)
 
 
 def home(defs,page="Home"):
@@ -698,25 +777,25 @@ def home(defs,page="Home"):
     base = HEADER_IDS[index]
     prefix = "" if primary else page
     scroll = rails.scroller(page)
-    defs["ScaleLogo"] = shift("zoom",76,center=f"99,{LOGO_TOP+105}")
     fast = "[String.IsEqual(Window(Home).Property(Abyss.QuickHome),1) + !Window.Previous(fullscreenvideo)]"
-    defs["HeadingEntry"] = (enter("full", 188, 262, y=12, fade=225, shared=True)
-                            + enter("tab", 76, 145, y=5, fade=125, shared=True))
+    defs["HeadingEntry"] = (enter("full", 188, 262, y=12, fade=225)
+                            + enter("tab", 76, 145, y=5, fade=125))
     if primary:
         for count in FORMATS:
             rails.layouts(defs,count,tile)
             defs[f"TileEntry{count}"] = tile_cascade(count)
             for i in range(count):
                 defs[f"EdgeEntry{count}_{i}"] = tile_entry(i,count=count)
-    details = ""
+    details = []
+    compact = f"{EXPANDED} + {rails.art_test(page, 7)}"
     # Keep a painted surface under the fanart while it fades in. Never
     # fade the whole window through black on a return from another tab.
     bg = group(panel(), "Control.IsVisible(515) | String.IsEmpty(Control.GetLabel(5192)) | "
                "!String.IsEmpty(Window(Home).Property(Abyss.Entry))")
     bg += group(f'<animation effect="fade" condition="!{fast}" start="0" end="100" '
-                'time="738" tween="quadratic" easing="out">WindowOpen</animation>'
+                'time="369" tween="quadratic" easing="out">WindowOpen</animation>'
                 f'<animation effect="fade" condition="{fast}" start="55" end="100" '
-                'time="380">WindowOpen</animation>' + backdrop(), '!Control.IsVisible(515)')
+                'time="190">WindowOpen</animation>' + backdrop(page), '!Control.IsVisible(515)')
     content = control("label", -100, 0, 1, 1, "<label>$VAR[AbyssBackdrop]</label><textcolor>00FFFFFF</textcolor>", 5192)
     content += control("label", -100, 0, 1, 1, "<label>$VAR[AbyssActivePlot]</label><textcolor>00FFFFFF</textcolor>", 5193)
 
@@ -729,8 +808,9 @@ def home(defs,page="Home"):
         show = enabled("Row", i) if primary else f"!Skin.HasSetting({setting(page,'Row'+row)})"
         if target.startswith("tv"):
             show += " + PVR.HasTVChannels"
-        details += group(hero(cid), f"String.IsEqual(Window(Home).Property(Abyss.Row),{cid})"
-                         f" + Integer.IsGreater(Container({cid}).NumItems,0) + {show}")
+        selected = (f"String.IsEqual(Window(Home).Property(Abyss.Row),{cid})"
+                    f" + Integer.IsGreater(Container({cid}).NumItems,0) + {show}")
+        details.append(hero(cid, selected, compact))
         heading = row_heading(cid,title,defs)
         for n,(_,h,_) in FORMATS.items():
             name = prefix+f"Roll{cid}_{n}"
@@ -793,18 +873,7 @@ def home(defs,page="Home"):
                              + control("label", -100, 0, 1, 1, "<label>$PARAM[slot]</label><font>abyss16</font><textcolor>00FFFFFF</textcolor>", 5500+i)
                              + scroll_heading(title, cid, active) + visible_tiles(cid) + rail
                              + '</control>')
-    # Landscape keeps Home's stack. Anchor its single synopsis line to
-    # the first visible heading instead of using the compact poster header.
-    compact = f"{EXPANDED} + {rails.art_test(page, 7)}"
-    lift = ""
-    for n in (5, 6):
-        top, _, inset = scroll_shelf(n)
-        bottom = LOGO_TOP + 185 - FORMATS[n][1] + 162 + 32
-        dy = top + inset - 42 - 34 - bottom
-        lift += shift("slide", f"0,{dy}", f"{EXPANDED} + {rails.art_test(page, n)}")
-    content += raised(group(lift + details, f"![{compact}]"), page)
-    content += group(compact_hero(rows), compact)
-    bg += img("colors/white.png",0,0,1920,1080,"70020912",compact)
+    content += hero_stack(details, page, compact)
     cues = group("<include>AbyssHeadingEntry</include>" + "".join(
         arrows(5100+i, 726) for i in range(len(rows))), f"!{SCROLLER}")
     for y, icon, name in ((687, "Up", "Previous"), (1027, "Down", "Next")):
@@ -823,8 +892,7 @@ def home(defs,page="Home"):
     content += ('<control type="grouplist" id="510"><left>0</left><width>1920</width>' +
                 geometry(defs,page,"Viewport") + '<onup>8101</onup><ondown>noop</ondown>' +
                        "<orientation>vertical</orientation><usecontrolcoords>true</usecontrolcoords><itemgap>0</itemgap>" +
-                       f'<include condition="!Skin.HasSetting(Abyss.Reduce)">AbyssTime{ROW_MS}</include>'
-                       '<include condition="Skin.HasSetting(Abyss.Reduce)">AbyssInstant</include>' + rail_order + '</control>')
+                       rail_order + '</control>')
     content += raised(cues + ordered("Row",prefix+"Heading",page),page)
     empty = " + ".join(f"!Control.IsVisible({5400+j})" for j in range(len(rows)))
     if page == "Favourites":
@@ -834,8 +902,6 @@ def home(defs,page="Home"):
         content += empty_favourites()
     else:
         content += empty_library(empty)
-    hide = ('<animation effect="fade" condition="Window.IsVisible(movieinformation)" '
-            'start="100" end="0" time="42">Conditional</animation>')
     setup = ('<menucontrol>8100</menucontrol>'
              f'<onload condition="{fast}">SetProperty(Abyss.Entry,tab,home)</onload>'
              f'<onload condition="!{fast}">SetProperty(Abyss.Entry,full,home)</onload>'
@@ -847,7 +913,7 @@ def home(defs,page="Home"):
              '<onload>RunScript(skin.abyss,glass)</onload>')
     # WindowOpen runs before onload. Mask the cached frame until Kodi has
     # evaluated the entry conditions, leaving an existing header in place.
-    start = '<animation effect="fade" start="0" end="100" time="112">WindowOpen</animation>'
+    start = '<animation effect="fade" start="0" end="100" time="56">WindowOpen</animation>'
     for n in FORMATS:
         setup+=f'<onload condition="{rails.art_test(page,n)}">SetProperty(Abyss.Columns,{n},home)</onload>'
     if page == "Favourites":
@@ -857,10 +923,14 @@ def home(defs,page="Home"):
     else:
         setup+='<onunload condition="Window.Next(home)">SetProperty(Abyss.QuickHome,1,home)</onunload>'
     chrome = group(f'<animation condition="!{fast}" effect="fade" start="0" end="100" '
-                   'time="112">WindowOpen</animation>' + header(index,510,defs if primary else None,rail=prefix))
+                   'time="56">WindowOpen</animation>' + header(index,510,defs if primary else None,rail=prefix))
     if page=="Favourites":
         chrome=chrome.replace("<ondown>510</ondown>",'<ondown condition="Integer.IsGreater(Container(8550).NumItems,0)">510</ondown><ondown>8375</ondown>')
-    doc=window(510,bg+group(hide+group(start+content)+chrome),extra=setup,restore_focus=True)
+    # IsActive turns false as soon as the sheet starts closing. IsVisible
+    # stays true until after its last frame, leaving an empty backdrop.
+    crossfade = ('<animation effect="fade" condition="Window.IsActive(movieinformation)" '
+                 'start="100" end="0" time="132" tween="cubic" easing="out">Conditional</animation>')
+    doc = window(510, bg + group(crossfade + group(start + content) + chrome), extra=setup, restore_focus=True)
     if not primary:
         doc=doc.replace("<window>",f'<window id="{WINDOWS[page]}">',1)
         doc=doc.replace(">8100</",f">{base}</").replace(">8101</",f">{base+1}</")

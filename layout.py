@@ -42,7 +42,7 @@ def img(texture, x, y, w, h, color="FFFFFFFF", test="", aspect="stretch", extra=
     # A fitted image can be smaller than its slot. Round the image itself.
     scale_mask = "true" if mask and aspect == "keep" else "false"
     flip = ' flipx="true"' if flipx else ""
-    background = ' background="true"' if ".Art(" in texture or texture == "$VAR[AbyssBackdrop]" else ""
+    background = ' background="true"' if ".Art(" in texture or texture in ("$VAR[AbyssBackdrop]", "$VAR[AbyssClearLogo]") else ""
     return control("image", x, y, w, h, visible(test) +
                    f'<texture{background}{flip}{diffuse} border="{border}" colordiffuse="{color}">{path}</texture>'
                    f'<aspectratio align="left" scalediffuse="{scale_mask}">{aspect}</aspectratio>' + extra)

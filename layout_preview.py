@@ -25,11 +25,11 @@ def is_value(name, value="1"):
     return f"String.IsEqual(Window.Property({name}),{value})"
 
 
-def appear(delay=0, x=0, y=8, hide=False):
+def appear(delay=0, x=0, y=8, hide=False, *, duration=232, fade=165):
     enter = (
         f'<animation type="Visible" condition="{MOTION}" reversible="false">'
-        f'<effect type="slide" start="{x},{y}" end="0,0" time="232" delay="{delay}" tween="cubic" easing="out"/>'
-        f'<effect type="fade" start="0" end="100" time="165" delay="{delay}"/></animation>'
+        f'<effect type="slide" start="{x},{y}" end="0,0" time="{duration}" delay="{delay}" tween="cubic" easing="out"/>'
+        f'<effect type="fade" start="0" end="100" time="{fade}" delay="{delay}"/></animation>'
     )
     if hide:
         enter += (
@@ -148,7 +148,7 @@ def navigation():
             face = label(prop(key), 0, 0, 174, 30, 14, color, "center")
             face += img(prop(key + "Icon"), 78, 6, 18, 18, color)
             handoff = "".join(
-                f'<animation effect="fade" start="{a}" end="{b}" delay="136" time="1" '
+                f'<animation effect="fade" start="{a}" end="{b}" delay="104" time="79" '
                 f'condition="{MOTION}" reversible="false">{event}</animation>'
                 for event, a, b in (("Visible", 0, 100), ("Hidden", 100, 0))
             )
@@ -175,7 +175,15 @@ def cards(count, idx, h, *, live="", progress=False):
         if progress:
             tile += img(PLAIN, 10, h - 9, width - 20, 2, "50FFFFFF")
             tile += img(PLAIN, 10, h - 9, round((width - 20) * (0.23 + 0.09 * i)), 2)
-        out += group(appear(18 * i, 7, 0) + tile, x=x, w=width, h=h)
+        # Stagger the real cards, not the whole illustration. New rows use
+        # shorter moves so their first cells don't pass through the title.
+        if live:
+            enter = appear(94 + i * 21, 10, 8)
+        elif count == 7:
+            enter = appear(38 * i, 0, 29, duration=310, fade=209)
+        else:
+            enter = appear(29 * i, 14, 9, duration=238, fade=167)
+        out += group(enter + tile, x=x, w=width, h=h)
     return out
 
 
@@ -215,7 +223,7 @@ def row_overview(count):
         block = label(caption, 0, 0, 626, 25, 16, WHITE, test=active)
         block += label(caption, 0, 0, 626, 25, 16, MUTED, test="!" + active)
         block += group(cards(count, 0, h, live=k), y=28, w=634, h=h)
-        block += glide(k + "Pos", rows, 0, spacing) + appear(42, 4, 6, hide=True)
+        block += glide(k + "Pos", rows, 0, spacing) + appear(72, 0, 13, hide=True, duration=284, fade=180)
         body += group(block, is_value(k + "On"), 35, 58, 634, spacing)
     return body
 

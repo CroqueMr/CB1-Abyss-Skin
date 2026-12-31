@@ -3,7 +3,7 @@
 
 from layout import WHITE, MUTED, control, label, img, tag, btn, divider, group, nav
 from cinema import format_badges, rating_badge
-from scene import lens, PAPER, BUTTON_INK, MOVIE, EPISODE
+from scene import lens, PAPER, BUTTON_INK, MOVIE, EPISODE, fade
 from abyss.header_metrics import FILM_TOOLS
 
 FEATURE = f"[[{MOVIE} | {EPISODE}] + Integer.IsGreater(ListItem.DBID,0)]"
@@ -60,7 +60,7 @@ def chips():
 
 
 def summary():
-    body = chips()
+    body = ""
     line = label(
         "$INFO[ListItem.Year]$INFO[ListItem.Duration,    ]$INFO[ListItem.Genre,    ]", 0, 0, "auto", 46, 21
     )
@@ -88,6 +88,8 @@ def summary():
         nav(170, 170, 170, 5200),
         "Integer.IsGreater(Container(5221).NumPages,1)",
     )
+    # Keep the incoming title clear of metadata until it reaches its slot.
+    body = chips() + group(fade(95, 135, 34) + body)
     for i, (name, field) in enumerate(
         ((31858, "audio"), (31739, "director"), (31859, "subtitle"), (31860, "source"))
     ):

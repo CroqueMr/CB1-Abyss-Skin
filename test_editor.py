@@ -34,6 +34,25 @@ class LanguageReloadTests(unittest.TestCase):
                 labels=["Control.GetLabel(5190)", "Control.GetLabel(5192)", "Control.GetLabel(5193)"],
             )
             stubs["xbmc"].getInfoLabel.assert_not_called()
+            rpc.return_value = {"Container(510).Position": "0", "Container(5102).Position": "3"}
+            self.assertEqual(glass.control_labels(5190, "Container(510).Position",
+                                                 "Container(5102).Position"), ("", "0", "3"))
+
+    def test_selected_tab_is_known_before_loading_detail_art(self):
+        stubs = {"xbmc": Mock(), "xbmcgui": Mock(), "xbmcvfs": Mock(),
+                 "excerpt": excerpt, "header_metrics": header_metrics}
+        spec = importlib.util.spec_from_file_location("glass", Path(__file__).parent / "abyss/glass.py")
+        glass = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, stubs):
+            spec.loader.exec_module(glass)
+            home = Mock()
+            home.getProperty.return_value = "1"
+            for window, tab in ((10000, 0), (11141, 1), (11142, 2), (11143, 6), (11144, 8)):
+                self.assertEqual(glass.detail_origin(home, window), 1)
+                home.getProperty.assert_called_with(f"Abyss.Page{tab}")
+                home.setProperty.assert_any_call("Abyss.DetailTab", str(tab))
+                home.setProperty.assert_called_with("Abyss.DetailPage", "1")
+
 
 
 class PreviewTests(unittest.TestCase):

@@ -329,7 +329,7 @@ def details(base):
             node.set("condition","!"+feature_view.FEATURE)
         node.text = action
     ET.SubElement(root, "onload", condition=scene.LIBRARY_SEASON).text = "SetFocus(5101)"
-    body = scene.backdrop() + group(scene.fade(125, 70, 105) + scene.header()) + scene.title()
+    body = scene.backdrop() + scene.header() + scene.title()
     for action in root.findall("onload"):
         if (action.text or "").startswith("SetFocus(5000"):
             action.set("condition","!"+feature_view.FEATURE)
@@ -372,8 +372,9 @@ def details(base):
     buttons += scene.disc(5002, "Ellipsis", 910, 451, 48, ["SetProperty(Abyss.More,1)", "SetFocus(5010)"],
                           nav(5001, 5000, 170, 5100), extra="<onfocus>ClearProperty(Abyss.More)</onfocus>")
     copy += group(buttons)
-    body += group(scene.fade(175, 30, 103) + group(copy, "!"+feature_view.FEATURE)
-                  + group(feature_view.summary(),feature_view.FEATURE)+scene.lower())
+    body += group(scene.appear(44, 7) + group(copy, "!" + feature_view.FEATURE)
+                  + group(feature_view.summary(), feature_view.FEATURE))
+    body += group(scene.appear(72, 10) + feature_view.cast() + scene.lower())
     body += scene.artwork()
     # Native metadata and all additional Kodi actions share one secondary sheet.
     close = "<onback>5002</onback>"
@@ -413,7 +414,6 @@ def details(base):
                         '<ondown condition="Control.IsVisible(5000)">5000</ondown>'
                         '<ondown condition="!Control.IsVisible(5000)">5001</ondown>')
     view=ET.fromstring(group(body))
-    view.insert(7,ET.fromstring(feature_view.cast()))
     for parent in view.iter():
         for rule in list(parent.findall("onback"))+list(parent.findall("ondown")):
             if rule.text=="5002" and rule.tag=="onback":

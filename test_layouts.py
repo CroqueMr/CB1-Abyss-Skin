@@ -8,6 +8,7 @@ import tempfile
 import cinema
 import customise
 import rails
+import scene
 import transport
 from abyss.views import ART, PAGES, WINDOWS, WEEKS, base_mode, columns, pages_of, setting
 
@@ -65,14 +66,21 @@ class Layouts(TestCase):
         for page in PAGES:
             defs = {}
             root = ET.fromstring(cinema.home(defs, page))
-            compact = root.find(".//control[label='$INFO[Container(5100).ListItem.Plot]'][left='410']")
-            self.assertIsNotNone(compact)
-            compact_meta = root.find(".//control[@type='grouplist'][left='410']")
-            self.assertGreaterEqual(int(compact_meta.findtext("top")), 100)
+            lines = root.findall(".//control[label='$INFO[Container(5100).ListItem.Plot]']")
+            self.assertEqual(len(lines), 2)
+            wide, compact = lines
+            self.assertTrue(wide.findtext("visible").startswith(cinema.EXPANDED))
+            self.assertIn(rails.art_test(page, 7), compact.findtext("visible"))
+            anchors = root.findall(".//animation/effect[@end='311,0']/..")
+            self.assertEqual(len(anchors), 2)
+            y = cinema.logo_rect(7, True)[1]
             first, _, inset = cinema.scroll_shelf(7)
-            self.assertLessEqual(int(compact.findtext("top")) + int(compact.findtext("height")), first + inset - 30)
-            wide = root.find(".//control[label='$INFO[Container(5100).ListItem.Plot]'][left='99']")
-            self.assertEqual(wide.findtext("visible"), cinema.EXPANDED)
+            for anim, slot, final in zip(anchors, (115, 162), (102, 140)):
+                across, up = anim.findall("effect")
+                self.assertLess(int(across.get("time")), cinema.POSTER_MS)
+                self.assertEqual(int(up.get("delay")) + int(up.get("time")), cinema.POSTER_MS)
+                self.assertEqual(y + slot + int(up.get("end").split(",")[1]), final)
+            self.assertLessEqual(140 + int(compact.findtext("height")), first + inset - 30)
             for n in (5, 6):
                 top, stride, inset = cinema.scroll_shelf(n)
                 self.assertEqual(top + stride * 2, 1033)
@@ -84,7 +92,24 @@ class Layouts(TestCase):
                 self.assertEqual(top + inset - 42 - bottom, 34)
             zoom = [a for a in root.iter("animation") if a.get("center") == "0,1080"]
             self.assertEqual({a.get("end") for a in zoom}, {str(cinema.SCROLL_ZOOM)})
-            self.assertEqual({a.get("time") for a in zoom}, {"238", "0"})
+            self.assertEqual({a.get("time") for a in zoom}, {"238", "312", "0"})
+
+    def test_detail_journeys_match_the_rendered_rails(self):
+        for seasons, count, first, last in (
+                (True, 7, "2,644,102,153", "950,644,102,153"),
+                (False, 6, "102,808,262,147", "1512,808,262,147")):
+            root = ET.fromstring("<slot>" + scene.lift(seasons) + "</slot>")
+            opening = root.findall("animation[@type='Visible']/effect[@type='zoom']")
+            closing = root.findall("animation[@type='Hidden']/effect[@type='zoom']")
+            self.assertEqual(len(opening), count)
+            self.assertEqual([opening[0].get("start"), opening[-1].get("start")], [first, last])
+            self.assertEqual([e.get("start") for e in opening], [e.get("end") for e in closing])
+        for wide in (False, True):
+            root = ET.fromstring(scene.jacket(wide))
+            positions = {a.get("start") for a in root.findall(".//animation[@type='WindowOpen']/effect[@type='zoom']")}
+            for w, h, bottom, top in ((329, 185, 791, 478), (271, 152, 824, 544), (229, 343, 676, 233)):
+                for y in (top, bottom):
+                    self.assertIn(f"107,{y},{w},{h}", positions)
 
     def test_first_visible_item_anchored_and_short_rows_selectable(self):
         defs={}

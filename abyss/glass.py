@@ -130,7 +130,7 @@ def control_labels(*ids):
     # so the entire snapshot is evaluated there, never against a torn-down skin.
     from sheets_runtime import rpc
 
-    labels = [f"Control.GetLabel({cid})" for cid in ids]
+    labels = [f"Control.GetLabel({cid})" if isinstance(cid, int) else cid for cid in ids]
     result = rpc("XBMC.GetInfoLabels", labels=labels)
     return tuple(result.get(label, "") for label in labels)
 
@@ -426,6 +426,20 @@ def profile_size():
     return min(PROFILE_MAX, max(PROFILE_MIN, round(advance(name, 19)) + PROFILE_PADDING))
 
 
+def detail_origin(home, window):
+    """Prime the selected tab before the first frame of DialogVideoInfo."""
+    tab = {HOME: 0, 11141: 1, SHOWS: 2, 11142: 2, FAVOURITE_TAB: 6, 11143: 6, 11144: 8}.get(window, 1)
+    if window == VIDEOS:
+        if xbmc.getCondVisibility("Control.IsVisible(8809)"):
+            tab = 8
+        elif xbmc.getCondVisibility("Control.IsVisible(8609)"):
+            tab = 2
+    page = int(home.getProperty(f"Abyss.Page{tab}") or 0)
+    home.setProperty("Abyss.DetailTab", str(tab))
+    home.setProperty("Abyss.DetailPage", str(page))
+    return page
+
+
 def follow(home, library, monitor, frames, first_genre, tab_order):
     previous = picture = video = drawer = layout = current_row = detail = None
     warm = []
@@ -474,16 +488,8 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
         if dialog != NO_DIALOG:
             if dialog == VIDEO_INFO:
                 if detail is None:
-                    tab={HOME:0,11141:1,SHOWS:2,11142:2,FAVOURITE_TAB:6,11143:6,11144:8}.get(window,1)
-                    if window==VIDEOS:
-                        if xbmc.getCondVisibility("Control.IsVisible(8809)"):
-                            tab=8
-                        elif xbmc.getCondVisibility("Control.IsVisible(8609)"):
-                            tab=2
-                    page=int(home.getProperty(f"Abyss.Page{tab}") or 0)
-                    panel=widths[page] if page<len(widths) else 0
-                    home.setProperty("Abyss.DetailTab",str(tab))
-                    home.setProperty("Abyss.DetailPage",str(page))
+                    page = detail_origin(home, window)
+                    panel = widths[page] if page < len(widths) else 0
                     url = xbmc.getInfoLabel("ListItem.Art(fanart)")
                     detail = (cached(url) if url else None) or False
                 if detail:
@@ -532,6 +538,8 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                 measure_deadline = measure_at + 1.5
             layout = current
             current_row = None
+            if not measure_at:
+                detail_origin(home, window)
         if measure_at and time.monotonic() >= measure_at:
             if not measured:
                 try:
@@ -555,6 +563,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                     else:
                         home.clearProperty("Abyss.NavGlass")
                     publish_tabs(home, layout[0], pages)
+                    detail_origin(home, window)
                     measure_at = 0
             if measure_at and time.monotonic() > measure_deadline:
                 # A partially loaded library may not have a visible header.
@@ -593,19 +602,32 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
             focus = xbmc.getInfoLabel("System.CurrentControlId")
             moved = focus != row and focus.isdigit() and 5100 <= int(focus) < 5140
             extra = (int(focus) + 400,) if moved else ()
-            first, url, plot, *selection = control_labels(5190, 5192, 5193, *extra)
+            active = focus if moved else row
+            fields = ("Container(510).Position", f"Container({active}).Position") if active.isdigit() else ()
+            first, url, plot, *selection = control_labels(5190, 5192, 5193, *extra, *fields)
             if moved:
                 position = selection[0]
                 if position.isdecimal():
                     home.setProperty("Abyss.Slot",position)
                     home.setProperty("Abyss.Row",focus)
                     row = focus
-            if current_row != row:
+            # DialogVideoInfo has its own control namespace. Publish the
+            # actual depth, including hidden/empty providers before row one.
+            depth = SCROLL_ZOOM if first and home.getProperty("Abyss.ScrollLayout") == "true" else 0
+            if depth != offset or current_row != row:
                 current_row = row
-                offset = SCROLL_ZOOM if first and home.getProperty("Abyss.ScrollLayout") == "true" else 0
-            slot = xbmc.getInfoLabel(f"Container({row}).Position") if row.isdigit() else ""
-            if slot in ("1", "2", "3", "4", "5", "6", "7") and home.getProperty("Abyss.HomeSlot") != slot:
-                home.setProperty("Abyss.HomeSlot", slot)
+                offset = depth
+                if offset:
+                    home.setProperty("Abyss.Expanded", "1")
+                else:
+                    home.clearProperty("Abyss.Expanded")
+            if fields:
+                vertical, slot = selection[-2:]
+                upper = "1" if offset and vertical == "0" else ""
+                if home.getProperty("Abyss.Upper") != upper:
+                    home.setProperty("Abyss.Upper", upper)
+                if slot in ("1", "2", "3", "4", "5", "6", "7") and home.getProperty("Abyss.HomeSlot") != slot:
+                    home.setProperty("Abyss.HomeSlot", slot)
             publish(home, "Home", plot)
             monitor.genres.update(first_genre)
         # Never use the selected item's fanart as a substitute for the

@@ -949,9 +949,12 @@ def apply(xml, write):
                  for part in doc.findall("include[@name]") if not part.get("name").startswith("Abyss")}
     variants = {}
 
-    def decorate(doc, video=False, browser=False):
+    def decorate(doc, video=False, browser=False, authored=False):
         style(doc)
-        quick_motion(doc)
+        # The generated shelves and detail sheet are already timed against
+        # Includes.xml. Halving only the window splits the header from the rows.
+        if not authored:
+            quick_motion(doc)
         for ref in doc.iter("include"):
             if ref.get("name") or ref.get("file"):
                 continue
@@ -1083,7 +1086,8 @@ def apply(xml, write):
                 if item.get("id") in {"2", "4"}:
                     item.find("texture").set("colordiffuse", WHITE)
         browser = {"MyFavourites": 6, "AddonBrowser": 14}.get(name)
-        decorate(doc, name == "MyVideoNav", browser is not None)
+        authored = name in ("Home", "DialogVideoInfo") or name.endswith("Rails")
+        decorate(doc, name == "MyVideoNav", browser is not None, authored)
         if name in ("MyPics", "MyPlaylist", "MyMusicNav"):
             shelf_view(doc, variants, name)
         if name in media.BROWSERS:

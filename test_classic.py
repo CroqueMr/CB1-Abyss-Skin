@@ -26,11 +26,15 @@ class Classic(unittest.TestCase):
     def test_home_restores_the_launch_tab_and_animates_only_real_steps(self):
         home = ET.parse(self.skin / "xml/Home.xml")
         self.assertEqual(home.findtext("defaultcontrol[@always='false']"), "510")
-        heroes = home.findall(".//control[label='$VAR[AbyssHomePlot]']/..")
+        heroes = home.findall(".//control[label='$VAR[AbyssHomePlot]']")
         self.assertTrue(heroes)
-        for cid, hero in enumerate(heroes, 5100):
-            step = hero.find("animation").get("condition")
-            self.assertIn(f"Integer.IsGreater(Container({cid}).NumItems,1)", step)
+        transitions = [a.get("condition") for a in home.findall(".//animation[effect]")
+                       if a.find("effect").get("end") == "22,0"]
+        self.assertEqual(len(transitions), 3)
+        for step in transitions:
+            for cid in range(5100, 5100 + len(heroes)):
+                self.assertIn(f"Integer.IsGreater(Container({cid}).NumItems,1)", step)
+        self.assertEqual(len(home.findall(".//control[texture='$VAR[AbyssClearLogo]']")), 1)
         self.assertNotIn("ListItem.IsPlayed", self.xml)
         tiles = ET.parse(self.skin / "xml/Includes.xml")
         logos = [c for c in tiles.findall(".//control[texture]")
@@ -141,6 +145,37 @@ class Classic(unittest.TestCase):
             self.assertEqual(2*int(control.findtext("left")) + int(control.findtext("width")), 2*238+341)
             self.assertLessEqual(top + int(control.findtext("height")), 1080)
         self.assertIn("238,266,341,512", self.xml)
+
+    def test_shipped_animation_clocks(self):
+        # Check the final add-on, after the native window speed pass.
+        xml = self.skin / "xml"
+        rails = [xml / "Home.xml", *xml.glob("Custom_*Rails.xml")]
+        self.assertEqual(len(rails), 5)
+        for path in rails:
+            root = ET.parse(path)
+            clocks = {a.get("time") for a in root.findall(".//animation[@center='0,1080']")}
+            self.assertEqual(clocks, {"0", "238", "312"}, path.name)
+            self.assertIsNone(root.find(".//animation[@condition='Window.IsVisible(movieinformation)']"))
+            handoff = root.find(".//animation[@condition='Window.IsActive(movieinformation)'][effect]")
+            self.assertIsNotNone(handoff)
+            self.assertEqual(handoff.find("effect[@type='fade']").get("time"), "1")
+            self.assertEqual(handoff.find("effect[@type='slide']").get("time"), "160")
+        scene = ET.parse(xml / "DialogVideoInfo.xml")
+        # No two translucent copies of the active tab during handoff.
+        ribbon = scene.find(".//texture[.='$VAR[AbyssDetailRibbon]']/..")
+        self.assertIsNotNone(ribbon)
+        parents = {child: parent for parent in scene.iter() for child in parent}
+        while ribbon in parents:
+            self.assertIsNone(ribbon.find("./animation/effect[@type='fade']"))
+            ribbon = parents[ribbon]
+        for action, ms in (("WindowOpen", 230), ("WindowClose", 165)):
+            moves = [a.find("effect") for a in scene.findall(f".//animation[@type='{action}'][effect]")
+                     if "Abyss.Columns" in a.get("condition", "")]
+            self.assertTrue(moves)
+            self.assertEqual({e.get("time") for e in moves}, {str(ms)})
+        inc = ET.parse(xml / "Includes.xml")
+        for ms in (131, 196, 238, 284):
+            self.assertEqual(inc.findtext(f".//include[@name='AbyssRowDuration{ms}']/scrolltime"), str(ms))
 
     def test_scroll_durations(self):
         required = set(re.findall(r">(AbyssTime[0-9]+)</include>", self.xml))
