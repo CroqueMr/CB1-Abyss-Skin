@@ -946,6 +946,9 @@ def home(defs,page="Home"):
             show += f" + [Integer.IsGreater(Container({cid}).NumItems,0) | Container({cid}).IsUpdating{loading}]"
         defs[prefix+"Row"+row] = (f'<control type="group" id="{5400+i}">' + geometry(defs,page,"Origin")
                              + tag("width", 1920) + visible(show)
+                             # IsUpdating wakes the provider on a hidden shelf. Give
+                             # it space and input only once it really has content.
+                             + tag("enable",f"Integer.IsGreater(Container({cid}).NumItems,0)")
                              + control("label", -100, 0, 1, 1, "<label>$PARAM[slot]</label><font>abyss16</font><textcolor>00FFFFFF</textcolor>", 5500+i)
                              + scroll_heading(title, cid, active) + visible_tiles(cid) + rail
                              + '</control>')
@@ -968,7 +971,7 @@ def home(defs,page="Home"):
     content += ('<control type="grouplist" id="510"><left>0</left><width>1920</width>' +
                 geometry(defs,page,"Viewport") + '<onup>8101</onup><ondown>noop</ondown>' +
                        "<orientation>vertical</orientation><usecontrolcoords>true</usecontrolcoords><itemgap>0</itemgap>" +
-                       rail_order + '</control>')
+                       "<collapsedisabled>true</collapsedisabled>" + rail_order + '</control>')
     content += raised(cues + ordered("Row",prefix+"Heading",page),page)
     empty = " + ".join(f"!Control.IsVisible({5400+j})" for j in range(len(rows)))
     if page == "Favourites":
