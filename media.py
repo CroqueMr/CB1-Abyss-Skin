@@ -142,6 +142,12 @@ def preview(key):
     if key == 15:
         out += control("textbox", x, 415+ah, w, 145, '<label>$INFO[ListItem.AddonSummary]</label>'
                        '<align>center</align><font>abyss21</font><textcolor>CB1Muted</textcolor>')
+    if key == 5:
+        album = "String.IsEqual(Container(50).ListItem.DBType,album) + Integer.IsGreater(Container(50).ListItem.DBID,0)"
+        out += img("corner", 246, 781, 328, 55, "CB1Focus", "Control.HasFocus(8376)", border=12)
+        out += btn(8376, 20397, 246, 781, 328, 55, "RunScript(skin.abyss,album,$INFO[Container(50).ListItem.DBID])",
+                   nav(9000, 50, 8373, 50), album, icon="Disc3", icon_x=21, offset=62,
+                   surface="16FFFFFF", focus="CB1FocusText", size=19)
     out += label(556, 103 if wide else 792, 205, 470, 43, 19, MUTED)
     second = {5: 557, 7: 564, 8: 342, 11: 180, 12: 564, 13: 568, 15: 19114}
     out += label(second[key], (692 if wide else 1470), 205, 310, 43, 19, MUTED, "right")
@@ -275,6 +281,14 @@ def browser(doc, key):
     views.remove(views.find("include[.='AbyssNativeView_50_List']"))
     views.remove(views.find("include[.='AbyssNativeView_52_IconWall']"))
     initial_item(doc, ROOT[key], 52)
+    if key == 5:
+        dock = "Abyss.ReturnToMusicDock"
+        remember = "Player.HasAudio + Control.HasFocus(8105) + Window.Next(visualisation)"
+        ET.SubElement(doc, "onunload", condition=remember).text = f"SetProperty({dock},1,home)"
+        restore = (f"Window.Previous(visualisation) + String.IsEqual(Window(Home).Property({dock}),1)"
+                   " + Player.HasAudio + !System.HasActiveModalDialog + Control.IsVisible(8105)")
+        ET.SubElement(doc, "onload", condition=restore).text = "SetFocus(8105)"
+        ET.SubElement(doc, "onload").text = f"ClearProperty({dock},home)"
     normal = f"[{LIST} | Control.IsVisible(52)]"
     for node in list(views):
         name = node.get("content") or node.text or ""
@@ -294,9 +308,19 @@ def browser(doc, key):
     title = label("[B]"+loc(TITLES[key])+"[/B]", 100, 130, 1120, 62, 39, library.SECONDARY, test=ROOT[key])
     title += btn(8370, "[B]$INFO[Container.FolderName][/B]", 90, 130, 1120, 62, "Action(Back)",
                  nav(9000, 8373, 8101, 0)+down, "!"+ROOT[key], icon="ChevronLeft", size=36)
+    if key == 5:
+        # Keep the music queue and library search one step from the filter.
+        for cid, x, icon, left, right, action in (
+                (8374, 1236, "ListOrdered", 8370, 8375, "ActivateWindow(musicplaylist)"),
+                (8375, 1294, "Search", 8374, 8373, "RunScript(skin.abyss,search)")):
+            title += library.header_surface(x, 137, 48)
+            title += img("tab-active", x, 137, 48, 48, scene.PAPER,
+                         f"Control.HasFocus({cid})", border="24,0,24,0")
+            title += btn(cid, "", x, 137, 48, 48, action, nav(left, right, 8101, 0) + down, icon=icon,
+                         color="E0FFFFFF", focus=scene.BUTTON_INK)
     choice = "$VAR[AbyssMusicNode]" if key == 5 else 587
     action = "RunScript(skin.abyss,musicnodes)" if key == 5 else "Filter"
-    title += library.library_tool(8373, choice, "ListFilter", nav(9000, 8371, 8101, 0)+down, action)
+    title += library.library_tool(8373, choice, "ListFilter", nav(8375 if key == 5 else 9000, 8371, 8101, 0)+down, action)
     sort = ('<onclick condition="Control.IsEnabled(3)">SendClick(3)</onclick>'
             '<onclick condition="!Control.IsEnabled(3)">SetFocus(9000)</onclick>')
     title += library.library_tool(8371, "$INFO[Container.SortMethod]", "ArrowDownUp",
@@ -314,6 +338,9 @@ def browser(doc, key):
                 + ('<viewtype label="535">list</viewtype>' if lines else '<viewtype label="536">icon</viewtype>')
                 + '<orientation>vertical</orientation>' + motion(2*ROW_MS)
                 + f'<animation effect="fade" start="100" end="0" time="1" condition="{blank}">Conditional</animation>')
+        if key == 5 and lines:
+            body = body.replace("<onleft>9000</onleft>", '<onleft condition="Control.IsVisible(8376)">8376</onleft>'
+                               '<onleft condition="!Control.IsVisible(8376)">9000</onleft>')
         view = ET.fromstring(control(kind, left, 259 if lines else 218, width, 736 if lines else 862, body, cid))
         view.extend(layouts(key, lines, cid))
         views.insert(1, view)

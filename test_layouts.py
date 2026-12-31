@@ -217,8 +217,14 @@ class Layouts(TestCase):
             self.assertEqual(item.findtext("onup[@condition='!Player.PauseEnabled']"), str(base+7))
             self.assertEqual(play.findtext("onright"), str(base+7))
             self.assertEqual(play.findtext("onclick"), "PlayerControl(Play)")
+            face = doc.find(f".//control[@id='{base+5}']")
+            self.assertEqual([("Player.HasAudio", "Action(FullScreen)"),
+                              ("Player.HasVideo", f"SetProperty(Abyss.Expand{base},1,home)")],
+                             [(x.get("condition"), x.text) for x in face.findall("onclick")])
             self.assertEqual([x.text for x in stop.findall("onclick")],
-                             [f"SetFocus({base+3})", f"SetProperty(Abyss.StopDock{base},1,home)"])
+                             [f"SetFocus({base+3})", "PlayerControl(Stop)", f"SetProperty(Abyss.StopDock{base},1,home)"])
+            self.assertEqual([x.get("condition") for x in stop.findall("onclick")][1:],
+                             ["Player.HasAudio", "Player.HasVideo"])
             for button in (play, stop):
                 self.assertEqual(button.findtext("ondown"), str(base+5))
                 self.assertEqual(button.findtext("onback"), str(base+5))
@@ -228,7 +234,8 @@ class Layouts(TestCase):
             expand, closing, reset = timers
             self.assertIn(f"!Control.IsVisible({base+29})", closing.findtext("start"))
             self.assertIn(transport._stopping(base), closing.findtext("start"))
-            self.assertIn(transport.DOCK, closing.find("onstart").get("condition"))
+            self.assertIn(transport.VIDEO, closing.find("onstart").get("condition"))
+            self.assertNotIn(transport.AUDIO, closing.find("onstart").get("condition"))
             self.assertEqual(closing.findtext("onstart"), "PlayerControl(Stop)")
             self.assertIn(transport._shown(base), transport.shift(base))
             self.assertIn(f"Control.HasFocus({base+5})", expand.find("onstart").get("condition"))

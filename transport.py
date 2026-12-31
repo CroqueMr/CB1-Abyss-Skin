@@ -7,7 +7,8 @@ from layout import control, group, img, label, nav
 from abyss.header_metrics import DOCK_SHIFT, DOCK_WIDTH, DOCK_STEP, dock_left
 
 VIDEO = "Player.HasVideo + !Player.IsRemote + !VideoPlayer.Content(LiveTV)"
-DOCK = f"Skin.HasSetting(Abyss.Background) + {VIDEO}"
+AUDIO = "[Player.HasAudio + !Player.IsRemote + !MusicPlayer.Content(LiveTV)]"
+DOCK = f"[[Skin.HasSetting(Abyss.Background) + {VIDEO}] | {AUDIO}]"
 
 
 def install(xml, timers):
@@ -50,7 +51,7 @@ def header_timers(timers, bases):
     for base in sorted(set(bases)):
         key = f"Abyss.Expand{base}"
         requested = f"String.IsEqual(Window(Home).Property({key}),1)"
-        valid = f"{DOCK} + Control.HasFocus({base+5}) + !System.HasActiveModalDialog"
+        valid = f"{VIDEO} + Skin.HasSetting(Abyss.Background) + Control.HasFocus({base+5}) + !System.HasActiveModalDialog"
         timer = ET.SubElement(timers, "timer")
         ET.SubElement(timer, "name").text = key
         ET.SubElement(timer, "start").text = (
@@ -63,7 +64,7 @@ def header_timers(timers, bases):
         # An external stop is immediate. Discard a pending request on a
         # different page instead of stopping a replacement player there.
         closing = _stopping(base)
-        local = f"{DOCK} + !String.IsEmpty(Control.GetLabel({base+8}))"
+        local = f"{VIDEO} + !String.IsEmpty(Control.GetLabel({base+8}))"
         stop = ET.SubElement(timers, "timer")
         ET.SubElement(stop, "name").text = f"Abyss.StopDock{base}"
         ET.SubElement(stop, "start").text = (
@@ -96,6 +97,7 @@ def shift(base):
 
 def variables(headers, page_count):
     xml = ('<variable name="AbyssPlayingTitle">'
+           '<value condition="Player.HasAudio + !String.IsEmpty(MusicPlayer.Title)">$INFO[MusicPlayer.Title]</value>'
            '<value condition="!String.IsEmpty(VideoPlayer.Title)">$INFO[VideoPlayer.Title]</value>'
            '<value>$INFO[Player.Title]</value></variable>')
     for active, base in headers.items():
@@ -219,7 +221,8 @@ def pill(base, down, ribbon, tab):
     blank = '<texturefocus/><texturenofocus/><textcolor>00000000</textcolor><focusedcolor>00000000</focusedcolor>'
     face += control("button", 0, 18, DOCK_WIDTH, 58,
                     blank + f"<visible>{DOCK}</visible>" + nav(base+1, base+3, 0, down) + up +
-                    f'<onback>{base+3}</onback><onclick>SetProperty(Abyss.Expand{base},1,home)</onclick>'
+                    f'<onback>{base+3}</onback><onclick condition="Player.HasAudio">Action(FullScreen)</onclick>'
+                    f'<onclick condition="Player.HasVideo">SetProperty(Abyss.Expand{base},1,home)</onclick>'
                     '<label>$VAR[AbyssPlayingTitle]</label>', item)
     commands = ""
     for cid, x, name, action, icon in (
@@ -231,14 +234,26 @@ def pill(base, down, ribbon, tab):
         show = f'{controls} + Player.PauseEnabled' if cid == play else controls
         links = nav(play if cid == stop else base+1, stop if cid == play else base+3, 0, item)
         close = f'<onclick>SetFocus({base+3})</onclick>' if cid == stop else ""
+        # Audio can advance to a different song during the closing animation.
+        # Dispatch now and let the existing exit animation follow playback.
+        click = (f'<onclick condition="Player.HasAudio">PlayerControl(Stop)</onclick>'
+                 f'<onclick condition="Player.HasVideo">{action}</onclick>'
+                 if cid == stop else f'<onclick>{action}</onclick>')
         face += control("button", x-7, 23, 58, 48, blank + links +
                         f'<visible allowhiddenfocus="{DOCK}">{show}</visible>'
                         f'<enable>{"Player.PauseEnabled" if cid == play else "true"}</enable>'
                         f'<label>$LOCALIZE[{name}]</label><onback>{item}</onback>'
-                        f'{close}<onclick>{action}</onclick>', cid)
+                        f'{close}{click}', cid)
         commands += group(_command_icon(icon, x, sel), "Player.PauseEnabled" if cid == play else "")
     face += _turn(commands, "!" + controls, 1)
-    video = control("videowindow", 8, 25, 78, 44, effect("Viewport"))
+    video = control("videowindow", 8, 25, 78, 44, "<visible>Player.HasVideo</visible>" + effect("Viewport"))
+    cover = ("!String.IsEmpty(MusicPlayer.Cover) + "
+             "!String.EndsWith(MusicPlayer.Cover,DefaultAlbumCover.png)")
+    sleeve = img("corner", 21, 25, 44, 44, "FF172536", border=8)
+    sleeve += img("Disc3", 29, 33, 28, 28, "E8FFFFFF")
+    sleeve += img("$INFO[MusicPlayer.Cover]", 21, 25, 44, 44, test=cover, aspect="scale",
+                  mask="round-mask", extra="<fadetime>146</fadetime>")
+    face += group(sleeve, AUDIO)
     # The thumbnail is the only viewport. The rounded inset is a small
     # overlay pulled from the same cached glass as the pill.
     corners = (img(f"$VAR[AbyssRibbon{ribbon},,.corners.png]", 8, 25, 78, 44)
@@ -247,7 +262,7 @@ def pill(base, down, ribbon, tab):
     # group still serves as the completion signal for the fullscreen action.
     gate = group('<animation effect="fade" time="460" start="100" end="0">Hidden</animation>' +
                  '<animation effect="fade" condition="Window.Previous(fullscreenvideo)" '
-                 'delay="512" time="48">WindowOpen</animation>' + group(corners, "!" + expand),
+                 'delay="512" time="48">WindowOpen</animation>' + group(corners, "Player.HasVideo + !" + expand),
                  "!" + expand, cid=base+28)
     # The tab strip returns on the same frame the dock starts to retract.
     # Anchor near the thumbnail so the trailing edge clears the moving tabs.

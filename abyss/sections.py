@@ -197,10 +197,14 @@ class Library:
 def music_nodes():
     from xbmcgui import Dialog
     nodes = [(132, "musicdb://albums/"), (133, "musicdb://artists/"), (134, "musicdb://songs/"),
-             (135, "musicdb://genres/"), (136, "special://musicplaylists/"), (744, "sources://music/")]
+             (359, "musicdb://recentlyaddedalbums/"), (517, "musicdb://recentlyplayedalbums/"),
+             (135, "musicdb://genres/"), (136, "special://musicplaylists/"),
+             (13350, None), (744, "sources://music/")]
     index = Dialog().select(xbmc.getLocalizedString(2), [xbmc.getLocalizedString(i) for i, _ in nodes])
     if index >= 0:
-        xbmc.executebuiltin(f"ReplaceWindow(Music,{nodes[index][1]},return)")
+        location = nodes[index][1]
+        xbmc.executebuiltin(f"ReplaceWindow(Music,{location},return)" if location else
+                            "ActivateWindow(musicplaylist)")
 
 
 def add_source():

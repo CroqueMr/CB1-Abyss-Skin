@@ -77,7 +77,8 @@ def search():
     def hit(f):
         ink=FG
         active=img("corner",0,0,516,95,"CB1Active","!Control.HasFocus(200)",border=9) if f else ""
-        return (active+row(516,95,f,200)+img("$INFO[ListItem.Art(thumb)]",15,13,121,68,aspect="scale",mask="still")
+        return (active+row(516,95,f,200)+img("$INFO[ListItem.Art(thumb)]",15,13,121,68,test="String.IsEmpty(ListItem.Property(music))",aspect="scale",mask="still")
+                +img("$INFO[ListItem.Art(thumb)]",41,13,68,68,test="!String.IsEmpty(ListItem.Property(music))",aspect="keep",mask="round-mask")
                 +text("$INFO[ListItem.Label]",153,11,330,38,22,ink,bold=True)
                 +text("$INFO[ListItem.Label2]",153,49,330,30,18,DIM)
                 +img("ChevronRight",482,37,20,20,DIM))
@@ -141,26 +142,51 @@ def collection():
 
 
 def album():
-    body=img("colors/white.png",0,0,1920,1080,"CB1Base")
-    body+=img("sheet-wash",0,0,1920,1080,"CB1Top")
-    body+=img("disc-light",0,0,1920,1080)
-    body+=top(204)
-    body += img("corner",182,176,568,568,"CB1Base",border=14)
-    body += control("image",182,176,568,568,
-                    '<texture diffuse="abyss/round-mask.png">$INFO[Window.Property(cover)]</texture>'
-                    '<aspectratio align="center">keep</aspectratio>')
-    body+=text("$INFO[Window.Property(film)]",182,770,688,66,39,bold=True)
-    body+=text("$INFO[Window.Property(artist)]",182,836,673,47,22,DIM)
-    body+=text("$LOCALIZE[31747]",910,176,470,52,32,bold=True)
-    body+=text("$INFO[Window.Property(style)]",1390,176,362,52,19,DIM,"right")
-    def track(f):
-        return (row(842,58,f,204)+(img("AudioWaveform",20,17,24,24,"CB1Tool") if f else text("$INFO[ListItem.Property(number)]",20,0,54,58,19,DIM))
-                +text("$INFO[ListItem.Label]",75,0,652,58,22,FOCUS if f else FG)
-                +text("$INFO[ListItem.Label2]",743,0,79,58,19,DIM,"right")+divider(0,57,842))
-    body+=control("list",910,243,842,696,nav(31,32,31,31)+motion(210)+layouts(842,58,track),204)
-    body+=img("AudioWaveform",910,964,22,22,DIM)
-    body+=text("$INFO[Container(204).ListItem.Property(audio)]",947,949,805,52,18,DIM)
-    return window(31,body)
+    # Keep the header and the list in place while the sleeve settles.
+    body = img("colors/white.png", 0, 0, 1920, 1080, "CB1Base")
+    body += img("sheet-wash", 0, 0, 1920, 1080, "CB1Top")
+    body += img("disc-light", 0, 0, 1920, 1080, "B0FFFFFF") + top(204)
+    art = "$INFO[Window.Property(cover)]"
+    missing = "String.IsEmpty(Window.Property(cover))"
+    sleeve = img("corner", 148, 153, 582, 582, "CB1Panel", missing, border=14)
+    sleeve += img("Disc3", 311, 316, 256, 256, "CB1Muted", missing)
+    sleeve += img(art, 148, 153, 582, 582, aspect="keep", mask="round-mask")
+    sleeve += label("[B]$INFO[Window.Property(film)][/B]", 148, 754, 647, 65, 36, FG,
+                    extra="<scroll>true</scroll>")
+    sleeve += text("$INFO[Window.Property(artist)]", 148, 822, 647, 47, 22, DIM)
+    def enter(x, delay):
+        return (f'<animation type="WindowOpen" condition="!Skin.HasSetting(Abyss.Reduce)">'
+                f'<effect type="slide" start="{x},0" end="0,0" time="204" delay="{delay}" tween="cubic" easing="out"/>'
+                f'<effect type="fade" start="0" end="100" time="145" delay="{delay}"/></animation>')
+    body += group(enter(-19, 0) + sleeve)
+    buttons = [(301, 148, 247, 22083, "Play", 204, 302),
+               (302, 407, 243, 15019, "ListPlus", 301, 303),
+               (303, 662, 68, "", "ListOrdered", 302, 204)]
+    for cid, x, w, caption, glyph, left, right in buttons:
+        body += img("corner", x, 904, w, 62, "CB1Focus", f"Control.HasFocus({cid})", border=12)
+        body += btn(cid, caption, x, 904, w, 62, "", nav(left, right, 31, 204),
+                    icon=glyph, icon_x=21, offset=59, surface="16FFFFFF", size=19, focus=FOCUS)
+    tracks = text("$LOCALIZE[182]", 828, 154, 460, 51, 32, bold=True)
+    tracks += text("$INFO[Window.Property(style)]", 1300, 154, 492, 51, 19, DIM, "right")
+    tracks += text("$LOCALIZE[134]    $INFO[Window.Property(summary)]", 828, 210, 900, 42, 19, DIM)
+    def track(selected):
+        ink = FOCUS if selected else FG
+        playing = "Player.HasAudio + String.IsEqual(ListItem.Property(songpath),Player.Filenameandpath)"
+        number = text("$INFO[ListItem.Property(number)]", 20, 0, 72, 64, 18, DIM, test=f"![{playing}]")
+        wave = img("AudioWaveform", 24, 19, 26, 26, "CB1Tool", playing)
+        title = label("$INFO[ListItem.Label]", 97, 0, 730, 64, 22, ink,
+                      extra="<scroll>true</scroll>" if selected else "")
+        stamp = text("$INFO[ListItem.Label2]", 838, 0, 101, 64, 19, DIM, "right")
+        return row(964, 64, selected, 204) + number + wave + title + stamp + divider(10, 65, 944)
+    tracks += control("list", 828, 265, 964, 660, nav(301, 303, 31, 301) + motion(180)
+                      + layouts(964, 66, track), 204)
+    tracks += img("AudioWaveform", 831, 944, 24, 24, "CB1Tool")
+    tracks += text("$INFO[Container(204).ListItem.Property(audio)]", 875, 930, 752, 51, 18, DIM)
+    tracks += text("$INFO[Container(204).CurrentItem] / $INFO[Container(204).NumItems]",
+                   1612, 930, 180, 51, 18, DIM, "right")
+    body += group(enter(28, 42) + tracks)
+    return window(31, body, extra='<animation effect="fade" start="100" end="0" time="108" '
+                                   'condition="!Skin.HasSetting(Abyss.Reduce)">WindowClose</animation>')
 
 
 def versions():

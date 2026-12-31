@@ -59,6 +59,13 @@ def thumbnail(art):
 
 
 def card(data):
+    if "albumid" in data or "songid" in data:
+        kind = 132 if "albumid" in data else 134
+        detail = "   ·   ".join(filter(None, (xbmc.getLocalizedString(kind), ", ".join(data.get("artist", [])))))
+        item = xbmcgui.ListItem(data.get("title") or data["label"], detail)
+        item.setArt({"thumb": data.get("thumbnail") or "DefaultAlbumCover.png"})
+        item.setProperty("music", "1")
+        return item
     item = xbmcgui.ListItem(data.get("title") or data["label"], caption(data))
     art = data.get("art",{}).copy()
     art["thumb"] = thumbnail(art)
@@ -151,9 +158,14 @@ class Sheet(xbmcgui.WindowXMLDialog):
         if not q:
             return
         condition={"field":"title","operator":"contains","value":q}
-        self.items=movie_query(condition,24)
-        self.items+=rpc("VideoLibrary.GetTVShows",filter=condition,properties=ART,
-                        limits={"end":12}).get("tvshows",[])
+        # Dispatch a bounded query to the active library only. Video search
+        # must stay responsive with a large music library on a network drive.
+        if self.music_search:
+            self.items = audio_results(q)
+        else:
+            self.items=movie_query(condition,24)
+            self.items+=rpc("VideoLibrary.GetTVShows",filter=condition,properties=ART,
+                            limits={"end":12}).get("tvshows",[])
         results.addItems([card(m) for m in self.items])
 
     def tracks(self):
@@ -164,13 +176,20 @@ class Sheet(xbmcgui.WindowXMLDialog):
         self.setProperty("artist","    ·    ".join(filter(None,[", ".join(album.get("artist",[])),str(album.get("year") or "")])))
         self.setProperty("style",", ".join(album.get("genre",[])))
         self.items=rpc("AudioLibrary.GetSongs",filter={"albumid":self.dbid},
-                       properties=["title","track","duration","file","samplerate","channels"],
+                       properties=["title","track","disc","duration","file","samplerate","channels","artist"],
                        sort={"method":"track"}).get("songs",[])
+        self.items.sort(key=lambda s: (s.get("disc") or 1, s.get("track") or 0, s["songid"]))
+        discs = max((s.get("disc", 0) for s in self.items), default=0)
+        minutes, seconds = divmod(sum(s.get("duration", 0) for s in self.items), 60)
+        self.setProperty("summary", f"{len(self.items)}    ·    {minutes}:{seconds:02}")
         for i,song in enumerate(self.items):
             secs=song.get("duration",0)
             li=xbmcgui.ListItem(song["title"] or song["label"],f"{secs//60:02}:{secs%60:02}")
-            li.setProperty("number",f"{song.get('track') or i+1:02}")
-            details=[Path(song.get("file","")).suffix.lstrip(".").upper()]
+            disc = str(song.get("disc") or 1) + "·" if discs > 1 else ""
+            li.setProperty("number", disc + f"{song.get('track') or i+1:02}")
+            li.setProperty("songpath", song.get("file", ""))
+            details = [", ".join(song.get("artist", [])), Path(song.get("file","")).suffix.lstrip(".").upper()]
+            details = [part for part in details if part]
             if song.get("samplerate"):
                 details.append(f"{song['samplerate']/1000:g} kHz")
             if song.get("channels"):
@@ -263,6 +282,14 @@ class Sheet(xbmcgui.WindowXMLDialog):
         elif cid in (153,201):
             if self.getControl(200 if cid==153 else 202).size():
                 self.setFocusId(200 if cid==153 else 202)
+        elif self.kind == "album" and cid in (301, 302, 303):
+            if cid == 302:
+                if rpc("Playlist.Add", playlistid=0, item={"albumid": self.dbid}) == "OK":
+                    xbmcgui.Dialog().notification(xbmc.getLocalizedString(13350), self.getProperty("film"),
+                                                  self.getProperty("cover"), 1950, False)
+                return
+            self.selected = {"queue": True} if cid == 303 else self.items[0]
+            self.close()
         elif cid in (200,202,203,204,205):
             items=self.movies if cid==202 else self.items
             pos=self.getControl(cid).getSelectedPosition()
@@ -283,6 +310,62 @@ def choose_sounds():
         rpc("Settings.SetSettingValue", setting=setting, value=choice)
 
 
+def audio_results(query):
+    results = []
+    for name, field in (("Albums", "album"), ("Songs", "title"), ("Albums", "artist")):
+        values = rpc("AudioLibrary.Get" + name, properties=["title", "artist", "thumbnail"],
+                     filter={"field": field, "operator": "contains", "value": query},
+                     limits={"end": 18}).get(name.lower(), [])
+        results.extend(item for item in values if item not in results)
+    return results
+
+
+def play_record(album, songs, selected):
+    # Revalidate before changing a playlist. A scan may have changed a
+    # multi-disc release while its sheet was open.
+    ids = [s.get("songid") for s in songs]
+    if (selected not in ids or len(ids) != len(set(ids)) or
+            not all(type(s) is int and s > 0 for s in ids) or
+            not all(s.get("file") for s in songs)):
+        return False
+    if type(album) is not int or album <= 0:
+        return False
+    current = rpc("AudioLibrary.GetSongs", filter={"albumid": album},
+                  properties=["file"]).get("songs", [])
+    if {s.get("songid"): s.get("file") for s in current} != {s["songid"]: s["file"] for s in songs}:
+        return False
+    # Kodi can replace the whole album directly for the common Play all case.
+    if selected == ids[0]:
+        return rpc("Player.Open", item={"albumid": album}) == "OK"
+
+    def snapshot():
+        return rpc("Playlist.GetItems", playlistid=0, properties=["file"])
+
+    def entry(item):
+        if item.get("type") == "song" and item.get("id", -1) > 0:
+            return {"songid": item["id"]}
+        return {"file": item.get("file")}
+
+    old = snapshot()
+    previous = [entry(item) for item in old.get("items", [])]
+    if "limits" not in old or any(not next(iter(item.values())) for item in previous):
+        return False
+    if rpc("Playlist.Clear", playlistid=0) != "OK":
+        return False
+    added = rpc("Playlist.Add", playlistid=0, item=[{"songid": s} for s in ids])
+    # GetItems runs after the queued mutations. Shuffle can change positions.
+    state = snapshot()
+    queued = [item.get("id") for item in state.get("items", [])]
+    if added == "OK" and len(queued) == len(ids) and set(queued) == set(ids):
+        if rpc("Player.Open", item={"playlistid": 0, "position": queued.index(selected)}) == "OK":
+            return True
+    # Do not overwrite another controller's replacement queue on failure.
+    if "limits" in state and set(queued).issubset(ids) and snapshot() == state:
+        if rpc("Playlist.Clear", playlistid=0) == "OK" and previous:
+            rpc("Playlist.Add", playlistid=0, item=previous)
+    return False
+
+
 # @theme_hooks
 def open_sheet(kind, key):
     if kind not in MODES or (kind!="search" and not key.isdecimal()):
@@ -290,15 +373,17 @@ def open_sheet(kind, key):
     window=Sheet("Abyss"+kind.title()+".xml",str(ROOT),"Default","1080i")
     window.request=(kind,int(key or 0))
     if kind=="search":
+        window.music_search = xbmc.getCondVisibility("Window.IsActive(music)")
         window.keyboard=layout()
         if not window.keyboard:
             kb=xbmc.Keyboard("",xbmc.getLocalizedString(137))
             kb.doModal()
             if kb.isConfirmed() and kb.getText().strip():
-                movies=movie_query({"field":"title","operator":"contains","value":kb.getText().strip()},36)
+                movies=(audio_results(kb.getText().strip()) if window.music_search else
+                        movie_query({"field":"title","operator":"contains","value":kb.getText().strip()},36))
                 selected=xbmcgui.Dialog().select(xbmc.getLocalizedString(31744),[m["label"] for m in movies])
                 if selected>=0:
-                    info(movies[selected])
+                    open_result(movies[selected])
             return
     if kind in ("search", "cast", "versions"):
         # Match the drawer blur and keep video frames out of the texture cache.
@@ -320,12 +405,26 @@ def open_sheet(kind, key):
                 xbmc.log("Abyss: backdrop unavailable " + type(error).__name__, xbmc.LOGDEBUG)
     window.doModal()
     item=getattr(window,"selected",None)
+    songs = getattr(window, "items", [])
     del window
     if not item:
         return
-    if kind=="album":
-        rpc("Player.Open",item={"songid":item["songid"]})
+    if kind == "album" and item.get("queue"):
+        xbmc.executebuiltin("ActivateWindow(musicplaylist)")
+    elif kind == "album":
+        if not play_record(int(key), songs, item["songid"]):
+            xbmcgui.Dialog().notification(xbmc.getLocalizedString(16026), item.get("title", ""),
+                                          xbmcgui.NOTIFICATION_ERROR)
     elif kind=="versions":
         rpc("Player.Open",item={"file":item["file"]},options={"resume":True})
+    else:
+        open_result(item)
+
+
+def open_result(item):
+    if "songid" in item:
+        rpc("Player.Open", item={"songid": item["songid"]})
+    elif "albumid" in item:
+        open_sheet("album", str(item["albumid"]))
     else:
         info(item)

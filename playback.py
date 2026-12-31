@@ -15,13 +15,20 @@ def music(xml):
     canvas += img("ChevronRight", 250, 79, 19, 19, "CB1Muted")
     canvas += label(2, 294, 58, 1100, 60, 25)
     canvas += header_clock(right=1820, y=64)
+    canvas += img("corner", 135, 218, 650, 650, "CB1Panel", border=16)
+    canvas += img("Disc3", 348, 431, 224, 224, "CB1Muted")
     canvas += control("image", 135, 218, 650, 650,
                       '<texture diffuse="abyss/round-mask.png">$INFO[MusicPlayer.Cover]</texture>'
-                      '<aspectratio align="center">keep</aspectratio>')
+                      '<aspectratio align="center">keep</aspectratio><fadetime>178</fadetime>'
+                      '<animation type="WindowOpen" condition="!Skin.HasSetting(Abyss.Reduce)">'
+                      '<effect type="slide" start="-18,0" end="0,0" time="216" tween="cubic" easing="out"/>'
+                      '<effect type="fade" start="0" end="100" time="135"/></animation>')
     canvas += img("AudioWaveform", 892, 259, 30, 30, "CB1Tool")
-    canvas += label("$LOCALIZE[554]  $INFO[MusicPlayer.TrackNumber]$INFO[Playlist.Length(music), / ]",
-                    940, 243, 830, 64, 22, "CB1Muted")
-    canvas += label("[B]$INFO[MusicPlayer.Title][/B]", 892, 310, 888, 98, 55)
+    queued = "Integer.IsGreater(Playlist.Position(music),0) + Integer.IsGreater(Playlist.Length(music),0)"
+    canvas += label("$LOCALIZE[559]    $INFO[Playlist.Position(music)]$INFO[Playlist.Length(music), / ]",
+                    940, 243, 830, 64, 22, "CB1Muted", test=queued)
+    canvas += label(2, 940, 243, 830, 64, 22, "CB1Muted", test=f"![{queued}]")
+    canvas += label("[B]$INFO[MusicPlayer.Title][/B]", 892, 310, 888, 98, 55, extra="<scroll>true</scroll>")
     canvas += label("$INFO[MusicPlayer.Artist]", 892, 416, 888, 69, 34)
     canvas += label("$INFO[MusicPlayer.Album]$INFO[MusicPlayer.Year,    ·    ]", 892, 480, 888, 62, 25, "CB1Muted")
     canvas += control("progress", 897, 591, 882, 6, '<texturebg colordiffuse="44FFFFFF">colors/white.png</texturebg>'
@@ -30,8 +37,16 @@ def music(xml):
     canvas += label("$INFO[Player.Time]", 897, 603, 250, 48, 21)
     canvas += label("$INFO[Player.Duration]", 1529, 603, 250, 48, 21, "CB1Text", "right")
     canvas += img("colors/white.png", 892, 761, 894, 1, "CB1Rule")
-    canvas += label("$VAR[OSDNextLabelVar]", 892, 774, 899, 70, 23, "CB1Muted",
-                    test="Integer.IsGreater(Playlist.Length(music),1)")
+    following = label(209, 892, 775, 797, 42, 19, "CB1Muted")
+    for offset, x in ((1, 892), (2, 1342)):
+        prefix = f"MusicPlayer.Offset({offset})."
+        art = img("Disc3", x+14, 845, 54, 54, "CB1Muted")
+        art += img(f"$INFO[{prefix}Cover]", x, 831, 82, 82, aspect="keep", mask="round-mask",
+                   extra="<fadetime>146</fadetime>")
+        art += label(f"$INFO[{prefix}Title]", x+103, 829, 327, 43, 22)
+        art += label(f"$INFO[{prefix}Artist]", x+103, 873, 327, 39, 19, "CB1Muted")
+        following += group(art, f"!String.IsEmpty({prefix}Title)")
+    canvas += group(following, "!String.IsEmpty(MusicPlayer.Offset(1).Title)")
     canvas += img("Disc3", 135, 981, 27, 27, "CB1Muted")
     canvas += label("$INFO[MusicPlayer.Genre]", 181, 962, 580, 65, 20, "CB1Muted")
     canvas += label("[UPPERCASE]$INFO[MusicPlayer.Codec][/UPPERCASE]$INFO[MusicPlayer.BitsPerSample,   ·   , bit]"
