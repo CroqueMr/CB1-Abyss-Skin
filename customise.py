@@ -4,8 +4,8 @@
 import json
 from pathlib import Path
 
-from layout import MUTED, btn, control, divider, glass, group, img, label, motion, nav, tag, window
-from layout_preview import capsule, illustration, is_value, prop
+from layout import MUTED, btn, control, divider, group, img, label, motion, nav, tag, window
+from layout_preview import illustration, is_value, prop
 from palettes import NAMES, colors, swatches
 
 TEXT = """Layout|Disposition
@@ -118,54 +118,149 @@ def translations(dest):
                 file.write(f'\nmsgctxt "#{i}"\nmsgid {msg}\nmsgstr {value}\n')
 
 
-def entry(focus):
+def editor_fonts():
+    # Use the same Latin face as the home strip. Keep the system's full
+    # character coverage for languages outside the shipped Latin subset.
+    languages = ("English", "French", "German", "Spanish", "Dutch", "Italian", "Portuguese")
+    latin = " | ".join(f"String.StartsWith(System.Language,{lang})" for lang in languages)
+    cjk = (
+        "String.StartsWith(System.Language,Chinese) | String.IsEqual(System.Language,Japanese)"
+        " | String.IsEqual(System.Language,Korean)"
+    )
+    defs = uses = ""
+    for key, file, cond in (
+        ("Latin", "AbyssTabs.ttf", latin),
+        ("CJK", "arial.ttf", cjk),
+        ("Default", "NotoSans-Regular.ttf", f"![{latin} | {cjk}]"),
+    ):
+        style = "" if key == "Latin" else "<style>bold</style>"
+        faces = "".join(
+            f"<font><name>editor{size}</name><filename>{file}</filename><size>{size}</size>{style}</font>"
+            for size in (19, 21, 22, 23, 26, 39)
+        )
+        defs += f'<include name="Editor{key}">{faces}</include>'
+        uses += f'<include condition="{cond}">Editor{key}</include>'
+    return defs, uses
+
+
+def editor_variables():
+    import variant
+
+    def mix(first, second, weight):
+        # Match the artwork's sRGB color-mix at generation time.
+        pairs = zip(bytes.fromhex(first), bytes.fromhex(second))
+        return bytes(round(a * weight + b * (1 - weight)) for a, b in pairs).hex().upper()
+
+    fields = {"Surface": "", "Spot": "", "Rim": ""}
+    for name in NAMES:
+        palette = colors(name)
+        condition = variant.palette_active(name)
+        for key, value in (
+            ("Surface", f"abyss/ed-{name}.png"),
+            ("Spot", mix(palette["Focus"], palette["Active"], 0.67)),
+            ("Rim", mix(palette["Focus"], "FFFFFFFF", 0.79)),
+        ):
+            fields[key] += f'<value condition="{condition}">{value}</value>'
+    result = "".join(f'<variable name="Editor{k}">{v}</variable>' for k, v in fields.items())
+    for i in range(5):
+        for role, on, off in (("Label", "CB1Accent", "CB1Muted"), ("Rule", "CB1Track", "00FFFFFF")):
+            result += (
+                f'<variable name="Editor{role}{i}"><value condition="{is_value("page", i)}">{on}</value>'
+                f"<value>{off}</value></variable>"
+            )
+    return result
+
+
+def chapter_strip():
+    # Size each target from its localized text. The 3px indicator and hit
+    # target share the same width, including after a locale switch.
+    tabs = "<orientation>horizontal</orientation><itemgap>32</itemgap>"
+    for i in range(5):
+        cid = 81 + i
+        links = nav(81 + (i - 1) % 5, 81 + (i + 1) % 5, 94, 90)
+        tab = btn(
+            cid,
+            f"$LOCALIZE[{31800 + i}]",
+            0,
+            0,
+            "auto",
+            63,
+            "",
+            links,
+            size=23,
+            color=f"$VAR[EditorLabel{i}]",
+            focus="CB1Accent",
+            extra="<textoffsetx>9</textoffsetx>",
+        )
+        tab = tab.replace("<width>auto", '<width min="1" max="415">auto')
+        tab = tab.replace(
+            "<texturefocus/>",
+            '<texturefocus border="11" colordiffuse="$VAR[EditorSpot]">abyss/ed-r11.png</texturefocus>',
+        )
+        tabs += tab.replace(
+            "<texturenofocus/>",
+            f'<texturenofocus border="5,0,5,3" colordiffuse="$VAR[EditorRule{i}]">abyss/ed-line.png</texturenofocus>',
+        )
+    return control("grouplist", 192, 196, 1536, 63, tabs, 80)
+
+
+def lists():
+    split = is_value("split")
+    appearance = motion(180) + "<orientation>vertical</orientation><preloaditems>3</preloaditems>"
+    upper = appearance + entry(False, 90) + entry(True, 90)
+    lower = appearance + entry(False, 91) + entry(True, 91)
+    links = f'<onup>81</onup><ondown condition="{split}">91</ondown><ondown condition="!{split}">94</ondown>'
+    body = control("list", 199, 296, 752, 553, links + upper, 90)
+    body += label("$LOCALIZE[31063]", 217, 446, 710, 46, 19, "CB1Muted", test=split)
+    body += control("list", 199, 492, 752, 346, tag("visible", split) + nav(0, 0, 90, 94) + lower, 91)
+    body += img("ChevronDown", 562, 852, 22, 22, MUTED, "Container(90).HasNext")
+    body += img("ChevronUp", 562, 267, 22, 22, MUTED, "Container(90).HasPrevious")
+    return body
+
+
+def entry(focus, cid):
     def flag(name, value="1"):
         return f"String.IsEqual(ListItem.Property({name}),{value})"
 
     row = ""
-    if focus:
-        highlight = img("corner", 0, 3, 748, 61, "CB1Track", border=17)
-        highlight += img("corner", 1, 4, 746, 59, "CB1Focus", border=16)
-        row += group(highlight, "Control.HasFocus(90)", w=748, h=67)
-    color = "CB1FocusText" if focus else "CB1Text"
     art = "!String.IsEmpty(ListItem.Property(art))"
+    # The focus and the two value fields share a single divider.
+    split = 505
+    focused = f"Control.HasFocus({cid})"
+    if focus:
+        for x, w, test in (
+            (0, 751, "!" + art),
+            (0, split - 1, art + " + " + is_value("column", 0)),
+            (split + 4, 747 - split, art + " + " + is_value("column", 1)),
+        ):
+            highlight = img("ed-r14", x, 4, w, 62, "$VAR[EditorRim]", border=14)
+            highlight += img("ed-r14", x + 1, 5, w - 2, 60, "$VAR[EditorSpot]", border=14)
+            row += group(highlight, focused + " + " + test, w=751, h=69)
+    color = "CB1FocusText" if focus else "CB1Text"
     has_icon = "!String.IsEmpty(ListItem.Property(symbol))"
     value = "!String.IsEmpty(ListItem.Property(value))"
-    row += img("$INFO[ListItem.Property(symbol)]", 20, 21, 24, 24, color if focus else "CB1Muted", has_icon)
+    row += img("$INFO[ListItem.Property(symbol)]", 20, 22, 25, 25, color if focus else "CB1Muted", has_icon)
     for check, x, width in (
-        (art, 61, 230),
+        (art, 61, 252),
         ("!" + art + " + " + has_icon + " + " + value, 61, 405),
         ("!" + has_icon + " + !String.IsEmpty(ListItem.Property(age))", 19, 350),
         ("!" + has_icon + " + String.IsEmpty(ListItem.Property(age)) + " + flag("move"), 19, 510),
         (has_icon + " + !" + value, 61, 584),
         ("!" + has_icon + " + !" + flag("move"), 19, 629),
     ):
-        row += label("[B]$INFO[ListItem.Label][/B]", x, 0, width, 66, 22, color, test=check)
-    row += img("colors/white.png", 507, 20, 1, 27, "25FFFFFF", art)
+        row += label("$INFO[ListItem.Label]", x, 0, width, 69, 23, color, test=check)
+    row += img("colors/white.png", split, 21, 1, 27, "25FFFFFF", art)
     for col, field, x, w, cond in (
-        (0, "value", 300, 204, art),
-        (1, "art", 511, 229, art),
-        (0, "value", 470, 270, "!" + art),
+        (0, "value", split - 217, 211, art),
+        (1, "art", split + 5, 741 - split, art),
+        (0, "value", 465, 280, "!" + art),
     ):
-        if focus and cond == art:
-            row += img(
-                "corner",
-                x,
-                11,
-                w,
-                44,
-                "20FFFFFF",
-                cond + " + Control.HasFocus(90) + " + is_value("column", col),
-                border=11,
-            )
         val = f"$INFO[ListItem.Property({field})]"
-        row += label(
-            "[B]" + val + "[/B]", x + 2, 0, w - 42, 66, 19, color if focus else "CB1Muted", "right", cond
-        )
+        row += label(val, x + 2, 0, w - 44, 69, 21, color if focus else "CB1Muted", "right", cond)
         row += img(
             "ChevronDown",
-            x + w - 31,
-            24,
+            x + w - 33,
+            25,
             19,
             19,
             "CB1Muted",
@@ -177,16 +272,16 @@ def entry(focus):
             row += img("round", 525 + i * 27, 22, 22, 22, col, test)
     row += img("Check", 695, 20, 25, 25, "CB1Track", flag("picked"))
     row += img("Lock", 592, 21, 23, 23, MUTED, flag("fixed"))
-    row += label("$INFO[ListItem.Property(age)]", 374, 0, 181, 66, 19, color, "right")
-    for state, fill, thumb, offset in (("on", "CB1Track", "CB1Base", 27), ("off", "FF45536A", "CB1Text", 4)):
-        for anywhere, x in ((flag("move"), 575), ("!" + flag("move"), 677)):
+    row += label("$INFO[ListItem.Property(age)]", 374, 0, 181, 69, 19, color, "right")
+    for state, fill, thumb, offset in (("on", "CB1Track", "CB1Panel", 28), ("off", "FF39495F", "FFC4CBD5", 5)):
+        for anywhere, x in ((flag("move"), 575), ("!" + flag("move"), 679)):
             cond = flag("toggle", state) + " + " + anywhere
-            row += capsule(x, 20, 52, 26, fill, cond)
-            row += img("round", x + offset, 23, 20, 20, thumb, cond)
+            row += img("ed-r14", x, 20, 52, 29, fill, cond, border=14)
+            row += img("round", x + offset, 25, 19, 19, thumb, cond)
     for direction, x in (("Up", 661), ("Down", 710)):
-        row += img("Chevron" + direction, x, 23, 19, 19, MUTED, flag(direction))
+        row += img("Chevron" + direction, x, 24, 21, 21, MUTED, flag(direction))
     kind = "focusedlayout" if focus else "itemlayout"
-    return f'<{kind} width="752" height="67">' + row + f"</{kind}>"
+    return f'<{kind} width="752" height="69">' + row + f"</{kind}>"
 
 
 def legend():
@@ -198,81 +293,76 @@ def legend():
     row = "<orientation>horizontal</orientation><itemgap>12</itemgap>"
     for key, value, width in (("OK", "ok", 46), ("←  →", "arrows", 68)):
         cond = "!String.IsEmpty(Window.Property(" + value + "))"
-        cap = img("corner", 0, 8, width, 34, "548DA0B7", border=8)
-        cap += img("corner", 1, 9, width - 2, 32, "CB1Panel", border=7)
-        cap += label("[B]" + key + "[/B]", 0, 0, width, 50, 17, "CB1Text", "center")
+        cap = img("ed-r8", 0, 8, width, 34, "548DA0B7", border=8)
+        cap += img("ed-r8", 1, 9, width - 2, 32, "CB1Panel", border=7)
+        cap += label(key, 0, 0, width, 50, 17, "CB1Text", "center")
         row += group(cap, cond, w=width, h=50)
         row += auto(prop(value), 286).replace("<label>", f"<visible>{cond}</visible><label>")
-    row += img("ArrowLeft", 0, 0, 21, 50, "CB1Muted", aspect="keep")
+    row += group(
+        img("ed-r8", 0, 8, 41, 34, "548DA0B7", border=8)
+        + img("ed-r8", 1, 9, 39, 32, "CB1Panel", border=8)
+        + img("ArrowLeft", 10, 0, 21, 50, "CB1Text", aspect="keep"),
+        w=41,
+        h=50,
+    )
     row += auto("$LOCALIZE[31863]", 181)
     return control("grouplist", 201, 911, 1020, 50, row)
 
 
 def editor():
     bg = img("$INFO[Window(Home).Property(Abyss.DrawerArt)]", 0, 0, 1920, 1080)
-    bg += img("colors/white.png", 0, 0, 1920, 1080, "92040A12")
-    body = glass(143, 87, 1634, 906)
-    body += label("[B]$LOCALIZE[31705][/B]", 198, 112, 950, 72, 39, "CB1Text")
+    bg += img("colors/white.png", 0, 0, 1920, 1080, "7501060E")
+    body = img("$VAR[EditorSurface]", 0, 0, 1920, 1080)
+    body += label("$LOCALIZE[31705]", 199, 116, 950, 72, 39, "CB1Text")
     name = "<orientation>horizontal</orientation><align>right</align><itemgap>11</itemgap>"
-    name += img("Users", 0, 0, 21, 60, "CB1Muted", aspect="keep")
-    name += label("[B]$INFO[System.ProfileName][/B]", 0, 0, "auto", 60, 20, "CB1Muted").replace(
+    name += img("ed-user", 0, 0, 23, 60, "CB1Muted", aspect="keep")
+    name += label("$INFO[System.ProfileName]", 0, 0, "auto", 60, 22, "CB1Muted").replace(
         "<width>auto", '<width min="1" max="402">auto'
     )
-    body += control("grouplist", 1274, 120, 444, 60, name)
-    body += divider(197, 257, 1526)
-    widths = (181, 352, 315, 285, 359)
-    x = 195
-    for i, w in enumerate(widths):
-        cid = 81 + i
-        active = is_value("page", i)
-        links = nav(81 + (i - 1) % 5, 81 + (i + 1) % 5, 94, 90)
-        body += btn(cid, "", x + 4, 191, w - 8, 57, "", links)
-        for condition, colour in ((active, "CB1Accent"), ("!" + active, "CB1Muted")):
-            body += label(
-                f"[B]$LOCALIZE[{31800 + i}][/B]", x + 6, 191, w - 12, 57, 23, colour, "center", condition
-            )
-        body += img("colors/white.png", x + 13, 255, w - 26, 3, "CB1Track", active)
-        x += w + 8
-    links = (
-        nav(0, 0, 81, 94) + motion(180) + "<orientation>vertical</orientation><preloaditems>3</preloaditems>"
-    )
-    body += control("list", 197, 297, 754, 540, links + entry(False) + entry(True), 90)
-    body += img("ChevronDown", 556, 840, 24, 24, MUTED, "Container(90).HasNext")
-    body += img("ChevronUp", 556, 265, 24, 24, MUTED, "Container(90).HasPrevious")
+    body += control("grouplist", 1277, 122, 444, 60, name)
+    body += divider(199, 258, 1522)
+    body += chapter_strip() + lists()
     body += illustration()
     for condition, width in (
         ("!String.IsEmpty(Window.Property(status))", 470),
         ("String.IsEmpty(Window.Property(status))", 704),
     ):
-        body += label("[B]" + prop("summary") + "[/B]", 1009, 716, width, 54, 24, "CB1Text", test=condition)
-    body += label("[B]" + prop("status") + "[/B]", 1490, 716, 223, 54, 19, "CB1Track", "right")
+        body += label(prop("summary"), 1009, 720, width, 51, 26, "CB1Text", test=condition)
+    body += label(prop("status"), 1496, 720, 223, 51, 20, "CB1Track", "right")
     body += control(
         "textbox",
         1009,
-        777,
-        704,
-        102,
-        "<font>abyss21</font><textcolor>CB1Muted</textcolor>" + tag("label", prop("hint")),
+        778,
+        685,
+        101,
+        "<font>abyss20</font><textcolor>CB1Muted</textcolor>" + tag("label", prop("hint")),
     )
-    body += divider(197, 886, 1526) + legend()
-    for i, (cid, title) in enumerate(((93, 31824), (94, 31823))):
-        x = 1320 + i * 207
-        body += capsule(x, 908, 194, 56, "CB1Active" if i else "13FFFFFF")
-        body += capsule(x, 908, 194, 56, "CB1Focus", f"Control.HasFocus({cid})")
-        body += btn(
+    body += divider(199, 886, 1522) + legend()
+    actions = "<orientation>horizontal</orientation><align>right</align><itemgap>16</itemgap>"
+    for cid, title, tint in ((93, 31824, "0BFFFFFF"), (94, 31823, "CB1Active")):
+        button = btn(
             cid,
-            f"[B]$LOCALIZE[{title}][/B]",
-            x,
-            909,
-            194,
+            f"$LOCALIZE[{title}]",
+            0,
+            0,
+            "auto",
             53,
             "",
             nav(187 - cid, 187 - cid, 90, 81),
             size=21,
             align="center",
-            color="CB1Text",
-            focus="CB1Accent",
+            color="CB1Accent" if cid == 94 else "CB1Text",
+            focus="FF111927",
+            extra="<textoffsetx>30</textoffsetx>",
         )
+        button = button.replace("<width>auto", '<width min="128" max="245">auto')
+        for state, ink in (("focus", "FFEFF3F9"), ("nofocus", tint)):
+            button = button.replace(
+                f"<texture{state}/>",
+                f'<texture{state} border="26" colordiffuse="{ink}">abyss/ed-r26.png</texture{state}>',
+            )
+        actions += button
+    body += control("grouplist", 1205, 910, 516, 53, actions, 92)
     effects = (
         '<animation type="WindowOpen" condition="!Skin.HasSetting(Abyss.Reduce)">'
         '<effect type="zoom" start="98.2" end="100" center="960,540" time="232" tween="cubic" easing="out"/>'
@@ -280,4 +370,6 @@ def editor():
         '<effect type="fade" start="22" end="100" time="173"/></animation>'
         '<animation effect="fade" condition="!Skin.HasSetting(Abyss.Reduce)" start="100" end="0" time="154">WindowClose</animation>'
     )
+    for size in (19, 21, 22, 23, 26, 39):
+        body = body.replace(f"<font>abyss{size}</font>", f"<font>editor{size}</font>")
     return window(81, bg + group(effects + body))

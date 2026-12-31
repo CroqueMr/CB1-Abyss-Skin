@@ -174,6 +174,9 @@ def build(base, dest):
                  '<include name="AbyssCJKFonts">' + fonts.replace("NotoSans-Regular.ttf", "arial.ttf").replace("AbyssTabs.ttf", "arial.ttf") + '</include>')
     use_fonts = (f'<include condition="![{cjk}]">AbyssNativeFonts</include>'
                  f'<include condition="{cjk}">AbyssCJKFonts</include>')
+    editor_defs, editor_use = customise.editor_fonts()
+    defs_font += editor_defs
+    use_fonts += editor_use
     font.write_text(font.read_text(encoding="utf-8").replace("</fontset>", use_fonts + "</fontset>"), encoding="utf-8")
     for lang in ("en_gb", "fr_fr", "fr_ca", *ROW_STRINGS):
         po = dest / "language" / ("resource.language." + lang) / "strings.po"
@@ -320,7 +323,7 @@ def build(base, dest):
     file = xml / "Includes.xml"
     includes = "".join(f'<include name="Abyss{key}">{body}</include>' for key, body in defs.items())
     includes += cinema.header_variables() + cinema.background_variable() + rails.history(playlists) + "".join(cinema.neighbors(p) for p in PAGES) + library.title_variable() + scene.variables()
-    includes += defs_font + palettes.header_colors()
+    includes += defs_font + palettes.header_colors() + customise.editor_variables()
     includes += favourites.variables() + media.variables()
     includes += layout.plot_variables(len(cinema.ROWS)) + seek_includes
     file.write_text(file.read_text(encoding="utf-8").replace("</includes>", includes + "</includes>"), encoding="utf-8")

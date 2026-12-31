@@ -76,7 +76,31 @@ def options(read):
 
 SOUNDS = (34123, 34121, 34122)
 PACKS = {"resource.uisounds.ink": "Ink", "resource.uisounds.kodi": "Kodi"}
-ICONS = {"Home": "House", "Movies": "ListVideo", "Shows": "Tv", "Favourites": "Heart", "Sets": "Grid3X3"}
+ICONS = {"Home": "House", "Movies": "ed-movie", "Shows": "Tv", "Favourites": "Heart", "Sets": "ed-collection"}
+
+
+# Only the small illustration has fixed tab widths. Keep the actual list
+# labels intact and use the matching skin icon when a preview name won't fit.
+PREVIEW_ICONS = {
+    **ICONS,
+    "Music": "AudioWaveform",
+    "Files": "Folder",
+    "Guide": "BookOpen",
+    "Radio": "AudioWaveform",
+    "Clips": "ListVideo",
+    "Pictures": "Images",
+    "Games": "Gamepad2",
+    "Addons": "Puzzle",
+    "Programs": "LayoutGrid",
+}
+
+
+def preview_tab(key, title):
+    from excerpt import advance
+
+    if advance(title, 15) > 74 and key in PREVIEW_ICONS:
+        return "", f"abyss/{PREVIEW_ICONS[key]}.png"
+    return title, ""
 
 
 class Editor(xbmcgui.WindowXMLDialog):
@@ -100,6 +124,7 @@ class Editor(xbmcgui.WindowXMLDialog):
         self.choice = None
         self.column = 0
         self.rows = self.getControl(90)
+        self.sections = self.getControl(91)
         self.names = {k: n for k, n, _ in self.data["tabs"]}
         self.show_page(0)
 
@@ -170,26 +195,43 @@ class Editor(xbmcgui.WindowXMLDialog):
         for name, val in props.items():
             item.setProperty(name, ("1" if val else "") if isinstance(val, bool) else val)
 
+    def position(self):
+        if self.getFocusId() == 91:
+            return 2 + self.sections.getSelectedPosition()
+        return self.rows.getSelectedPosition()
+
     def render(self, pos, *, reload=True, previous=None):
         self.last_preview = None
         self.entries = list(self.items())
         pos = max(0, min(pos, len(self.entries) - 1))
+        split = self.page == 0 and not self.choice
+        lower = split and pos >= 2
+        target = self.sections if lower else self.rows
+        local = pos - 2 if lower else pos
+        cid = 91 if lower else 90
         if reload:
+            self.put("split", int(split))
+            self.rows.setHeight(138 if split else 553)
             items = [xbmcgui.ListItem() for row in self.entries]
             for i, item in enumerate(items):
                 self.fill(item, i)
             # A native list loses focus while empty. Queue reset, bind,
             # selection and focus in order, after all items are ready.
             self.rows.reset()
-            self.rows.addItems(items)
+            self.rows.addItems(items[:2] if split else items)
+            if split:
+                self.sections.reset()
+                self.sections.addItems(items[2:])
+                if lower:
+                    self.rows.selectItem(1)
         else:
             # Rebind just the changed row, or the two neighbours on reorder.
             for i in (pos,) if previous is None else (previous, pos):
                 self.fill(self.rows.getListItem(i), i)
-        if reload or self.rows.getSelectedPosition() != pos:
-            self.rows.selectItem(pos)
-        if reload or self.getFocusId() != 90:
-            self.setFocusId(90)
+        if reload or target.getSelectedPosition() != local:
+            target.selectItem(local)
+        if reload or self.getFocusId() != cid:
+            self.setFocusId(cid)
         self.preview(pos)
 
     def show_page(self, page):
@@ -231,7 +273,7 @@ class Editor(xbmcgui.WindowXMLDialog):
         return owners
 
     def preview(self, pos=None):
-        pos = self.rows.getSelectedPosition() if pos is None else pos
+        pos = self.position() if pos is None else pos
         if not 0 <= pos < len(self.entries):
             return
         key, title, *extra = self.entries[pos]
@@ -296,7 +338,9 @@ class Editor(xbmcgui.WindowXMLDialog):
         self.put("tabMargin", 5 - count)
         self.put("highlight", at - start)
         for k, slot in self.bind("nav", shown, tabs[at]).items():
-            self.put(f"nav{slot}", self.names[k])
+            caption, icon = preview_tab(k, self.names[k])
+            self.put(f"nav{slot}", caption)
+            self.put(f"nav{slot}Icon", icon)
 
         status = self.names[p]
         if self.page == 0 and src in PAGES:
@@ -406,7 +450,7 @@ class Editor(xbmcgui.WindowXMLDialog):
         self.render(self.positions[self.page])
 
     def activate(self):
-        pos = self.rows.getSelectedPosition()
+        pos = self.position()
         if not 0 <= pos < len(self.entries):
             return
         k, title, *_rest = self.entries[pos]
@@ -471,7 +515,7 @@ class Editor(xbmcgui.WindowXMLDialog):
     def onClick(self, cid):
         if 81 <= cid <= 85:
             self.show_page(cid - 81)
-        elif cid == 90:
+        elif cid in (90, 91):
             self.activate()
         elif cid == 93:
             self.back()
@@ -483,7 +527,7 @@ class Editor(xbmcgui.WindowXMLDialog):
             self.close()
 
     def onFocus(self, cid):
-        if getattr(self, "started", False) and cid == 90 and hasattr(self, "entries"):
+        if getattr(self, "started", False) and cid in (90, 91) and hasattr(self, "entries"):
             self.preview()
 
     def onAction(self, action):
@@ -492,10 +536,10 @@ class Editor(xbmcgui.WindowXMLDialog):
             self.back()
             return
         focus = self.getFocusId()
-        if focus == 90:
+        if focus in (90, 91):
             if code not in (1, 2, 3, 4, 5, 6, 104, 105, 107, 159, 160):
                 return
-            pos = self.rows.getSelectedPosition()
+            pos = self.position()
             if not 0 <= pos < len(self.entries):
                 return
             if code in (1, 2) and not self.choice:

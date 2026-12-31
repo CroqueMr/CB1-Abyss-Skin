@@ -72,24 +72,24 @@ def cycle(effect, start, end, step=0, *, playback=False, center=""):
 def art(scene, x, y, w, h, large=False, extra=""):
     texture = scene if scene.startswith("$") else f"abyss/films/{scene}.png"
     return img(
-        texture, x, y, w, h, mask="round-mask" if large else "demo-mask", aspect="scale", extra=extra
+        texture, x, y, w, h, mask="ed-sample" if large else "demo-mask", aspect="scale", extra=extra
     ).replace('align="left"', 'align="center"')
 
 
 def backdrop():
-    result = art("summit", 0, 0, 704, 396, True)
+    result = art("summit", 0, 0, 712, 401, True)
     for i in (1, 2):
         result += group(
-            art(ROWS[i][0], 0, 0, 704, 396, True) + cycle("fade", 0, 100, i - 1),
+            art(ROWS[i][0], 0, 0, 712, 401, True) + cycle("fade", 0, 100, i - 1),
             is_value("tour") + " + " + MOTION,
             w=704,
             h=396,
         )
-    result += img("row-veil", 0, 0, 704, 396, mask="round-mask")
-    result += img("corner", 0, 0, 704, 396, "D505101E", is_value("dark"), border=18)
+    result += img("row-veil", 0, 0, 712, 401, mask="ed-sample")
+    result += img("ed-r18", 0, 0, 712, 401, "D505101E", is_value("dark"), border=18)
     logo = img("kodi-white", 35, 155, 126, 36, aspect="keep")
     for j, width in enumerate((158, 95)):
-        logo += img("corner", 36, 206 + j * 11, width, 4, "90FFFFFF", border=2)
+        logo += img("ed-r2", 36, 206 + j * 11, width, 4, "90FFFFFF", border=2)
     result += group(
         logo + cycle("slide", "0,0", "0,-80") + cycle("zoom", 100, 79, center="35,155"),
         is_value("scroll") + " + !" + is_value("tall"),
@@ -128,10 +128,11 @@ def navigation():
         active = is_value("selected", i)
         words = "".join(
             label("[B]" + prop(key) + "[/B]", 3, -1, 90, 30, 15, color, "center", test)
+            + img(prop(key + "Icon"), 39, 5, 18, 18, color, test)
             for test, color in ((active, "FF10131A"), ("!" + active, WHITE))
         )
         tabs += group(words + appear(35, 0, 4) + glide(key + "Pos", 5, 96, 0), is_value(key + "On"), w=96, h=28)
-    return out + group(tabs + offset, x=112, y=17, w=480, h=28)
+    return out + group(tabs + offset, x=116, y=17, w=480, h=28)
 
 
 def cards(count, idx, h, *, live="", progress=False):
@@ -156,7 +157,7 @@ def rails(count, scroll):
     block = h + 35
     result = ""
     for i in range(3):
-        layer = img("corner", 0, 0, (74, 105, 94)[i], 5, "D7FFFFFF", border=2)
+        layer = img("ed-r2", 0, 0, (74, 105, 94)[i], 5, "D7FFFFFF", border=2)
         layer += group(cards(count, i, h, progress=i == 0), y=20, w=634, h=h)
         ring = img("demo-ring", -4, 16, width + 8, h + 8)
         if i:
@@ -169,7 +170,7 @@ def rails(count, scroll):
             layer += cycle("fade", 100, 0, exit_at) + cycle("slide", "0,0", "0,-14", exit_at)
         layer += group(ring, w=width + 8, h=h + 28)
         test = is_value("tour") + " + " + MOTION if i else ""
-        result += group(layer, test, x=35, y=345 - h, w=634, h=h + 25)
+        result += group(layer, test, x=38, y=347 - h, w=634, h=h + 25)
     return result
 
 
@@ -197,8 +198,8 @@ def library(as_list):
         for i in range(6):
             tile = img("corner", 0, 0, 430, 40, "41FFFFFF" if not i else "13000000", border=8)
             tile += art(ROWS[0][i], 6, 4, 56, 32)
-            tile += img("corner", 75, 17, 103 + (i * 37) % 140, 6, "A5FFFFFF", border=3)
-            tile += img("corner", 372, 17, 44, 5, "6EFFFFFF", border=2)
+            tile += img("ed-r2", 75, 17, 103 + (i * 37) % 140, 6, "A5FFFFFF", border=3)
+            tile += img("ed-r2", 372, 17, 44, 5, "6EFFFFFF", border=2)
             body += group(appear(i * 20) + tile, x=237, y=100 + i * 45, w=430, h=40)
     else:
         for i in range(12):
@@ -233,8 +234,8 @@ def appearance():
 def playback():
     # A reversible transition illustrates leaving playback. It never issues
     # play/pause commands, even when the real player is running underneath.
-    body = art("flight", 0, 0, 704, 396, True) + img("floor", 0, 0, 704, 396, mask="round-mask")
-    cover = img("corner", 0, 0, 704, 396, "BE081427", border=16)
+    body = art("flight", 0, 0, 712, 401, True) + img("floor", 0, 0, 712, 401, mask="ed-sample")
+    cover = img("ed-r18", 0, 0, 712, 401, "BE081427", border=16)
     cover += label("[B]$LOCALIZE[31700][/B]", 35, 258, 633, 32, 19)
     cover += group(cards(6, 0, 56, progress=True), x=35, y=298, w=634, h=56)
     body += group(cover + cycle("fade", 0, 100, playback=True), w=704, h=396)
@@ -266,5 +267,5 @@ def illustration():
     ):
         content += group(body + appear(), is_value("preview", mode), w=704, h=396)
     content += navigation()
-    content += img("ink-preview-rim", 0, 0, 704, 396, "7FAFC8E7") if variant.ID == "skin.abyss" else ""
-    return group(content, x=1009, y=304, w=704, h=396)
+    content += img("ed-rim", 0, 0, 712, 401)
+    return group(content, x=1009, y=304, w=712, h=401)

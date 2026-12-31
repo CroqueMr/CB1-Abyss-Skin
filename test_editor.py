@@ -108,13 +108,62 @@ class PreviewTests(unittest.TestCase):
         changed = dlg.bind("line", ["a", "b", "d"], "d")
         self.assertNotEqual(original["c"], changed["d"])
 
+    def test_layout_keeps_one_selection_across_sections_and_choice_lists(self):
+        dlg = self.dialog
+        dlg.page, dlg.choice = 0, None
+        dlg.items = lambda: [(n,) for n in range(7)]
+        dlg.rows, dlg.sections = Mock(), Mock()
+        dlg.put, dlg.fill, dlg.preview, dlg.setFocusId = Mock(), Mock(), Mock(), Mock()
+        dlg.render(4)
+        self.assertEqual(len(dlg.rows.addItems.call_args.args[0]), 2)
+        self.assertEqual(len(dlg.sections.addItems.call_args.args[0]), 5)
+        dlg.rows.selectItem.assert_called_with(1)
+        dlg.sections.selectItem.assert_called_with(2)
+        dlg.setFocusId.assert_called_with(91)
+        dlg.getFocusId = lambda: 91
+        dlg.sections.getSelectedPosition.return_value = 2
+        self.assertEqual(dlg.position(), 4)
+        dlg.choice = [("a", "A")]
+        dlg.render(1)
+        dlg.put.assert_called_with("split", 0)
+        dlg.rows.selectItem.assert_called_with(1)
+        dlg.setFocusId.assert_called_with(90)
+        dlg.sections.addItems.assert_called_once()
+
+    def test_long_titles_use_an_icon_only_in_the_miniature(self):
+        with patch.dict(sys.modules, {"excerpt": excerpt}):
+            self.assertEqual(self.module.preview_tab("Home", "Home"), ("Home", ""))
+            self.assertEqual(self.module.preview_tab("Home", "Schermata principale"), ("", "abyss/House.png"))
+            self.assertEqual(self.module.preview_tab("Shows", "Émissions de télévision"), ("", "abyss/Tv.png"))
+
+    def test_editor_focus_uses_the_mockup_mix_on_all_themes(self):
+        tree = ET.fromstring("<vars>" + customise.editor_variables() + "</vars>")
+        for role in ("Surface", "Spot", "Rim"):
+            data = tree.findall(f'variable[@name="Editor{role}"]/value')
+            self.assertEqual(len(data), len(customise.NAMES))
+        self.assertEqual(tree.findtext('variable[@name="EditorSpot"]/value'), "FF1A3C5E")
+
+    def test_only_the_focused_list_draws_the_selection(self):
+        tree = ET.fromstring(customise.editor())
+        for cid in (90, 91):
+            focus = tree.find(f'.//control[@id="{cid}"]/focusedlayout')
+            highlights = focus.findall('.//control[texture="abyss/ed-r14.png"]')
+            self.assertTrue(highlights)
+            for visible in focus.findall('./control[@type="group"]/visible'):
+                self.assertIn(f"Control.HasFocus({cid})", visible.text)
+        for cid in range(81, 86):
+            self.assertEqual(tree.findtext(f'.//control[@id="{cid}"]/width'), "auto")
+
     def test_choice_rebuild_restores_focus_after_selection(self):
         dlg = self.dialog
         dlg.getFocusId = lambda: 90  # stale until Kodi processes the queued reset
+        dlg.page = 3
+        dlg.put = Mock()
         dlg.items = lambda: [("a",), ("b",)]
         events = []
         dlg.fill = lambda item, i: events.append(("fill", i))
         dlg.rows = SimpleNamespace(
+            setHeight=Mock(),
             reset=lambda: events.append("reset"),
             addItems=lambda items: events.append(("bind", len(items))),
             selectItem=lambda i: events.append(("select", i)),
