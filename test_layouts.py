@@ -194,7 +194,7 @@ class Layouts(TestCase):
             view, = root.findall(".//control[@type='videowindow']")
             self.assertEqual((view.findtext("width"), view.findtext("height")), ("78", "44"))
             group = next(el for el in root.iter("control") if view in el)
-            self.assertEqual(group.findtext("visible"), transport.DOCK)
+            self.assertEqual(group.findtext("visible"), transport._shown(base))
             # Only one of the light and dark states is visible at a time.
             bars = root.findall(".//control[@type='progress']")
             self.assertEqual(len(bars), 2)
@@ -218,19 +218,44 @@ class Layouts(TestCase):
             self.assertEqual(play.findtext("onright"), str(base+7))
             self.assertEqual(play.findtext("onclick"), "PlayerControl(Play)")
             self.assertEqual([x.text for x in stop.findall("onclick")],
-                             [f"SetFocus({base+3})", "PlayerControl(Stop)"])
+                             [f"SetFocus({base+3})", f"SetProperty(Abyss.StopDock{base},1,home)"])
             for button in (play, stop):
                 self.assertEqual(button.findtext("ondown"), str(base+5))
                 self.assertEqual(button.findtext("onback"), str(base+5))
             timers = ET.Element("timers")
             transport.header_timers(timers, [base, base])
-            self.assertEqual(len(timers), 2)
-            expand, reset = timers
+            self.assertEqual(len(timers), 3)
+            expand, closing, reset = timers
+            self.assertIn(f"!Control.IsVisible({base+29})", closing.findtext("start"))
+            self.assertIn(transport._stopping(base), closing.findtext("start"))
+            self.assertIn(transport.DOCK, closing.find("onstart").get("condition"))
+            self.assertEqual(closing.findtext("onstart"), "PlayerControl(Stop)")
+            self.assertIn(transport._shown(base), transport.shift(base))
             self.assertIn(f"Control.HasFocus({base+5})", expand.find("onstart").get("condition"))
             self.assertEqual(expand.findtext("onstart"), "Action(FullScreen)")
-            self.assertEqual(reset.findtext("onstart"), f"SetFocus({base+3})")
+            self.assertEqual(reset.findtext("onstop"), f"SetFocus({base+3})")
+            self.assertIn(f"![{transport.DOCK}]", reset.find("onstop").get("condition"))
+            self.assertEqual(reset.findtext("stop"), f"![{reset.findtext('start')}]")
             for i in (5, 6, 7):
                 self.assertIn(f"Control.HasFocus({base+i})", reset.findtext("start"))
+
+    def test_video_pill_faces_follow_focus_in_both_directions(self):
+        for base in set(cinema.HEADER_IDS.values()):
+            doc = ET.fromstring("<slot>" + transport.pill(base, 510, 0, 0) + "</slot>")
+            play = doc.find(f".//control[@id='{base+6}']")
+            stop = doc.find(f".//control[@id='{base+7}']")
+            self.assertEqual(play.findtext("onleft"), str(base+1))
+            self.assertEqual(stop.findtext("onright"), str(base+3))
+            controls = [a for a in doc.iter("animation") if a.find("effect[@type='rotatex']") is not None]
+            self.assertEqual(len(controls), 2)
+            front, back = (a.get("condition") for a in controls)
+            self.assertEqual(back, "!" + front)
+            for i in (6, 7):
+                self.assertIn(f"Control.HasFocus({base+i})", front)
+            self.assertIn("Abyss.Reduce", front)
+            textures = [img.text for img in doc.iter("texture")]
+            for key in ("ChevronUp", "ChevronDown"):
+                self.assertIn(f"abyss/{key}.png", textures)
 
     def test_video_pill_keeps_clear_of_tabs_and_page_arrows(self):
         from abyss.header_metrics import DOCK_GAP, DOCK_SHIFT, DOCK_STEP, DOCK_WIDTH, dock_left

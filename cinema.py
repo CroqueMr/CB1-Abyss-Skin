@@ -248,8 +248,7 @@ def header(active, down, defs=None, *, shows=False, rail=""):
                    f'{base+10+i}</onleft>' for i, (name, _, _) in enumerate(TABS[:-1]))
     # The first tab is a non-focusable anchor. Insert the playing item
     # between Search and this anchor, preserving the original links otherwise.
-    dock = base + 5
-    entry = transport.link("right", dock)
+    entry = transport.link("right", base)
     buttons = top_bar(((base, "Menu", "ActivateWindow(1120)", left + nav(base+10+last, base+1, 0, down)),
                        (base+1, "Search", "ActivateWindow(1107)", entry + nav(base, base+10, 0, down))),
                       active=ribbon)
@@ -346,19 +345,19 @@ def header(active, down, defs=None, *, shows=False, rail=""):
         defs[f"Indicator{active}"] = (
             f'<activetab>{base+10+active}</activetab>'
             '<texturefocus border="24,0,24,0" colordiffuse="FFF5F5F7">abyss/tab-active.png</texturefocus>')
-    strip += control("grouplist", 550, 23, 820, 48, transport.link("left", dock) +
-                    transport.link("up", dock) + nav(base+1, base, 0, down) +
+    strip += control("grouplist", 550, 23, 820, 48, transport.link("left", base) +
+                    transport.link("up", base) + nav(base+1, base, 0, down) +
                     '<defaultcontrol always="true">0</defaultcontrol>' + row_opts +
                     f'<include condition="!Skin.HasSetting(Abyss.Reduce)">AbyssIndicator{active}</include>'
                     f'<include>AbyssTabs{active}</include>', base+2)
     if active != 0 and not rail:
         body += img(f"$INFO[{glass_source(ribbon)},,.sides.png]", 0, 0, 1920, 125)
-    body += group(transport.shift() + strip) + buttons
+    body += group(transport.shift(base) + strip) + buttons
     # Land on the open page without making it a stop for the arrow keys.
     # Kodi follows the disabled button's links in the configured tab order.
     current = base + 10 + active
     body += control("button", -10, 0, 1, 1,
-                    transport.link("left", dock) + transport.link("up", dock) +
+                    transport.link("left", base) + transport.link("up", base) +
                     nav(current, current, 0, down) + '<texturefocus/><texturenofocus/>'
                     f'<label>$VAR[AbyssTabText{active}]</label><textcolor>00000000</textcolor>'
                     '<focusedcolor>00000000</focusedcolor><onclick>noop</onclick>',

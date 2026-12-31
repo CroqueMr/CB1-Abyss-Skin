@@ -35,6 +35,14 @@ def install(xml, timers):
     ET.SubElement(clear, "stop").text = f"String.IsEmpty({saved})"
 
 
+def _stopping(base):
+    return f"String.IsEqual(Window(Home).Property(Abyss.StopDock{base}),1)"
+
+
+def _shown(base):
+    return f"{DOCK} + !{_stopping(base)}"
+
+
 def header_timers(timers, bases):
     # Kodi force-closes the previous window when going fullscreen. Finish
     # the native zoom in that window before invoking its FullScreen action.
@@ -51,25 +59,39 @@ def header_timers(timers, bases):
         ET.SubElement(timer, "onstart").text = f"ClearProperty({key},home)"
         ET.SubElement(timer, "stop").text = f"!{requested}"
 
-        # An external stop or the end of the movie can leave focus on
-        # an invisible transport button. Only reclaim it in this header.
+        # Only the on-screen Stop button waits for the closing animation.
+        # An external stop is immediate. Discard a pending request on a
+        # different page instead of stopping a replacement player there.
+        closing = _stopping(base)
+        local = f"{DOCK} + !String.IsEmpty(Control.GetLabel({base+8}))"
+        stop = ET.SubElement(timers, "timer")
+        ET.SubElement(stop, "name").text = f"Abyss.StopDock{base}"
+        ET.SubElement(stop, "start").text = (
+            f"{closing} + [![{local}] | !Control.IsVisible({base+29})]")
+        ET.SubElement(stop, "onstart", condition=local).text = "PlayerControl(Stop)"
+        ET.SubElement(stop, "onstart").text = f"ClearProperty(Abyss.StopDock{base},home)"
+        ET.SubElement(stop, "stop").text = f"!{closing}"
+
+        # Kodi can move focus to the first shelf before it reports that
+        # playback ended. Remember ownership while the user is in the pill,
+        # and release it silently on normal navigation or a window change.
         focused = " | ".join(f"Control.HasFocus({base+i})" for i in (5, 6, 7))
-        orphan = f"[{focused}] + ![{DOCK}] + !String.IsEmpty(Control.GetLabel({base+8}))"
+        owned = f"[{focused}] + {DOCK}"
+        restore = f"![{DOCK}] + !String.IsEmpty(Control.GetLabel({base+8})) + !System.HasActiveModalDialog"
         reset = ET.SubElement(timers, "timer")
         ET.SubElement(reset, "name").text = f"AbyssDockExit{base}"
-        ET.SubElement(reset, "start").text = orphan
-        ET.SubElement(reset, "onstart").text = f"SetFocus({base+3})"
-        ET.SubElement(reset, "stop").text = f"![{orphan}]"
+        ET.SubElement(reset, "start").text = owned
+        ET.SubElement(reset, "stop").text = f"![{owned}]"
+        ET.SubElement(reset, "onstop", condition=restore).text = f"SetFocus({base+3})"
 
 
+def link(direction, base):
+    return f'<on{direction} condition="{_shown(base)}">{base+5}</on{direction}>'
 
-def link(direction, target):
-    return f'<on{direction} condition="{DOCK}">{target}</on{direction}>'
 
-
-def shift():
-    return (f'<animation effect="slide" end="{DOCK_SHIFT},0" time="260" '
-            f'tween="cubic" easing="out" condition="{DOCK}">Conditional</animation>')
+def shift(base):
+    return (f'<animation effect="slide" end="{DOCK_SHIFT},0" time="268" '
+            f'tween="sine" easing="inout" condition="{_shown(base)}">Conditional</animation>')
 
 
 def variables(headers, page_count):
@@ -132,11 +154,52 @@ def caption(focused):
             group("".join(img("ed-r2", x, 40, 4, 14, ink, border=2) for x in (228, 236)), "Player.Paused"))
 
 
+def _turn(contents, away, direction):
+    # Both faces run on the same reversible timeline. Losing command focus
+    # rolls the progress face back in, even if a different tab now has focus.
+    # Kodi's RotateX centre is a (y, z) pair. Keep the camera level
+    # with the ribbon so the upper and lower halves foreshorten equally.
+    motion = ('<camera x="680" y="47"/>'
+              f'<animation type="Conditional" condition="{away} + !Skin.HasSetting(Abyss.Reduce)">'
+              f'<effect type="slide" end="0,{direction*18}" time="244" tween="sine" easing="inout"/>'
+              f'<effect type="rotatex" center="47,0" end="{direction*78}" time="132" '
+              'tween="sine" easing="in"/>'
+              '<effect type="fade" start="100" end="0" delay="55" time="84" tween="sine" easing="inout"/>'
+              '</animation>'
+              f'<animation effect="fade" start="100" end="0" time="0" '
+              f'condition="{away} + Skin.HasSetting(Abyss.Reduce)">Conditional</animation>')
+    return group(motion + contents)
+
+
+def _hint(up, show):
+    texture, y = ("ChevronUp", -2) if up else ("ChevronDown", 74)
+    fade = '<animation effect="fade" time="96">VisibleChange</animation>'
+    return group(fade + img(texture, 117, y+1, 22, 22, "B009111C") +
+                 img(texture, 117, y, 22, 22, "E8FFFFFF"), show)
+
+
+def _command_icon(icon, x, selected):
+    def glyph(tint):
+        if icon != "Pause":
+            return img(icon, x+11, 36, 22, 22, tint)
+        # A fade from zero would leave the selected disk empty for a frame.
+        change = ('<animation effect="zoom" condition="!Skin.HasSetting(Abyss.Reduce)" '
+                  'center="auto" start="80" end="100" time="148" '
+                  'tween="cubic" easing="out">Visible</animation>')
+        return (img("Play", x+12, 36, 22, 22, tint, "Player.Paused", extra=change)
+                + img("Pause", x+11, 36, 22, 22, tint, "!Player.Paused", extra=change))
+
+    ring = img("round", x, 25, 44, 44, "1FFFFFFF") + glyph("FFFFFFFF")
+    focus = ('<animation effect="fade" time="105">VisibleChange</animation>' +
+             img("round", x, 25, 44, 44, "FFF5F5F7") + glyph("FF101417"))
+    return ring + group(focus, selected)
+
+
 def pill(base, down, ribbon, tab):
     item, play, stop, position = range(base+5, base+9)
     active = f"Control.HasFocus({item})"
     expand = f"String.IsEqual(Window(Home).Property(Abyss.Expand{base}),1)"
-    controls = f"[Control.HasFocus({play}) | Control.HasFocus({stop})]"
+    controls = f"[Control.HasFocus({play}) | Control.HasFocus({stop}) | {_stopping(base)}]"
     body = control("label", 0, 0, 1, 1,
                    f'<visible>false</visible><label>$VAR[AbyssDockX{tab}]</label><font>abyss18</font>',
                    position)
@@ -148,8 +211,9 @@ def pill(base, down, ribbon, tab):
     face += img(f"$VAR[AbyssRibbon{ribbon},,.dock.png]", 0, 18, DOCK_WIDTH, 58)
     highlight = '<animation effect="fade" time="106">VisibleChange</animation>'
     face += img("playing-pill", 0, 18, DOCK_WIDTH, 58, "FFF5F5F7", active, extra=highlight)
-    face += group(caption(False), f"!{active} + !{controls}")
-    face += group(caption(True), active)
+    title = group(caption(False), "!" + active) + group(highlight + caption(True), active)
+    face += _turn(title, controls, -1)
+    face += _hint(True, f"{active} + !{expand}") + _hint(False, controls)
     up = (f'<onup condition="Player.PauseEnabled">{play}</onup>'
           f'<onup condition="!Player.PauseEnabled">{stop}</onup>')
     blank = '<texturefocus/><texturenofocus/><textcolor>00000000</textcolor><focusedcolor>00000000</focusedcolor>'
@@ -157,26 +221,23 @@ def pill(base, down, ribbon, tab):
                     blank + f"<visible>{DOCK}</visible>" + nav(base+1, base+3, 0, down) + up +
                     f'<onback>{base+3}</onback><onclick>SetProperty(Abyss.Expand{base},1,home)</onclick>'
                     '<label>$VAR[AbyssPlayingTitle]</label>', item)
+    commands = ""
     for cid, x, name, action, icon in (
             (play, 117, 35224, "PlayerControl(Play)", "Pause"),
-            (stop, 185, 36044, "PlayerControl(Stop)", "Square")):
+            (stop, 185, 36044, f"SetProperty(Abyss.StopDock{base},1,home)", "Square")):
         sel = f"Control.HasFocus({cid})"
+        if cid == stop:
+            sel = f"[{sel} | {_stopping(base)}]"
         show = f'{controls} + Player.PauseEnabled' if cid == play else controls
-        links = nav(play if cid == stop else item, stop if cid == play else base+3, 0, item)
+        links = nav(play if cid == stop else base+1, stop if cid == play else base+3, 0, item)
         close = f'<onclick>SetFocus({base+3})</onclick>' if cid == stop else ""
         face += control("button", x-7, 23, 58, 48, blank + links +
                         f'<visible allowhiddenfocus="{DOCK}">{show}</visible>'
                         f'<enable>{"Player.PauseEnabled" if cid == play else "true"}</enable>'
                         f'<label>$LOCALIZE[{name}]</label><onback>{item}</onback>'
                         f'{close}<onclick>{action}</onclick>', cid)
-        actions = img("round", x, 25, 44, 44, "FFF5F5F7", sel)
-        actions += img("round", x, 25, 44, 44, "1FFFFFFF", "!"+sel)
-        for cond, tint in ((sel, "FF101417"), ("!"+sel, "FFFFFFFF")):
-            if cid == play:
-                actions += img("Play", x+12, 36, 22, 22, tint, cond+" + Player.Paused")
-                cond += " + !Player.Paused"
-            actions += img(icon, x+11, 36, 22, 22, tint, cond)
-        face += group('<animation effect="fade" time="100">Visible</animation>'+actions, show)
+        commands += group(_command_icon(icon, x, sel), "Player.PauseEnabled" if cid == play else "")
+    face += _turn(commands, "!" + controls, 1)
     video = control("videowindow", 8, 25, 78, 44, effect("Viewport"))
     # The thumbnail is the only viewport. The rounded inset is a small
     # overlay pulled from the same cached glass as the pill.
@@ -188,4 +249,11 @@ def pill(base, down, ribbon, tab):
                  '<animation effect="fade" condition="Window.Previous(fullscreenvideo)" '
                  'delay="512" time="48">WindowOpen</animation>' + group(corners, "!" + expand),
                  "!" + expand, cid=base+28)
-    return body + group(effect("Anchor") + face + video + gate, DOCK)
+    # The tab strip returns on the same frame the dock starts to retract.
+    # Anchor near the thumbnail so the trailing edge clears the moving tabs.
+    exit_motion = ('<animation type="Hidden" condition="!Skin.HasSetting(Abyss.Reduce)">'
+                   '<effect type="zoom" start="100" end="7" center="72,47" time="195" '
+                   'tween="sine" easing="inout"/>'
+                   '<effect type="fade" start="100" end="0" delay="25" time="168" tween="sine" easing="inout"/>'
+                   '</animation>')
+    return body + group(effect("Anchor") + exit_motion + face + video + gate, _shown(base), cid=base+29)
