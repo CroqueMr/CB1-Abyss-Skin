@@ -68,6 +68,21 @@ class Layouts(TestCase):
             for row in rows:
                 self.assertIn(".NumItems,0)</enable>", row)
 
+    def test_neighbor_labels_follow_only_populated_rows(self):
+        for page in ("Home", "Movies", "Shows", "Favourites"):
+            defs = {}
+            cinema.home(defs, page)
+            conditions = [v.get("condition", "") for v in
+                          ET.fromstring("<vars>" + cinema.neighbors(page) + "</vars>").iter("value")]
+            neighbors = [v for v in conditions if "Control.IsVisible(54" in v]
+            self.assertTrue(neighbors)
+            for condition in neighbors:
+                group = condition.split("Control.IsVisible(", 1)[1].split(")", 1)[0]
+                self.assertIn(f"Control.IsEnabled({group})", condition)
+            for key, value in defs.items():
+                if key.startswith("Roll51"):
+                    self.assertIn(f"Control.IsEnabled({int(key[4:8])+300})", value)
+
     def test_favourites_are_subscribed_in_both_windows(self):
         defs = {}
         for page in ("Home", "Favourites"):

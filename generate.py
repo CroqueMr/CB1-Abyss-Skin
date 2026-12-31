@@ -265,7 +265,8 @@ def build(base, dest):
     ET.SubElement(entry, "onstop").text = "ClearProperty(Abyss.Entry,home)"
     ET.SubElement(entry, "onstop").text = "ClearProperty(Abyss.EntryIndex,home)"
     for cid, check in [(516, "Control.IsVisible(515) + String.IsEmpty(System.CurrentControlID)"),
-                       (510, "!Control.IsVisible(515) + [String.IsEmpty(System.CurrentControlID) | Control.HasFocus(516)]")]:
+                       (510, "!Control.IsVisible(515) + Integer.IsGreater(Container(510).NumItems,0) + "
+                             "[String.IsEmpty(System.CurrentControlID) | Control.HasFocus(516)]")]:
         timer = ET.SubElement(timers, "timer")
         ET.SubElement(timer, "name").text = f"AbyssHomeFocus{cid}"
         start = rail_windows + " + !System.HasActiveModalDialog + " + check

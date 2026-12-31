@@ -650,7 +650,7 @@ def neighbors(page="Home"):
                 if index == j:
                     check += f" | String.IsEmpty({slot})"
                 test = (f"Integer.{comparison}(Window(Home).Property(Abyss.Slot),{index})"
-                        f" + [{check}] + Control.IsVisible({5400+j})")
+                        f" + [{check}] + Control.IsVisible({5400+j}) + Control.IsEnabled({5400+j})")
                 values += f'<value condition="{test}">{5100+j}</value>'
         out += f'<variable name="Abyss{page}{name}">{values}</variable>'
     return out
@@ -663,7 +663,8 @@ def row_heading(cid, title, defs):
     after = f"String.IsEqual(Control.GetLabel(5191),{cid})"
     # Park offscreen titles at their own end of the roller. When a new
     # neighbour appears it must never move across the active heading.
-    shown = f"Control.IsVisible({cid+300}) + [{active} | {before} | {after}]"
+    shown = (f"Control.IsVisible({cid+300}) + Control.IsEnabled({cid+300}) + "
+             f"[{active} | {before} | {after}]")
     effects = f'<animation effect="fade" condition="![{shown}]" start="100" end="0" time="0">Conditional</animation>'
     for comparison, distance in (("IsGreater", -38), ("IsLess", 302)):
         cue = f"Integer.{comparison}(Window(Home).Property(Abyss.Slot),$PARAM[slot])"
