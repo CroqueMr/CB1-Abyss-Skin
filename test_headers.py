@@ -201,6 +201,8 @@ class BrowserHeaders(unittest.TestCase):
         self.assertIsNotNone(page.find(".//onclick[.='Weather.Refresh']"))
         self.assertIsNotNone(page.find(".//onclick[.='RunScript(skin.abyss.classic,location)']"))
         timers = ET.parse(self.xml / "Timers.xml")
+        ready = timers.find(".//timer[name='AbyssHomeFocus510']")
+        self.assertIn("Integer.IsGreater(Container(510).NumItems,0)", ready.findtext("start"))
         empty = timers.find(".//timer[name='AbyssWeatherEmpty']")
         self.assertIn("ControlGroup(9599).HasFocus", empty.findtext("start"))
         self.assertEqual(empty.findtext("onstart"), "SetFocus(9510)")
