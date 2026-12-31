@@ -194,4 +194,9 @@ def listing(handle):
 
 
 if __name__ == "__main__":
-    listing(int(sys.argv[1]))
+    if sys.argv[0].rstrip("/").endswith("/next"):
+        import episodes
+
+        episodes.listing(int(sys.argv[1]))
+    else:
+        listing(int(sys.argv[1]))

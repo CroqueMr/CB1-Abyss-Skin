@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-from abyss.genres import SLOTS
+from abyss.genres import SLOTS, _combine
 from abyss.header_metrics import home_glass_parts
 from layout import (BOXES, DARK, MUTED, WHITE, btn, control, divider, group, header_button,
                     header_clock, img, label,
@@ -28,8 +28,9 @@ TABS = [
     ("Programs", 10001, "Programs,addons://sources/executable/,return"), ("Weather", 8, "Weather"),
 ]
 STANDARD_ROWS = [
-    ("Resume", 31700, "special://skin/playlists/inprogress_movies.xsp", "videos"),
-    ("Episodes", 31701, "$INFO[Window(Home).Property(Abyss.NextEpisodes)]", "videos"),
+    ("Resume", 31700, _combine(["special://skin/playlists/inprogress_movies.xsp",
+                                "special://skin/playlists/abyss_resume_episodes.xsp"]), "videos"),
+    ("Episodes", 31701, "plugin://skin.abyss/next/", "videos"),
     ("Movies", 31702, "videodb://movies/titles/", "videos"),
     ("Shows", 31717, "special://skin/playlists/abyss_recent_shows.xsp", "videos"),
     ("TV", 19020, "pvr://channels/tv/*?view=lastplayed", "tvchannels"),
@@ -521,6 +522,10 @@ def arrows(cid, top):
 def neighbors():
     # Resolve labels in the configured order, skipping empty providers.
     out = ""
+    for row, _, path, _ in STANDARD_ROWS[:2]:
+        out += (f'<variable name="Abyss{row}URL"><value condition="!Skin.HasSetting(Abyss.Row{row}) + '
+                f'!String.IsEqual(Window(Home).Property(Abyss.{row}Reload),detach)">'
+                f'{path}</value><value></value></variable>')
     for direction, name in ((-1, "Previous"), (1, "Next")):
         values = ""
         comparison = "IsGreater" if direction < 0 else "IsLess"
@@ -690,20 +695,21 @@ def home(defs):
                  'time="110">Conditional</animation>')
         for kind in ("itemlayout", "focusedlayout"):
             body += f'<{kind} width="345" height="238">{tile(kind=="focusedlayout", cid)}</{kind}>'
-        if row.startswith("Genre") or row == "Movies":
-            body += ('<content target="videos" sortby="dateadded" sortorder="descending" '
+        if row in ("Resume", "Episodes"):
+            path = f"$VAR[Abyss{row}URL]"
+        if row.startswith("Genre") or row in ("Movies", "Resume"):
+            sort = "lastplayed" if row == "Resume" else "dateadded"
+            body += (f'<content target="videos" sortby="{sort}" sortorder="descending" '
                      f'limit="0" browse="never">{path}</content>')
         else:
             body += f'<content target="{target}" limit="0" browse="never">{path}</content>'
-        if cid == 5100:
-            body += '<content target="videos" limit="0" browse="never">special://skin/playlists/abyss_resume_episodes.xsp</content>'
         rail = control("fixedlist", -238, 20, 2257, 238, body, cid)
         # A dynamically populated directory gets its first update only when
         # the parent is visible. Don't require items before loading a new path.
-        if row == "Episodes":
-            show += " + !String.IsEmpty(Window(Home).Property(Abyss.NextEpisodes))"
-        elif not row.startswith("Genre"):
-            show += f" + [Integer.IsGreater(Container({cid}).NumItems,0) | Container({cid}).IsUpdating]"
+        if not row.startswith("Genre"):
+            loading = (f" | !String.IsEmpty(Window(Home).Property(Abyss.{row}Reload))"
+                       if row in ("Resume", "Episodes") else "")
+            show += f" + [Integer.IsGreater(Container({cid}).NumItems,0) | Container({cid}).IsUpdating{loading}]"
         defs["Row" + row] = (f'<control type="group" id="{5400+i}">' + geometry("Origin")
                              + tag("width", 1920) + tag("height", 262) + visible(show)
                              + scroll_heading(title, cid, active) + visible_tiles(cid) + rail + edges(cid)

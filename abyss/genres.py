@@ -85,21 +85,6 @@ def discover():
     return catalogue(directory, xbmc.getLocalizedString(31743) or "Animation")
 
 
-def next_episodes(shows):
-    # Apply the limit inside each show. Kodi keeps the native episode item,
-    # artwork, play state and context menu when combining the directories.
-    rules = [{"field": "playcount", "operator": "lessthan", "value": ["1"]},
-             {"field": "season", "operator": "greaterthan", "value": ["0"]}]
-    query = {"type": "episodes", "rules": {"and": rules}, "limit": 1,
-             "order": {"method": "episode", "direction": "ascending"}}
-    suffix = "/-1/?xsp=" + quote(json.dumps(query, separators=(",", ":")), safe="")
-    paths = []
-    for show in sorted(shows, key=lambda x: (x.get("lastplayed", ""), x.get("dateadded", "")), reverse=True):
-        if show["episode"] > show["watchedepisodes"]:
-            paths.append(f'videodb://tvshows/titles/{show["tvshowid"]}' + suffix)
-    return _combine(paths)
-
-
 def order(rows, genres, preference):
     items = {entry[0]: entry for entry in rows}
     items.update({key: [key, title, True] for key, (title, _) in genres.items()})
@@ -159,24 +144,63 @@ def bindings(choices, preference):
 
 
 class Shelves:
+    ACTIVITY_ROWS = ((5100, "Resume", "Movies"), (5101, "Episodes", "TVShows"))
+
     def __init__(self, home):
         self.home = home
         self.refresh = 0
         self.selected = None
         self.rows = []
         self.ready = 0
+        self.pending = {}
+        for _, row, _ in self.ACTIVITY_ROWS:
+            key = f"Abyss.{row}Reload"
+            if home.getProperty(key):
+                home.clearProperty(key)
+
+    def refill(self):
+        import xbmc
+
+        # Empty Kodi directory providers no longer subscribe to video library
+        # changes. Rearm only an empty, enabled row after an external sync.
+        found = {}
+
+        def in_progress(kind):
+            if kind not in found:
+                result = _query("VideoLibrary.Get" + kind, limits={"end": 1},
+                                filter={"field": "inprogress", "operator": "true", "value": "true"})
+                found[kind] = bool(result.get(kind.lower()))
+            return found[kind]
+
+        for cid, row, kind in self.ACTIVITY_ROWS:
+            if xbmc.getCondVisibility(f"Skin.HasSetting(Abyss.Row{row}) | Control.IsVisible({cid + 300})"
+                                      f" | Container({cid}).IsUpdating | Integer.IsGreater(Container({cid}).NumItems,0)"):
+                continue
+            if in_progress(kind) or in_progress("Episodes"):
+                key = f"Abyss.{row}Reload"
+                self.home.setProperty(key, "detach")
+                self.pending[key] = (cid, row)
+
+    def reconnect(self):
+        import xbmc
+
+        for key, (cid, row) in list(self.pending.items()):
+            if (self.home.getProperty(key) == "detach"
+                    and not xbmc.getCondVisibility(f"Skin.HasSetting(Abyss.Row{row})")):
+                # The hidden group must process its empty source before
+                # restoring the native playlist or episode directory.
+                if xbmc.getCondVisibility(f"Control.IsVisible({cid + 300})"):
+                    self.home.setProperty(key, "attach")
+            else:
+                self.home.clearProperty(key)
+                del self.pending[key]
 
     def reload(self):
         import xbmc
 
         prefs = xbmc.getInfoLabel(f"Skin.String({PREFERENCE})")
         try:
-            if not xbmc.getCondVisibility("Skin.HasSetting(Abyss.RowEpisodes)"):
-                shows = _query("VideoLibrary.GetTVShows",
-                               properties=["episode", "watchedepisodes", "lastplayed", "dateadded"])
-                path = next_episodes(shows.get("tvshows") or [])
-                if self.home.getProperty("Abyss.NextEpisodes") != path:
-                    self.home.setProperty("Abyss.NextEpisodes", path)
+            self.refill()
             choices = discover()
         except (ValueError, RuntimeError):
             self.refresh = time.monotonic() + 5
@@ -196,6 +220,8 @@ class Shelves:
         self.refresh = float("inf")
 
     def update(self, first):
+        if self.pending:
+            self.reconnect()
         if time.monotonic() >= self.refresh:
             self.reload()
         selected = self.home.getProperty("Abyss.Row")
