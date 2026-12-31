@@ -328,7 +328,13 @@ def playback():
 
 
 def illustration():
-    content = backdrop()
+    # Keep one warm scene behind all five palettes so only the controls
+    # change while comparing themes. Other pages follow the previewed film.
+    paint = is_value("preview", "paint")
+    city = art("city", 0, 0, 712, 401, True)
+    city += img("row-veil", 0, 0, 712, 401, "80FFFFFF", mask="ed-sample")
+    content = group(city, paint, w=712, h=401)
+    content += group(backdrop(), "!" + paint, w=712, h=401)
     for n in (5, 6, 7):
         for scroller in (False, True):
             mode = ("scroll" if scroller else "") + str(n)

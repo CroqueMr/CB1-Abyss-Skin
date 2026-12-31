@@ -73,6 +73,21 @@ class PreviewTests(unittest.TestCase):
                 suffix = large if n == 12 else small
                 self.assertEqual(views.label_age(n, translations[locale].get), f"{n} {suffix}")
 
+    def test_theme_preview_has_its_own_backdrop(self):
+        from layout_preview import illustration, is_value
+
+        preview = ET.fromstring(illustration())
+        paint = is_value("preview", "paint")
+
+        def background(visible):
+            layer = preview.find(f"./control[visible='{visible}']")
+            self.assertIsNotNone(layer)
+            scene = layer.findtext("./control/texture")
+            self.assertTrue(scene)
+            return scene
+
+        self.assertNotEqual(background(paint), background("!" + paint))
+
     def test_theme_preview_demonstrates_controls_without_changing_settings(self):
         from layout_preview import appearance
         from palettes import NAMES, colors
