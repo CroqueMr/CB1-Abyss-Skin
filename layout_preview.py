@@ -248,24 +248,62 @@ def library(as_list):
     return body
 
 
+def theme_sample(title, c):
+    selected = is_value("palette", title)
+    playing = f"{MOTION} + {is_value('preview', 'paint')} + {selected}"
+
+    def motion(effect, start, end, delay, duration, pivot=""):
+        # A common end time keeps the thumb, fill and focus in phase on reversal.
+        center = f' center="{pivot}"' if pivot else ""
+        return (
+            f'<animation type="Conditional" condition="{playing}" pulse="true" reversible="false">'
+            f'<effect type="{effect}" start="{start}" end="{end}" delay="{delay}" '
+            f'time="{duration}" tween="cubic" easing="inout"{center}/>'
+            '<effect type="slide" start="0,0" end="0,0" time="3980"/></animation>'
+        )
+
+    card = img("ed-r18", 0, 0, 480, 276, c["Edge"], border=18)
+    card += img("ed-r18", 1, 1, 478, 274, c["Bottom"], border=18)
+    card += img("sheet-wash", 1, 1, 478, 274, c["Top"], mask="tile")
+    card += img("Palette", 26, 22, 24, 24, c["Accent"])
+    card += label("[B]" + title + "[/B]", 61, 11, 240, 46, 23, c["Text"])
+    for j, tint in enumerate(swatches(c)):
+        card += img("round", 377 + j * 28, 24, 19, 19, tint)
+
+    card += img(PLAIN, 24, 111, 432, 1, c["Rule"])
+    card += img("ed-r2", 24, 109, 210, 3, c["Track"], border=1,
+                extra=motion("slide", "0,0", "222,0", 760, 340))
+    for j, text in enumerate((342, 20343)):
+        x = 24 + j * 222
+        card += label(text, x, 63, 210, 45, 20, c["Muted"], "center")
+        card += label(text, x, 63, 210, 45, 20, c["Accent"], "center", MOTION if j else "",
+                      extra=motion("fade", 0 if j else 100, 100 if j else 0, 780, 300))
+
+    card += img("ed-r11", 18, 127, 444, 56, c["Focus"], border=11,
+                extra=motion("slide", "0,0", "0,60", 2050, 330))
+    for y, icon, text, width in ((127, "Captions", 287, 300), (187, "AudioWaveform", 13376, 172)):
+        card += img(icon, 34, y + 16, 24, 24, c["Text"])
+        card += label(text, 71, y, width, 56, 20, c["Text"])
+
+    # Use the same switch faces as the editor. Without motion the first tab
+    # stays selected and the switch rests in its off position.
+    toggle = motion("fade", 0, 100, 1480, 220)
+    card += img("ed-r14", 394, 141, 52, 29, "667D93AB", border=14)
+    card += img("ed-r14", 395, 142, 50, 27, c["Base"], border=13)
+    card += img("ed-r14", 394, 141, 52, 29, c["Track"], MOTION, border=14, extra=toggle)
+    thumb = img("round", 0, 0, 19, 19, c["Muted"])
+    thumb += img("round", 0, 0, 19, 19, c["Panel"], MOTION, extra=toggle)
+    card += group(thumb + motion("slide", "0,0", "23,0", 1480, 220), x=399, y=146, w=19, h=19)
+    card += img("ed-r2", 250, 212, 188, 6, "40FFFFFF", border=2)
+    card += img(PLAIN, 250, 212, 70, 6, c["Track"],
+                extra=motion("zoom", "100,100", "210,100", 2570, 890, "250,215"))
+    card += img("round", 310, 205, 20, 20, c["Track"],
+                extra=motion("slide", "0,0", "77,0", 2570, 890))
+    return group(card + appear(0, 8, 0), selected, 116, 87, 480, 276)
+
+
 def appearance():
-    result = ""
-    for name in NAMES:
-        c = colors(name)
-        card = img("corner", 0, 0, 264, 208, c["Bottom"], border=20)
-        card += img("sheet-wash", 0, 0, 264, 208, c["Top"], mask="round-mask")
-        card += label("[B]" + prop("palette") + "[/B]", 20, 7, 210, 48, 21, c["Text"])
-        for j, v in enumerate(swatches(c)):
-            card += img("round", 178 + j * 22, 23, 16, 16, v)
-        for i, (icon, caption) in enumerate((("House", 10000), ("ListVideo", 342), ("Tv", 20343))):
-            line = img("corner", 0, 0, 235, 42, c["Focus"], border=10) if not i else ""
-            ink = c["Text"] if i else c["FocusText"]
-            line += img(icon, 11, 12, 19, 19, ink)
-            line += label(caption, 42, 0, 184, 42, 16, ink)
-            card += group(appear(25 * i, 9, 0) + line, x=14, y=59 + i * 46, w=235, h=42)
-        title = "Slate" if name == "Vert" else name
-        result += group(card + appear(0, 11, 0), is_value("palette", title), 397, 100, 264, 208)
-    return result
+    return "".join(theme_sample("Slate" if name == "Vert" else name, colors(name)) for name in NAMES)
 
 
 def playback():

@@ -73,6 +73,27 @@ class PreviewTests(unittest.TestCase):
                 suffix = large if n == 12 else small
                 self.assertEqual(views.label_age(n, translations[locale].get), f"{n} {suffix}")
 
+    def test_theme_preview_demonstrates_controls_without_changing_settings(self):
+        from layout_preview import appearance
+        from palettes import NAMES, colors
+
+        previews = ET.fromstring("<previews>" + appearance() + "</previews>")
+        self.assertEqual(len(previews), 5)
+        for name, card in zip(NAMES, previews):
+            with self.subTest(theme=name):
+                self.assertIn("Slate" if name == "Vert" else name, card.findtext("visible"))
+                labels = {node.text for node in card.findall(".//label")}
+                for text in (342, 20343, 287, 13376):
+                    self.assertIn(f"$LOCALIZE[{text}]", labels)
+                palette = colors(name)
+                for role in ("Track", "Focus", "Accent"):
+                    self.assertIn(palette[role], ET.tostring(card, encoding="unicode"))
+                self.assertIsNotNone(card.find('.//animation[@pulse="true"]/effect[@type="zoom"]'))
+                self.assertIsNotNone(card.find('.//animation[@pulse="true"]/effect[@type="slide"]'))
+                self.assertFalse(card.findall(".//onclick"))
+                self.assertTrue(all(c.get("type") in ("group", "image", "label")
+                                    for c in card.iter("control")))
+
     def test_all_preview_loops_can_be_disabled(self):
         tree = ET.fromstring(customise.editor())
         pulses = tree.findall('.//animation[@pulse="true"]')
