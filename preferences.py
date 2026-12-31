@@ -4,6 +4,7 @@ from xml.etree import ElementTree as ET
 from layout import (MUTED, WHITE, btn, control, divider, glass, group, header_clock, img,
                     label, loc, motion, nav, panel, rail_edge, tab_type, tag, visible, window)
 import variant
+import palettes
 from cinema import SCROLL_SETTING, PROVIDERS, TABS, provider_actions
 
 SECTIONS = [
@@ -161,7 +162,7 @@ def to_rail(direction):
 
 def switches(x, y):
     body = f"<radioposx>{x}</radioposx><radioposy>{y}</radioposy><radiowidth>48</radiowidth><radioheight>26</radioheight>"
-    for state, ink in (("on", "CB1Tool"), ("off", "CB1Muted")):
+    for state, ink in (("on", "CB1Track"), ("off", "CB1Muted")):
         for focus in ("focus", "nofocus"):
             tagname = f"textureradio{state}{focus}"
             body += f'<{tagname} colordiffuse="{ink}">abyss/setting-{state}.png</{tagname}>'
@@ -186,12 +187,16 @@ def categories():
                     "<orientation>horizontal</orientation><itemgap>8</itemgap>" + motion(225), 3)
     # Kodi halves the alpha of a plain button when focus leaves the strip.
     # A toggle retains the selected texture while editing a setting.
-    line = 'border="12,0,12,5" colordiffuse="CB1Accent">abyss/category-line.png'
+    focus = "".join(
+        f'<include condition="{variant.palette_active(name)}">AbyssCategoryFocus{name}</include>'
+        for name in palettes.NAMES
+    )
+    line = 'border="12,0,12,5" colordiffuse="CB1Track">abyss/category-line.png'
     body += tab_type('<control type="togglebutton" id="10"><width min="74" max="470">auto</width><height>48</height>'
              '<font>abyss21</font><align>center</align><aligny>center</aligny><textoffsetx>16</textoffsetx>'
              '<textcolor>CB1Muted</textcolor><focusedcolor>CB1Accent</focusedcolor>'
              '<shadowcolor>00000000</shadowcolor><texturenofocus/><alttexturenofocus/>'
-             '<texturefocus border="11" colordiffuse="CB1Focus">abyss/corner.png</texturefocus>'
+             f'{focus}'
              f'<alttexturefocus {line}</alttexturefocus>'
              '<onclick>SetFocus(5)</onclick><altclick>SetFocus(5)</altclick>'
              '</control>')

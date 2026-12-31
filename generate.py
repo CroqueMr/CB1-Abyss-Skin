@@ -323,7 +323,7 @@ def build(base, dest):
     file = xml / "Includes.xml"
     includes = "".join(f'<include name="Abyss{key}">{body}</include>' for key, body in defs.items())
     includes += cinema.header_variables() + cinema.background_variable() + rails.history(playlists) + "".join(cinema.neighbors(p) for p in PAGES) + library.title_variable() + scene.variables()
-    includes += defs_font + palettes.header_colors() + customise.editor_variables()
+    includes += defs_font + palettes.header_colors() + palettes.category_focus() + customise.editor_variables()
     includes += favourites.variables() + media.variables()
     includes += layout.plot_variables(len(cinema.ROWS)) + seek_includes
     file.write_text(file.read_text(encoding="utf-8").replace("</includes>", includes + "</includes>"), encoding="utf-8")

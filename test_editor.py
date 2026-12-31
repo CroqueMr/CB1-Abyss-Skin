@@ -221,12 +221,24 @@ class PreviewTests(unittest.TestCase):
                 origin, dest, *_ = bar.targets[cid]
                 self.assertEqual(origin, dest)
 
-    def test_editor_focus_uses_the_mockup_mix_on_all_themes(self):
+    def test_editor_focus_uses_the_live_palette_and_meets_the_underline(self):
         tree = ET.fromstring("<vars>" + customise.editor_variables() + "</vars>")
-        for role in ("Surface", "Spot", "Rim"):
-            data = tree.findall(f'variable[@name="Editor{role}"]/value')
-            self.assertEqual(len(data), len(customise.NAMES))
-        self.assertEqual(tree.findtext('variable[@name="EditorSpot"]/value'), "FF1A3C5E")
+        surfaces = tree.findall('variable[@name="EditorSurface"]/value')
+        self.assertEqual(len(surfaces), len(customise.NAMES))
+        for cid in (90, 91):
+            colors = tree.findall(f'variable[@name="EditorFocus{cid}"]/value')
+            self.assertEqual(colors[0].get("condition"), f"Control.HasFocus({cid})")
+            self.assertEqual([v.text for v in colors], ["CB1FocusText", "CB1Text"])
+        strip = ET.fromstring("<strip>" + customise.chapter_strip() + "</strip>")
+        self.assertEqual(strip.findtext('.//control[@id="80"]/itemgap'), "18")
+        for cid in (202, 203, 204):
+            part = strip.find(f'.//control[@id="{cid}"]')
+            face = part.find('./control/texture[@colordiffuse="CB1Focus"]/..')
+            rule = part.find('./control/texture[@colordiffuse="CB1Track"]/..')
+            self.assertEqual(face.findtext("height"), rule.findtext("top"))
+            self.assertIn("Control.HasFocus(81)", face.findtext("visible"))
+            self.assertEqual(rule.findtext("height"), "3")
+            self.assertIsNone(rule.find("visible"))
 
     def test_only_the_focused_list_draws_the_selection(self):
         tree = ET.fromstring(customise.editor())

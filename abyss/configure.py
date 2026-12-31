@@ -164,11 +164,11 @@ class Ribbon:
         self.chapters = []
         left = 0.0
         for i in range(5):
-            right = left + main(get(31800 + i)) + 18
+            right = left + main(get(31800 + i)) + 32
             span = round(right) - round(left)
             window.getControl(81 + i).setWidth(span)
             self.chapters.append((round(left), span))
-            left = right + 32
+            left = right + 18
 
     def move(self, cid, end, ms=287, *, stretch=False, fresh=False, layer=None, now=None):
         if now is None:

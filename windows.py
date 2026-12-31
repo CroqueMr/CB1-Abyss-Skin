@@ -799,8 +799,8 @@ def confirmation(doc, button):
     item = button.find("definition/control")
     put(item, "textoffsetx", "0")
     put(item, "aligny", "center")
-    put(item, "textcolor", WHITE)
-    put(item, "focusedcolor", "CB1FocusText")
+    put(item, "textcolor", "CB1Text")
+    put(item, "focusedcolor", "CB1Accent")
     surface(item.find("texturefocus"), "CB1Focus")
     surface(item.find("texturenofocus"), "CB1Active")
 

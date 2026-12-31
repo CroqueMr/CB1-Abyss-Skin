@@ -17,6 +17,15 @@ def colors(name):
     return {a.get("name")[3:]: a.text for a in doc.findall("color") if a.get("name").startswith("CB1")}
 
 
+def category_focus():
+    # Cloned category buttons accept only static focus textures. Resolve
+    # their two-tone face when loading the skin, before Kodi clones them.
+    return "".join(
+        f'<include name="AbyssCategoryFocus{name}"><texturefocus border="12,0,12,0">'
+        f'abyss/category-{name}.png</texturefocus></include>' for name in NAMES
+    )
+
+
 def swatches(palette):
     if palette["Track"] == palette["Accent"]:
         return palette["Base"], palette["Active"], palette["Accent"]

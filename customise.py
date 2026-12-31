@@ -151,22 +151,21 @@ def editor_fonts():
 def editor_variables():
     import variant
 
-    def mix(first, second, weight):
-        # Match the artwork's sRGB color-mix at generation time.
-        pairs = zip(bytes.fromhex(first), bytes.fromhex(second))
-        return bytes(round(a * weight + b * (1 - weight)) for a, b in pairs).hex().upper()
-
-    fields = {"Surface": "", "Spot": "", "Rim": ""}
-    for name in NAMES:
-        palette = colors(name)
-        condition = variant.palette_active(name)
-        for key, value in (
-            ("Surface", f"abyss/ed-{name}.png"),
-            ("Spot", mix(palette["Focus"], palette["Active"], 0.67)),
-            ("Rim", mix(palette["Focus"], "FFFFFFFF", 0.79)),
-        ):
-            fields[key] += f'<value condition="{condition}">{value}</value>'
-    result = "".join(f'<variable name="Editor{k}">{v}</variable>' for k, v in fields.items())
+    surfaces = "".join(
+        f'<value condition="{variant.palette_active(name)}">abyss/ed-{name}.png</value>'
+        for name in NAMES
+    )
+    result = f'<variable name="EditorSurface">{surfaces}</variable>'
+    # Kodi keeps a focusedlayout on the last row after leaving a list.
+    for cid in (90, 91):
+        result += (
+            f'<variable name="EditorFocus{cid}"><value condition="Control.HasFocus({cid})">CB1FocusText</value>'
+            "<value>CB1Text</value></variable>"
+        )
+    result += (
+        '<variable name="EditorApplyLabel"><value condition="Control.HasFocus(93)">CB1Text</value>'
+        "<value>CB1Accent</value></variable>"
+    )
     for i in range(5):
         result += (
             f'<variable name="EditorLabel{i}"><value condition="{is_value("page", i)}">CB1Accent</value>'
@@ -177,7 +176,7 @@ def editor_variables():
 
 def chapter_strip():
     # The 49px hit box floats in a 63px lane. The rule sits on its baseline.
-    tabs = "<orientation>horizontal</orientation><itemgap>32</itemgap><measurebuttons>true</measurebuttons>"
+    tabs = "<orientation>horizontal</orientation><itemgap>18</itemgap><measurebuttons>true</measurebuttons>"
     for i in range(5):
         cid = 81 + i
         links = nav(81 + (i - 1) % 5, 81 + (i + 1) % 5, 94, 90)
@@ -201,14 +200,13 @@ def chapter_strip():
     # Both the focus surface and the 3px underline ride the same indicator.
     # Leaving the strip hides just the focus surface.
     on_strip = " | ".join(f"Control.HasFocus({cid})" for cid in range(81, 86))
-    cap = img("ed-r11", 0, 0, 22, 49, "$VAR[EditorRim]", on_strip, border=11)
-    cap += img("ed-r11", 1, 1, 20, 47, "$VAR[EditorSpot]", on_strip, border=10)
-    ends = [cap + img("colors/white.png", x, 53, 8, 3, "CB1Track") for x in (3, 11)]
-    fill = img("colors/white.png", 0, 0, 100, 49, "$VAR[EditorRim]", on_strip)
-    fill += img("colors/white.png", 0, 1, 100, 47, "$VAR[EditorSpot]", on_strip)
+    cap = img("ed-r11", 0, 0, 22, 53, "CB1Focus", on_strip, border=11)
+    cap += img("colors/white.png", 0, 40, 22, 13, "CB1Focus", on_strip)
+    ends = [cap + img("colors/white.png", x, 53, 11, 3, "CB1Track") for x in (0, 11)]
+    fill = img("colors/white.png", 0, 0, 100, 53, "CB1Focus", on_strip)
     fill += img("colors/white.png", 0, 53, 100, 3, "CB1Track")
-    bar = stretch_strip(202, 203, 56, 11, ends, fill, x=192)
-    return bar + control("grouplist", 192, 203, 1536, 49, tabs, 80)
+    bar = stretch_strip(202, 203, 56, 11, ends, fill, x=185)
+    return bar + control("grouplist", 185, 203, 1536, 49, tabs, 80)
 
 
 def to_chapter(direction):
@@ -246,10 +244,9 @@ def entry(focus, cid):
             (0, split - 1, art + " + " + is_value("column", 0)),
             (split + 4, 747 - split, art + " + " + is_value("column", 1)),
         ):
-            highlight = img("ed-r14", x, 4, w, 62, "$VAR[EditorRim]", border=14)
-            highlight += img("ed-r14", x + 1, 5, w - 2, 60, "$VAR[EditorSpot]", border=14)
+            highlight = img("ed-r14", x, 4, w, 62, "CB1Focus", border=14)
             row += group(highlight, focused + " + " + test, w=751, h=69)
-    color = "CB1FocusText" if focus else "CB1Text"
+    color = f"$VAR[EditorFocus{cid}]" if focus else "CB1Text"
     has_icon = "!String.IsEmpty(ListItem.Property(symbol))"
     value = "!String.IsEmpty(ListItem.Property(value))"
     row += img("$INFO[ListItem.Property(symbol)]", 20, 22, 25, 25, color if focus else "CB1Muted", has_icon)
@@ -286,10 +283,12 @@ def entry(focus, cid):
     row += img("Check", 695, 20, 25, 25, "CB1Track", flag("picked"))
     row += img("Lock", 592, 21, 23, 23, MUTED, flag("fixed"))
     row += label("$INFO[ListItem.Property(age)]", 374, 0, 181, 69, 19, color, "right")
-    for state, fill, thumb, offset in (("on", "CB1Track", "CB1Panel", 28), ("off", "FF39495F", "FFC4CBD5", 5)):
+    for state, fill, thumb, offset in (("on", "CB1Track", "CB1Panel", 28), ("off", "667D93AB", "CB1Muted", 5)):
         for anywhere, x in ((flag("move"), 575), ("!" + flag("move"), 679)):
             cond = flag("toggle", state) + " + " + anywhere
             row += img("ed-r14", x, 20, 52, 29, fill, cond, border=14)
+            if state == "off":
+                row += img("ed-r14", x + 1, 21, 50, 27, "CB1Base", cond, border=13)
             row += img("round", x + offset, 25, 19, 19, thumb, cond)
     for direction, x in (("Up", 661), ("Down", 710)):
         row += img("Chevron" + direction, x, 24, 21, 21, MUTED, flag(direction))
@@ -364,12 +363,12 @@ def editor():
             nav(187 - cid, 187 - cid, 90, 0) + to_chapter("ondown"),
             size=21,
             align="center",
-            color="CB1Accent" if cid == 94 else "CB1Text",
-            focus="FF111927",
+            color="$VAR[EditorApplyLabel]" if cid == 94 else "CB1Text",
+            focus="CB1Accent",
             extra="<textoffsetx>30</textoffsetx>",
         )
         button = button.replace("<width>auto", '<width min="128" max="245">auto')
-        for state, ink in (("focus", "FFEFF3F9"), ("nofocus", tint)):
+        for state, ink in (("focus", "CB1Focus"), ("nofocus", tint)):
             button = button.replace(
                 f"<texture{state}/>",
                 f'<texture{state} border="26" colordiffuse="{ink}">abyss/ed-r26.png</texture{state}>',

@@ -67,8 +67,21 @@ class Classic(unittest.TestCase):
         self.assertEqual(actions[-1], "ClearProperty(Abyss.ReturnSettings,home)")
         doc = ET.parse(self.skin / "xml/SettingsCategory.xml")
         tab = doc.find(".//control[@id='10']")
-        self.assertEqual(tab.findtext("texturefocus"), "abyss/corner.png")
+        includes = ET.parse(self.skin / "xml/Includes.xml")
+        for name in variant.PALETTES:
+            key = f"AbyssCategoryFocus{name}"
+            ref = tab.find(f"include[.='{key}']")
+            self.assertEqual(ref.get("condition"), variant.palette_active(name))
+            face = includes.find(f"include[@name='{key}']/texturefocus")
+            self.assertEqual(face.get("border"), "12,0,12,0")
+            self.assertEqual(face.text, f"abyss/category-{name}.png")
+            self.assertTrue((self.skin / "media" / face.text).is_file())
+        self.assertEqual(tab.find("alttexturefocus").get("colordiffuse"), "CB1Track")
         self.assertEqual(tab.findtext("alttexturefocus"), "abyss/category-line.png")
+        toggle = doc.find(".//control[@id='8']")
+        for suffix in ("focus", "nofocus"):
+            self.assertEqual(toggle.find("textureradioon" + suffix).get("colordiffuse"), "CB1Track")
+            self.assertEqual(toggle.find("textureradiooff" + suffix).get("colordiffuse"), "CB1Muted")
         for action in ("onclick", "altclick"):
             self.assertEqual(tab.findtext(action), "SetFocus(5)")
         rows = doc.find(".//control[@id='5']")
