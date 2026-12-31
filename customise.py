@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from layout import MUTED, btn, control, divider, group, img, label, motion, nav, tag, window
-from layout_preview import illustration, is_value, prop
+from layout_preview import illustration, is_value, prop, stretch_strip
 from palettes import NAMES, colors, swatches
 
 TEXT = """Layout|Disposition
@@ -134,10 +134,15 @@ def editor_fonts():
         ("Default", "NotoSans-Regular.ttf", f"![{latin} | {cjk}]"),
     ):
         style = "" if key == "Latin" else "<style>bold</style>"
+        title = "<aspect>0.95</aspect>" if key == "Latin" else ""
         faces = "".join(
-            f"<font><name>editor{size}</name><filename>{file}</filename><size>{size}</size>{style}</font>"
-            for size in (19, 21, 22, 23, 26, 39)
+            f"<font><name>editor{size}</name><filename>{file}</filename><size>{size}</size>{title if size == 39 else ''}{style}</font>"
+            for size in (14, 19, 21, 22, 23, 26, 39)
         )
+        # Approximate the mockup's -0.2 px tracking at 23 px for these
+        # labels only. Kodi does not support a per-label tracking override.
+        tracking = "<aspect>0.98</aspect>" if key == "Latin" else ""
+        faces += f"<font><name>editorChapter</name><filename>{file}</filename><size>23</size>{tracking}{style}</font>"
         defs += f'<include name="Editor{key}">{faces}</include>'
         uses += f'<include condition="{cond}">Editor{key}</include>'
     return defs, uses
@@ -163,18 +168,16 @@ def editor_variables():
             fields[key] += f'<value condition="{condition}">{value}</value>'
     result = "".join(f'<variable name="Editor{k}">{v}</variable>' for k, v in fields.items())
     for i in range(5):
-        for role, on, off in (("Label", "CB1Accent", "CB1Muted"), ("Rule", "CB1Track", "00FFFFFF")):
-            result += (
-                f'<variable name="Editor{role}{i}"><value condition="{is_value("page", i)}">{on}</value>'
-                f"<value>{off}</value></variable>"
-            )
+        result += (
+            f'<variable name="EditorLabel{i}"><value condition="{is_value("page", i)}">CB1Accent</value>'
+            "<value>CB1Muted</value></variable>"
+        )
     return result
 
 
 def chapter_strip():
-    # Size each target from its localized text. The 3px indicator and hit
-    # target share the same width, including after a locale switch.
-    tabs = "<orientation>horizontal</orientation><itemgap>32</itemgap>"
+    # The 49px hit box floats in a 63px lane. The rule sits on its baseline.
+    tabs = "<orientation>horizontal</orientation><itemgap>32</itemgap><measurebuttons>true</measurebuttons>"
     for i in range(5):
         cid = 81 + i
         links = nav(81 + (i - 1) % 5, 81 + (i + 1) % 5, 94, 90)
@@ -183,25 +186,33 @@ def chapter_strip():
             f"$LOCALIZE[{31800 + i}]",
             0,
             0,
-            "auto",
-            63,
+            160,
+            49,
             "",
             links,
             size=23,
             color=f"$VAR[EditorLabel{i}]",
             focus="CB1Accent",
-            extra="<textoffsetx>9</textoffsetx>",
+            align="center",
+            extra="<textoffsetx>0</textoffsetx>",
         )
-        tab = tab.replace("<width>auto", '<width min="1" max="415">auto')
-        tab = tab.replace(
-            "<texturefocus/>",
-            '<texturefocus border="11" colordiffuse="$VAR[EditorSpot]">abyss/ed-r11.png</texturefocus>',
-        )
-        tabs += tab.replace(
-            "<texturenofocus/>",
-            f'<texturenofocus border="5,0,5,3" colordiffuse="$VAR[EditorRule{i}]">abyss/ed-line.png</texturenofocus>',
-        )
-    return control("grouplist", 192, 196, 1536, 63, tabs, 80)
+        tabs += tab.replace("<font>abyss23</font>", "<font>editorChapter</font>")
+
+    # Both the focus surface and the 3px underline ride the same indicator.
+    # Leaving the strip hides just the focus surface.
+    on_strip = " | ".join(f"Control.HasFocus({cid})" for cid in range(81, 86))
+    cap = img("ed-r11", 0, 0, 22, 49, "$VAR[EditorRim]", on_strip, border=11)
+    cap += img("ed-r11", 1, 1, 20, 47, "$VAR[EditorSpot]", on_strip, border=10)
+    ends = [cap + img("colors/white.png", x, 53, 8, 3, "CB1Track") for x in (3, 11)]
+    fill = img("colors/white.png", 0, 0, 100, 49, "$VAR[EditorRim]", on_strip)
+    fill += img("colors/white.png", 0, 1, 100, 47, "$VAR[EditorSpot]", on_strip)
+    fill += img("colors/white.png", 0, 53, 100, 3, "CB1Track")
+    bar = stretch_strip(202, 203, 56, 11, ends, fill, x=192)
+    return bar + control("grouplist", 192, 203, 1536, 49, tabs, 80)
+
+
+def to_chapter(direction):
+    return "".join(f'<{direction} condition="{is_value("page", i)}">{81 + i}</{direction}>' for i in range(5))
 
 
 def lists():
@@ -209,9 +220,11 @@ def lists():
     appearance = motion(180) + "<orientation>vertical</orientation><preloaditems>3</preloaditems>"
     upper = appearance + entry(False, 90) + entry(True, 90)
     lower = appearance + entry(False, 91) + entry(True, 91)
-    links = f'<onup>81</onup><ondown condition="{split}">91</ondown><ondown condition="!{split}">94</ondown>'
+    links = (
+        to_chapter("onup") + f'<ondown condition="{split}">91</ondown><ondown condition="!{split}">94</ondown>'
+    )
     body = control("list", 199, 296, 752, 553, links + upper, 90)
-    body += label("$LOCALIZE[31063]", 217, 446, 710, 46, 19, "CB1Muted", test=split)
+    body += label("$LOCALIZE[31063]", 217, 444, 710, 46, 19, "CB1Muted", test=split)
     body += control("list", 199, 492, 752, 346, tag("visible", split) + nav(0, 0, 90, 94) + lower, 91)
     body += img("ChevronDown", 562, 852, 22, 22, MUTED, "Container(90).HasNext")
     body += img("ChevronUp", 562, 267, 22, 22, MUTED, "Container(90).HasPrevious")
@@ -248,7 +261,7 @@ def entry(focus, cid):
         (has_icon + " + !" + value, 61, 584),
         ("!" + has_icon + " + !" + flag("move"), 19, 629),
     ):
-        row += label("$INFO[ListItem.Label]", x, 0, width, 69, 23, color, test=check)
+        row += label("$INFO[ListItem.Label]", x, -2, width, 69, 23, color, test=check)
     row += img("colors/white.png", split, 21, 1, 27, "25FFFFFF", art)
     for col, field, x, w, cond in (
         (0, "value", split - 217, 211, art),
@@ -256,7 +269,7 @@ def entry(focus, cid):
         (0, "value", 465, 280, "!" + art),
     ):
         val = f"$INFO[ListItem.Property({field})]"
-        row += label(val, x + 2, 0, w - 44, 69, 21, color if focus else "CB1Muted", "right", cond)
+        row += label(val, x + 2, -1, w - 44, 69, 21, color if focus else "CB1Muted", "right", cond)
         row += img(
             "ChevronDown",
             x + w - 33,
@@ -313,7 +326,7 @@ def editor():
     bg = img("$INFO[Window(Home).Property(Abyss.DrawerArt)]", 0, 0, 1920, 1080)
     bg += img("colors/white.png", 0, 0, 1920, 1080, "7501060E")
     body = img("$VAR[EditorSurface]", 0, 0, 1920, 1080)
-    body += label("$LOCALIZE[31705]", 199, 116, 950, 72, 39, "CB1Text")
+    body += label("$LOCALIZE[31705]", 199, 115, 950, 72, 39, "CB1Text")
     name = "<orientation>horizontal</orientation><align>right</align><itemgap>11</itemgap>"
     name += img("ed-user", 0, 0, 23, 60, "CB1Muted", aspect="keep")
     name += label("$INFO[System.ProfileName]", 0, 0, "auto", 60, 22, "CB1Muted").replace(
@@ -348,7 +361,7 @@ def editor():
             "auto",
             53,
             "",
-            nav(187 - cid, 187 - cid, 90, 81),
+            nav(187 - cid, 187 - cid, 90, 0) + to_chapter("ondown"),
             size=21,
             align="center",
             color="CB1Accent" if cid == 94 else "CB1Text",
@@ -370,6 +383,6 @@ def editor():
         '<effect type="fade" start="22" end="100" time="173"/></animation>'
         '<animation effect="fade" condition="!Skin.HasSetting(Abyss.Reduce)" start="100" end="0" time="154">WindowClose</animation>'
     )
-    for size in (19, 21, 22, 23, 26, 39):
+    for size in (14, 19, 21, 22, 23, 26, 39):
         body = body.replace(f"<font>abyss{size}</font>", f"<font>editor{size}</font>")
     return window(81, bg + group(effects + body))

@@ -130,11 +130,75 @@ class PreviewTests(unittest.TestCase):
         dlg.setFocusId.assert_called_with(90)
         dlg.sections.addItems.assert_called_once()
 
-    def test_long_titles_use_an_icon_only_in_the_miniature(self):
-        with patch.dict(sys.modules, {"excerpt": excerpt}):
-            self.assertEqual(self.module.preview_tab("Home", "Home"), ("Home", ""))
-            self.assertEqual(self.module.preview_tab("Home", "Schermata principale"), ("", "abyss/House.png"))
-            self.assertEqual(self.module.preview_tab("Shows", "Émissions de télévision"), ("", "abyss/Tv.png"))
+    def test_miniature_measures_titles_before_compacting_them(self):
+        names = {"Home": "Home", "Movies": "Movies", "Shows": "TV shows", "TV": "TV", "DVR": "DVR"}
+        widths = {"Home": 64, "Movies": 72, "Shows": 88, "TV": 43, "DVR": 53}
+        tabs = self.module.preview_tabs(list(names), names, False, widths)
+        self.assertGreater(tabs["Shows"][2], tabs["Movies"][2])
+        self.assertLess(tabs["TV"][2], tabs["Home"][2])
+        names["Home"] = "Schermata principale"
+        widths["Home"] = 164
+        full = self.module.preview_tabs(list(names)[:3], names, False, widths)
+        self.assertEqual(full["Home"][0], names["Home"])
+        compact = self.module.preview_tabs(list(names)[:3], names, True, widths)
+        self.assertLessEqual(sum(t[2] for t in compact.values()), 282)
+        self.assertEqual(compact["Home"][1], "abyss/House.png")
+
+    def test_tab_arrows_change_pages_without_stealing_focus(self):
+        dlg = self.dialog
+        dlg.entries, dlg.choice, dlg.page = [], None, 0
+        dlg.show_page = Mock()
+        dlg.onFocus(82)
+        dlg.show_page.assert_called_once_with(1, enter=False)
+        dlg.setFocusId = Mock()
+        dlg.page = 1
+        dlg.onClick(82)
+        dlg.setFocusId.assert_called_once_with(90)
+
+    def test_strips_move_only_on_new_targets_and_preserve_end_caps(self):
+        dlg = self.dialog
+        controls = {cid: Mock() for cid in [*range(81, 86), *range(210, 213), *range(310, 313)]}
+        dlg.setProperty = Mock()
+        dlg.names = {"TV": "TV"}
+        dlg.getControl = controls.__getitem__
+        self.module.xbmc.getCondVisibility.return_value = False
+        measure = iter([121.4, 268.5, 252.5, 118.3, 193.4])
+        with patch.object(self.module, "text_metrics", return_value=(lambda s: next(measure), len)):
+            bar = self.module.Ribbon(dlg)
+        self.assertEqual([x for x, _ in bar.chapters], [0, 171, 490, 792, 961])
+        for i, (_, width) in enumerate(bar.chapters):
+            controls[81 + i].setWidth.assert_called_once_with(width)
+        bar.pill(210, 50, 180, 36)
+        bar.pill(210, 50, 180, 36)
+        for cid in range(210, 213):
+            controls[cid].setAnimations.assert_called_once()
+        bar.pill(210, 30, 220, 36)
+        self.assertEqual([bar.targets[c][1] for c in range(210, 213)], [30, 184, 184])
+        dlg.setProperty.assert_called_with("strip210", "1")
+        self.assertEqual(len({bar.targets[c][2] for c in range(210, 213)}), 1)
+        self.assertIn("effect=zoom", controls[311].setAnimations.call_args.args[0][0][1])
+        self.assertIn("effect=slide", controls[312].setAnimations.call_args.args[0][0][1])
+
+    def test_interrupted_strip_starts_where_the_previous_one_was_painted(self):
+        dlg = self.dialog
+        dlg.getControl = Mock()
+        dlg.setProperty = Mock()
+        dlg.names = {}
+        with patch.object(self.module, "text_metrics", return_value=(lambda s: 100, len)):
+            bar = self.module.Ribbon(dlg)
+        bar.reduced = False
+        with patch.object(self.module, "monotonic", side_effect=[1.0, 2.0, 2.11, 3.0]):
+            bar.pill(202, 0, 140, 22, 220)
+            bar.pill(202, 172, 280, 22, 220)
+            bar.pill(202, 0, 140, 22, 220)
+            self.assertAlmostEqual(bar.targets[202][0], 86)
+            self.assertAlmostEqual(bar.targets[203][0], 188)
+            self.assertEqual(bar.targets[203], bar.targets[204])
+            bar.reduced = True
+            bar.pill(202, 172, 280, 22, 220)
+            for cid in (202, 203, 204):
+                origin, dest, *_ = bar.targets[cid]
+                self.assertEqual(origin, dest)
 
     def test_editor_focus_uses_the_mockup_mix_on_all_themes(self):
         tree = ET.fromstring("<vars>" + customise.editor_variables() + "</vars>")
@@ -152,7 +216,7 @@ class PreviewTests(unittest.TestCase):
             for visible in focus.findall('./control[@type="group"]/visible'):
                 self.assertIn(f"Control.HasFocus({cid})", visible.text)
         for cid in range(81, 86):
-            self.assertEqual(tree.findtext(f'.//control[@id="{cid}"]/width'), "auto")
+            self.assertEqual(tree.findtext(f'.//control[@id="{cid}"]/height'), "49")
 
     def test_choice_rebuild_restores_focus_after_selection(self):
         dlg = self.dialog
@@ -171,9 +235,7 @@ class PreviewTests(unittest.TestCase):
         dlg.setFocusId = lambda cid: events.append(("focus", cid))
         dlg.preview = Mock()
         dlg.render(1)
-        self.assertEqual(
-            events, [("fill", 0), ("fill", 1), "reset", ("bind", 2), ("select", 1), ("focus", 90)]
-        )
+        self.assertEqual(events, [("fill", 0), ("fill", 1), "reset", ("bind", 2), ("select", 1), ("focus", 90)])
 
     def test_move_does_not_read_old_selection_after_async_select(self):
         dlg = self.dialog

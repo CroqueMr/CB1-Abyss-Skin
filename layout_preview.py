@@ -108,31 +108,60 @@ def backdrop():
     return result
 
 
+def stretch_strip(cid, top, height, radius, ends, centre, x=0):
+    # Kodi scales groups around the parent origin. The inset must sit
+    # outside the zoom so the two ends keep their radius at every width.
+    # Prepare the inactive copy, then reveal all three pieces at the same
+    # frame boundary. Kodi can paint between Python setAnimations calls.
+    def layer(index):
+        base = cid + index * 100
+        inner = group(centre, w=100, h=height, cid=base + 1)
+        right = group(ends[1], w=radius * 2, h=height, cid=base + 2)
+        strip = group(ends[0] + right + group(inner, x=radius, w=100, h=height), w=712, h=height, cid=base)
+        return group(strip, is_value(f"strip{cid}", index), x=x, y=top, w=712, h=height)
+
+    return layer(0) + layer(1)
+
+
+def fluid_pill(cid, top, height, ink):
+    cap = img("round", 0, 0, height, height, ink)
+    return stretch_strip(cid, top, height, height // 2, (cap, cap), img(PLAIN, 0, 0, 100, height, ink))
+
+
 def navigation():
     out = ""
     for i, icon in enumerate(("Menu", "Search")):
-        out += img("round", 19 + i * 35, 17, 29, 29, "4A030811") + img(icon, 26 + i * 35, 24, 15, 15, WHITE)
-    out += capsule(606, 18, 82, 26, "8807101E")
-    out += label("$INFO[System.Time]", 609, 16, 76, 30, 15, WHITE, "center")
-    out += capsule(502, 18, 99, 26, "8807101E", is_value("name"))
-    out += label("$INFO[System.ProfileName]", 507, 16, 89, 30, 15, WHITE, "center", is_value("name"))
-    # Always centre the actual number of tabs, even if only one is enabled.
-    for n in range(1, 6):
-        x = (704 - n * 96) // 2
-        out += capsule(x - 4, 14, n * 96 + 8, 34, "E809182B", is_value("nTabs", n))
-    offset = glide("tabMargin", 5, 48, 0)
-    pills = capsule(0, 1, 96, 26, WHITE) + glide("highlight", 5, 96, 0)
-    tabs = group(pills, w=96, h=28)
-    for i in range(6):
-        key = f"nav{i}"
-        active = is_value("selected", i)
-        words = "".join(
-            label("[B]" + prop(key) + "[/B]", 3, -1, 90, 30, 15, color, "center", test)
-            + img(prop(key + "Icon"), 39, 5, 18, 18, color, test)
-            for test, color in ((active, "FF10131A"), ("!" + active, WHITE))
+        out += img("round", 21 + i * 31, 22, 24, 24, "23FFFFFF") + img(icon, 26 + i * 31, 27, 14, 14, WHITE)
+    out += capsule(616, 20, 75, 26, "B0122540")
+    out += label("$INFO[System.Time]", 617, 18, 73, 30, 14, WHITE, "center")
+    out += capsule(506, 20, 103, 26, "B0122540", is_value("name"))
+    out += label("$INFO[System.ProfileName]", 510, 18, 95, 30, 14, WHITE, "center", is_value("name"))
+    out += fluid_pill(210, 16, 36, "FF102036")
+    out += fluid_pill(214, 19, 30, "FFFBFBFB")
+    for slot in range(6):
+        key = f"nav{slot}"
+        active = is_value("selected", slot)
+        # Hand off text contrast as the pill crosses the gap. A regular
+        # conditional colour would darken the destination a frame too early.
+        words = ""
+        for test, color in ((active, "FF0A101A"), ("!" + active, WHITE)):
+            face = label(prop(key), 0, 0, 174, 30, 14, color, "center")
+            face += img(prop(key + "Icon"), 78, 6, 18, 18, color)
+            handoff = "".join(
+                f'<animation effect="fade" start="{a}" end="{b}" delay="136" time="1" '
+                f'condition="{MOTION}" reversible="false">{event}</animation>'
+                for event, a, b in (("Visible", 0, 100), ("Hidden", 100, 0))
+            )
+            words += group(face + handoff, test, w=174, h=30)
+        # Wait until the adjacent title has cleared the new slot.
+        out += group(
+            group(words + appear(185, 0, 0), is_value(key + "On"), w=174, h=30),
+            y=19,
+            w=174,
+            h=30,
+            cid=220 + slot,
         )
-        tabs += group(words + appear(35, 0, 4) + glide(key + "Pos", 5, 96, 0), is_value(key + "On"), w=96, h=28)
-    return out + group(tabs + offset, x=116, y=17, w=480, h=28)
+    return out
 
 
 def cards(count, idx, h, *, live="", progress=False):

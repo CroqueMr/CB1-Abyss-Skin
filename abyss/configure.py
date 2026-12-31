@@ -2,6 +2,10 @@
 """Profile-local draft for the Kodi layout editor. No writes during previews."""
 
 from copy import deepcopy
+from math import cos, pi
+from pathlib import Path
+from time import monotonic
+from weakref import proxy
 
 import xbmc
 import xbmcgui
@@ -76,7 +80,13 @@ def options(read):
 
 SOUNDS = (34123, 34121, 34122)
 PACKS = {"resource.uisounds.ink": "Ink", "resource.uisounds.kodi": "Kodi"}
-ICONS = {"Home": "House", "Movies": "ed-movie", "Shows": "Tv", "Favourites": "Heart", "Sets": "ed-collection"}
+ICONS = {
+    "Home": "House",
+    "Movies": "ed-movie",
+    "Shows": "ed-series",
+    "Favourites": "Heart",
+    "Sets": "ed-collection",
+}
 
 
 # Only the small illustration has fixed tab widths. Keep the actual list
@@ -95,12 +105,123 @@ PREVIEW_ICONS = {
 }
 
 
-def preview_tab(key, title):
+def text_metrics():
+    # Match the browser's fractional advances with the same bundled face.
+    # Measure once per dialog, never while a strip is moving.
     from excerpt import advance
 
-    if advance(title, 15) > 74 and key in PREVIEW_ICONS:
-        return "", f"abyss/{PREVIEW_ICONS[key]}.png"
-    return title, ""
+    lang = xbmc.getLanguage(xbmc.ISO_639_1)
+    if lang in ("en", "fr", "es", "de", "nl", "it", "pt"):
+        try:
+            from PIL import ImageFont
+
+            path = str(Path(__file__).parent / "fonts/AbyssTabs.ttf")
+            # FreeType BASIC rounds each glyph on LibreELEC. Oversample
+            # advances only, keeping the view independent of output DPI.
+            scale = 16
+            main = ImageFont.truetype(path, 23 * scale)
+            mini = ImageFont.truetype(path, int(13.5 * scale))
+            tracking = 0.25 if main.layout_engine == 0 else 0.2
+            return (
+                lambda s: main.getlength(s) / scale - tracking * len(s),
+                lambda s: mini.getlength(s) / scale,
+            )
+        except (ImportError, OSError):
+            pass
+    if lang in ("zh", "ja", "ko"):
+        return (lambda s: len(s) * 24, lambda s: len(s) * 15)
+    return (lambda s: advance(s, 23) * 1.08, lambda s: advance(s, 14) * 1.08)
+
+
+def preview_tabs(shown, names, profile, widths):
+    """Match the mockup's 13.5px type, 13px insets and centred 3px glass rim."""
+    tabs = {}
+    for key in shown:
+        title = names[key]
+        tabs[key] = (title, "", widths[key])
+    limit = 282 if profile else 496
+    # Compact only the actual overflow. The clock and the optional account
+    # always retain their own space, even with long translated labels.
+    for key in sorted(tabs, key=lambda k: -tabs[k][2]):
+        width = tabs[key][2]
+        if width <= 190 and sum(t[2] for t in tabs.values()) <= limit:
+            break
+        if key in PREVIEW_ICONS and width > 44:
+            tabs[key] = ("", f"abyss/{PREVIEW_ICONS[key]}.png", 44)
+    return tabs
+
+
+class Ribbon:
+    """Issue a single native transition per changed edge, never poll the GUI."""
+
+    def __init__(self, window):
+        self.window = proxy(window)
+        self.targets = {}
+        self.layers = {}
+        self.reduced = has("Abyss.Reduce")
+        main, mini = text_metrics()
+        self.widths = {k: max(42, round(mini(s)) + 26) for k, s in window.names.items()}
+        self.chapters = []
+        left = 0.0
+        for i in range(5):
+            right = left + main(get(31800 + i)) + 18
+            span = round(right) - round(left)
+            window.getControl(81 + i).setWidth(span)
+            self.chapters.append((round(left), span))
+            left = right + 32
+
+    def move(self, cid, end, ms=287, *, stretch=False, fresh=False, layer=None, now=None):
+        if now is None:
+            now = monotonic()
+        old = self.targets.get(cid)
+        if old and old[1] == end and not fresh and layer is None:
+            return
+        start = end
+        if old and not fresh and not self.reduced:
+            origin, dest, began, duration = old
+            elapsed = min(1.0, (now - began) * 1000 / duration)
+            start = dest + (origin - dest) * (1 + cos(pi * elapsed)) / 2
+        self.targets[cid] = (start, end, now, ms)
+        effect, y = ("zoom", 100) if stretch else ("slide", 0)
+        attrs = (
+            f"effect={effect} start={start:.2f},{y} end={end},{y} center=0,0 "
+            f"time={ms if start != end else 1} tween=sine easing=inout condition=true"
+        )
+        target = cid if layer is None else cid + 100 * layer
+        self.window.getControl(target).setAnimations([("Conditional", attrs)])
+
+    def pill(self, cid, left, span, ends, ms=287):
+        width = span - ends
+        if cid in self.layers and self.targets[cid][1] == left and self.targets[cid + 1][1] == width:
+            return
+        layer = 1 - self.layers.get(cid, 1)
+        now = monotonic()
+        self.move(cid, left, ms, layer=layer, now=now)
+        self.move(cid + 1, width, ms, stretch=True, layer=layer, now=now)
+        self.move(cid + 2, width, ms, layer=layer, now=now)
+        self.layers[cid] = layer
+        self.window.setProperty(f"strip{cid}", str(layer))
+
+    def chapter(self, page):
+        left, span = self.chapters[page]
+        self.pill(202, left, span, 22, 220)
+
+    def draw(self, shown, selected, profile):
+        dlg = self.window
+        tabs = preview_tabs(shown, dlg.names, profile, self.widths)
+        width = sum(t[2] for t in tabs.values())
+        x = 356 - width // 2
+        self.pill(210, x - 3, width + 6, 36)
+        new = set(shown).difference(dlg.owners["nav"])
+        slots = dlg.bind("nav", shown, selected)
+        for k, (title, icon, size) in tabs.items():
+            slot = slots[k]
+            if k == selected:
+                self.pill(214, x, size, 30)
+            self.move(220 + slot, x + size // 2 - 87, fresh=k in new)
+            dlg.put(f"nav{slot}", title)
+            dlg.put(f"nav{slot}Icon", icon)
+            x += size
 
 
 class Editor(xbmcgui.WindowXMLDialog):
@@ -126,12 +247,13 @@ class Editor(xbmcgui.WindowXMLDialog):
         self.rows = self.getControl(90)
         self.sections = self.getControl(91)
         self.names = {k: n for k, n, _ in self.data["tabs"]}
+        self.ribbon = Ribbon(self)
         self.show_page(0)
 
     def layout(self):
         d = self.data
         yield ("main", get(31805), "House", self.names[d["main"]])
-        yield ("home", get(31806), "Rows3", "", "", self.shown("Home"))
+        yield ("home", get(31806), "ed-sidebar", "", "", self.shown("Home"))
         for p in PAGES:
             mode = d["view"][p]
             art = get(31811 + ART.index(d["art"][p])) if mode in MODES[2:] else ""
@@ -200,7 +322,7 @@ class Editor(xbmcgui.WindowXMLDialog):
             return 2 + self.sections.getSelectedPosition()
         return self.rows.getSelectedPosition()
 
-    def render(self, pos, *, reload=True, previous=None):
+    def render(self, pos, *, reload=True, previous=None, enter=True):
         self.last_preview = None
         self.entries = list(self.items())
         pos = max(0, min(pos, len(self.entries) - 1))
@@ -230,18 +352,19 @@ class Editor(xbmcgui.WindowXMLDialog):
                 self.fill(self.rows.getListItem(i), i)
         if reload or target.getSelectedPosition() != local:
             target.selectItem(local)
-        if reload or self.getFocusId() != cid:
+        if enter and (reload or self.getFocusId() != cid):
             self.setFocusId(cid)
         self.preview(pos)
 
-    def show_page(self, page):
+    def show_page(self, page, enter=True):
         self.page = page
         self.column = 0
         self.choice = None
         if self.section not in self.scopes():
             self.section = next(iter(self.scopes()), "Home")
         self.setProperty("page", str(page))
-        self.render(self.positions[page])
+        self.ribbon.chapter(page)
+        self.render(self.positions[page], enter=enter)
 
     def put(self, name, value):
         # Crossing the Python / GUI boundary takes Kodi's graphics lock.
@@ -267,7 +390,8 @@ class Editor(xbmcgui.WindowXMLDialog):
             if k not in owners:
                 owners[k] = free.pop(0)
             prefix = name + str(owners[k])
-            self.put(prefix + "Pos", pos)
+            if name == "line":
+                self.put(prefix + "Pos", pos)
             self.put(prefix + "On", 1)
         self.put("selected" if name == "nav" else "rowSelected", owners.get(selected, -1))
         return owners
@@ -331,16 +455,16 @@ class Editor(xbmcgui.WindowXMLDialog):
             tabs = [p] + [t for t in tabs if t != p and not (src == "home" and t == "Home")]
         count = min(len(tabs), 3 if d["name"] else 5)
         selected = src if self.page == 1 else p
-        at = tabs.index(selected) if selected in tabs else 0
+        # When hiding a tab keep the viewport centred at their
+        # insertion point rather than jumping back to Home.
+        if self.page == 1 and selected not in tabs:
+            at = sum(on for key, _, on in d["tabs"][:pos])
+        else:
+            at = tabs.index(selected) if selected in tabs else 0
         start = max(0, min(len(tabs) - count, at - count // 2))
         shown = tabs[start : start + count]
         self.put("nTabs", count)
-        self.put("tabMargin", 5 - count)
-        self.put("highlight", at - start)
-        for k, slot in self.bind("nav", shown, tabs[at]).items():
-            caption, icon = preview_tab(k, self.names[k])
-            self.put(f"nav{slot}", caption)
-            self.put(f"nav{slot}Icon", icon)
+        self.ribbon.draw(shown, tabs[min(at, len(tabs) - 1)], d["name"])
 
         status = self.names[p]
         if self.page == 0 and src in PAGES:
@@ -514,7 +638,10 @@ class Editor(xbmcgui.WindowXMLDialog):
 
     def onClick(self, cid):
         if 81 <= cid <= 85:
-            self.show_page(cid - 81)
+            if self.page != cid - 81 or self.choice:
+                self.show_page(cid - 81)
+            else:
+                self.setFocusId(91 if self.page == 0 and self.positions[0] >= 2 else 90)
         elif cid in (90, 91):
             self.activate()
         elif cid == 93:
@@ -527,7 +654,11 @@ class Editor(xbmcgui.WindowXMLDialog):
             self.close()
 
     def onFocus(self, cid):
-        if getattr(self, "started", False) and cid in (90, 91) and hasattr(self, "entries"):
+        if not hasattr(self, "entries"):
+            return
+        if 81 <= cid <= 85 and self.page != cid - 81:
+            self.show_page(cid - 81, enter=False)
+        elif cid in (90, 91):
             self.preview()
 
     def onAction(self, action):
@@ -556,8 +687,6 @@ class Editor(xbmcgui.WindowXMLDialog):
                 elif self.page == 0 and len(self.entries[pos]) == 5:
                     self.column = code - 1
             self.preview()
-        elif focus == 81 and code == 3 and self.page:
-            self.setFocusId(81 + self.page)
 
 
 def open_editor(read, save, store, root):
