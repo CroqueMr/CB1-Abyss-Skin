@@ -144,19 +144,30 @@ def bindings(choices, preference):
 
 
 class Shelves:
-    ACTIVITY_ROWS = ((5100, "Resume", "Movies"), (5101, "Episodes", "TVShows"))
+    # Control IDs are local to the visible window. The same IDs in a
+    # favourites shelf must never be treated as Home's episode containers.
+    PAGES = {10000: "", 11141: "Movies", 11142: "Shows"}
+    ROWS = {"": ((5100, "Resume", ("Movies", "Episodes")), (5101, "Episodes", ("TVShows", "Episodes"))),
+            "Movies": ((5100, "Resume", ("Movies",)),),
+            "Shows": ((5100, "Resume", ("Episodes",)), (5101, "Episodes", ("TVShows", "Episodes")))}
 
     def __init__(self, home):
         self.home = home
-        self.refresh = 0
+        self.invalidate()
         self.selected = None
         self.rows = []
         self.ready = 0
         self.pending = {}
-        for _, row, _ in self.ACTIVITY_ROWS:
-            key = f"Abyss.{row}Reload"
-            if home.getProperty(key):
-                home.clearProperty(key)
+        self.page = ""
+        for page, rows in self.ROWS.items():
+            for _, row, _ in rows:
+                key = f"Abyss.{page}{row}Reload"
+                if home.getProperty(key):
+                    home.clearProperty(key)
+
+    def invalidate(self, when=0):
+        self.refresh = when
+        self.refresh_pages = {"Movies": when, "Shows": when}
 
     def refill(self):
         import xbmc
@@ -172,23 +183,21 @@ class Shelves:
                 found[kind] = bool(result.get(kind.lower()))
             return found[kind]
 
-        for cid, row, kind in self.ACTIVITY_ROWS:
-            if xbmc.getCondVisibility(f"Skin.HasSetting(Abyss.Row{row}) | Control.IsVisible({cid + 300})"
+        for cid, row, kinds in self.ROWS[self.page]:
+            hidden = f"Skin.HasSetting(Abyss.{self.page}Row{row})"
+            if xbmc.getCondVisibility(f"{hidden} | Control.IsVisible({cid + 300})"
                                       f" | Container({cid}).IsUpdating | Integer.IsGreater(Container({cid}).NumItems,0)"):
                 continue
-            if in_progress(kind) or in_progress("Episodes"):
-                key = f"Abyss.{row}Reload"
+            if any(in_progress(kind) for kind in kinds):
+                key = f"Abyss.{self.page}{row}Reload"
                 self.home.setProperty(key, "detach")
-                self.pending[key] = (cid, row)
+                self.pending[key] = (cid, hidden)
 
     def reconnect(self):
         import xbmc
 
-        for key, (cid, row) in list(self.pending.items()):
-            if (self.home.getProperty(key) == "detach"
-                    and not xbmc.getCondVisibility(f"Skin.HasSetting(Abyss.Row{row})")):
-                # The hidden group must process its empty source before
-                # restoring the native playlist or episode directory.
+        for key, (cid, hidden) in list(self.pending.items()):
+            if self.home.getProperty(key) == "detach" and not xbmc.getCondVisibility(hidden):
                 if xbmc.getCondVisibility(f"Control.IsVisible({cid + 300})"):
                     self.home.setProperty(key, "attach")
             else:
@@ -219,9 +228,30 @@ class Shelves:
         self.selected = None
         self.refresh = float("inf")
 
-    def update(self, first):
+    def update(self, first, window=10000):
+        page = self.PAGES.get(window)
+        if page != self.page:
+            for key in self.pending:
+                self.home.clearProperty(key)
+            if self.pending and self.page is not None:
+                if self.page:
+                    self.refresh_pages[self.page] = 0
+                else:
+                    self.refresh = 0
+            self.pending.clear()
+            self.page = page
+        if page is None:
+            return
         if self.pending:
             self.reconnect()
+        if page:
+            if time.monotonic() >= self.refresh_pages[page]:
+                try:
+                    self.refill()
+                    self.refresh_pages[page] = float("inf")
+                except (ValueError, RuntimeError):
+                    self.refresh_pages[page] = time.monotonic() + 5
+            return
         if time.monotonic() >= self.refresh:
             self.reload()
         selected = self.home.getProperty("Abyss.Row")

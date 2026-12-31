@@ -33,7 +33,7 @@ def providers(page):
     series = "videodb://tvshows/titles/"
     paths = dict(
         Resume="$VAR[AbyssResumeSeries]" if page == "Shows" else "$VAR[AbyssResumeFilms]",
-        Episodes="plugin://skin.abyss/next/",
+        Episodes="$VAR[AbyssShowsEpisodesURL]",
         Shows="special://skin/playlists/abyss_recent_shows.xsp",
         Movies="special://skin/playlists/abyss_collected.xsp" if page == "Sets" else movies,
         All={"Sets": "videodb://movies/sets/", "Shows": series}.get(page, movies),
@@ -52,6 +52,9 @@ def history(playlists):
     for kind, filename in (("Films", "inprogress_movies"), ("Series", "abyss_resume_episodes")):
         name = f"AbyssResume{kind}"
         out += f'<variable name="{name}">'
+        page = "Shows" if kind == "Series" else "Movies"
+        out += (f'<value condition="Skin.HasSetting(Abyss.{page}RowResume) | '
+                f'String.IsEqual(Window(Home).Property(Abyss.{page}ResumeReload),detach)"></value>')
         for weeks in WEEKS:
             path = filename
             if weeks:

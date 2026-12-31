@@ -548,7 +548,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
         refresh = home.getProperty("Abyss.RefreshGenres")
         if refresh:
             home.clearProperty("Abyss.RefreshGenres")
-            monitor.genres.refresh = 0
+            monitor.genres.invalidate()
         # Hidden buttons on a new page only expose their minimum width.
         # Measure the full strip once and keep its geometry across windows.
         reflow = refresh or home.getProperty("Abyss.Reflow")
@@ -659,7 +659,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                 if slot in ("1", "2", "3", "4", "5", "6", "7") and home.getProperty("Abyss.HomeSlot") != slot:
                     home.setProperty("Abyss.HomeSlot", slot)
             publish(home, "Home", plot)
-            monitor.genres.update(first_genre)
+            monitor.genres.update(first_genre, window)
         # Never use the selected item's fanart as a substitute for the
         # library background, even while the home window is fading out.
         prop = SURFACES[window]
@@ -714,7 +714,7 @@ def run(library, first_genre, tab_order):
         def onNotification(self, sender, method, data):
             if method in ("VideoLibrary.OnScanFinished", "VideoLibrary.OnCleanFinished",
                           "VideoLibrary.OnUpdate", "VideoLibrary.OnRemove"):
-                self.genres.refresh = time.monotonic() + 1
+                self.genres.invalidate(time.monotonic() + 1)
 
     home = xbmcgui.Window(10000)
     if home.getProperty("Abyss.Worker"):

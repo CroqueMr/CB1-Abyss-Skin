@@ -102,6 +102,46 @@ class HomeEpisodes(unittest.TestCase):
             shelves.refill()
             query.assert_not_called()
 
+    def test_first_sync_is_isolated_across_rail_windows(self):
+        props = {}
+        home, xbmc = Mock(), Mock()
+        home.getProperty.side_effect = lambda key: props.get(key, "")
+        home.setProperty.side_effect = props.__setitem__
+        home.clearProperty.side_effect = props.pop
+        shelves = genres.Shelves(home)
+        xbmc.getCondVisibility.return_value = False
+        xbmc.getInfoLabel.return_value = ""
+        with patch.dict(sys.modules, {"xbmc": xbmc}), patch.object(genres, "_query") as query, \
+                patch.object(genres, "discover", return_value={}):
+            query.return_value = {"episodes": [episode(1, 2, position=120)]}
+            shelves.update(5108, 11142)
+            self.assertEqual(set(props), {"Abyss.ShowsResumeReload", "Abyss.ShowsEpisodesReload"})
+            query.reset_mock()
+            shelves.update(5108, 11143)
+            shelves.update(5108, 11144)
+            query.assert_not_called()
+            self.assertFalse(props)
+            shelves.update(5108, 10000)
+            self.assertEqual(set(props), {"Abyss.ResumeReload", "Abyss.EpisodesReload"})
+            shelves.update(5108, 11141)
+            self.assertFalse(props)
+            self.assertEqual(query.call_args.args[0], "VideoLibrary.GetMovies")
+            shelves.update(5108, 11142)
+            self.assertIn("Abyss.ShowsEpisodesReload", props)
+            shelves.invalidate()
+            xbmc.getCondVisibility.return_value = True
+            shelves.update(5108, 11142)
+            self.assertFalse(props)
+
+    def test_mixed_home_uses_the_same_age_in_both_paths(self):
+        variables = ET.fromstring("<vars>" + cinema.neighbors() + "</vars>")
+        values = variables.find("./variable[@name='AbyssResumeURL']")
+        self.assertEqual(values[-2].text.count("_12w.xsp"), 2)
+        self.assertIsNone(values[-1].text)
+        for weeks in cinema.WEEKS:
+            value = next(v for v in values if f"Weeks),{weeks})" in v.get("condition",""))
+            self.assertEqual(value.text.count(f"_{weeks}w.xsp"), 2 if weeks else 0)
+
     def test_continue_watching_has_one_global_sort(self):
         defs = {}
         cinema.home(defs)

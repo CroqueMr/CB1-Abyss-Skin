@@ -288,7 +288,9 @@ class Sheet(xbmcgui.WindowXMLDialog):
                     xbmcgui.Dialog().notification(xbmc.getLocalizedString(13350), self.getProperty("film"),
                                                   self.getProperty("cover"), 1950, False)
                 return
-            self.selected = {"queue": True} if cid == 303 else self.items[0]
+            if cid == 301 and not self.items:
+                return
+            self.selected = {"queue": True} if cid == 303 else dict(self.items[0], play_all=True)
             self.close()
         elif cid in (200,202,203,204,205):
             items=self.movies if cid==202 else self.items
@@ -320,7 +322,7 @@ def audio_results(query):
     return results
 
 
-def play_record(album, songs, selected):
+def play_record(album, songs, selected, *, play_all=False):
     # Revalidate before changing a playlist. A scan may have changed a
     # multi-disc release while its sheet was open.
     ids = [s.get("songid") for s in songs]
@@ -335,7 +337,7 @@ def play_record(album, songs, selected):
     if {s.get("songid"): s.get("file") for s in current} != {s["songid"]: s["file"] for s in songs}:
         return False
     # Kodi can replace the whole album directly for the common Play all case.
-    if selected == ids[0]:
+    if play_all:
         return rpc("Player.Open", item={"albumid": album}) == "OK"
 
     def snapshot():
@@ -412,7 +414,7 @@ def open_sheet(kind, key):
     if kind == "album" and item.get("queue"):
         xbmc.executebuiltin("ActivateWindow(musicplaylist)")
     elif kind == "album":
-        if not play_record(int(key), songs, item["songid"]):
+        if not play_record(int(key), songs, item["songid"], play_all=item.get("play_all", False)):
             xbmcgui.Dialog().notification(xbmc.getLocalizedString(16026), item.get("title", ""),
                                           xbmcgui.NOTIFICATION_ERROR)
     elif kind=="versions":

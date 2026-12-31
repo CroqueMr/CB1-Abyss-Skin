@@ -633,6 +633,11 @@ def neighbors(page="Home"):
                             f'{source}</value>')
                 path = path.replace(".xsp", "_12w.xsp")
             out += f'<value condition="{enabled}">{path}</value><value></value></variable>'
+    elif page == "Shows":
+        out += ('<variable name="AbyssShowsEpisodesURL">'
+                '<value condition="!Skin.HasSetting(Abyss.ShowsRowEpisodes) + '
+                '!String.IsEqual(Window(Home).Property(Abyss.ShowsEpisodesReload),detach)">'
+                'plugin://skin.abyss/next/</value><value></value></variable>')
     for direction, name in ((-1, "Previous"), (1, "Next")):
         values = ""
         comparison = "IsGreater" if direction < 0 else "IsLess"
@@ -936,8 +941,8 @@ def home(defs,page="Home"):
             if page == "Favourites" and row != "All":
                 show += f" + !String.IsEqual(Window.Property(Abyss.Empty{row}),Container(8550).NumItems)"
         elif not row.startswith("Genre"):
-            loading = (f" | !String.IsEmpty(Window(Home).Property(Abyss.{row}Reload))"
-                       if primary and row in ("Resume", "Episodes") else "")
+            loading = (f" | !String.IsEmpty(Window(Home).Property(Abyss.{prefix}{row}Reload))"
+                       if row in ("Resume", "Episodes") else "")
             show += f" + [Integer.IsGreater(Container({cid}).NumItems,0) | Container({cid}).IsUpdating{loading}]"
         defs[prefix+"Row"+row] = (f'<control type="group" id="{5400+i}">' + geometry(defs,page,"Origin")
                              + tag("width", 1920) + visible(show)

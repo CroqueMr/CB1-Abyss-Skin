@@ -49,8 +49,12 @@ class AlbumActions(unittest.TestCase):
             self.fail(cmd)
         return "OK"
 
-    def test_selecting_first_item_keeps_kodi_album_behaviour(self):
+    def test_first_song_is_not_play_all_when_shuffled(self):
         self.assertTrue(self.runtime.play_record(2, self.songs, 3))
+        self.assertEqual(self.mutations[-1], ("Player.Open", {"item": {"playlistid": 0, "position": 2}}))
+
+    def test_play_all_keeps_kodi_album_behaviour(self):
+        self.assertTrue(self.runtime.play_record(2, self.songs, 3, play_all=True))
         self.assertEqual(self.mutations, [("Player.Open", {"item": {"albumid": 2}})])
 
     def test_uses_actual_position_in_shuffled_multidisc_album(self):
