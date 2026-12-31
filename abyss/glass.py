@@ -16,7 +16,7 @@ import xbmcvfs
 from excerpt import advance, episode_cast, publish
 from header_metrics import (FILM_TOOLS, SERIES_TOOLS, CLOCK_12H, CLOCK_24H, CLOCK_RIGHT, FILTER_ALPHA, HAS_MERIDIEM, LUEUR_GAIN, MATRIX,
                             PROFILE_GAP, PROFILE_MAX, PROFILE_MIN, PROFILE_PADDING, SHOW_TOOLS,
-                            VIDEO_TOOLS, home_glass_parts)
+                            SCROLL_ZOOM, VIDEO_TOOLS, home_glass_parts)
 
 HOME, VIDEOS, NO_DIALOG, VIDEO_INFO, DRAWER = 10000, 10025, 9999, 12003, 11120
 SHOWS, GUIDE, FAVOURITES, ADDONS = 11126, 10702, 10060, 10040
@@ -246,7 +246,12 @@ def render(picture, profile_width, widths, offset, clock_width, path):
         with Image.open(picture) as src:
             w, h = src.size
             unit = min(w / 1920, h / 1080)
-            y = (h - unit*1080)/2 + (offset if widths else 0)*unit
+            y = (h - unit*1080)/2
+            if widths and offset:
+                # Match the skin's bottom-left zoom in the cached glass.
+                scaled = unit * 100 / offset
+                y += (unit - scaled) * 1080
+                unit = scaled
             crop = src.crop((0, round(y), round(unit*1920), round(y+unit*height)))
             strip = crop.convert("RGB").resize((1920, height), Image.Resampling.BILINEAR)
 
@@ -597,7 +602,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                     row = focus
             if current_row != row:
                 current_row = row
-                offset = 24 if home.getProperty("Abyss.ScrollLayout") == "true" and first else 0
+                offset = SCROLL_ZOOM if first and home.getProperty("Abyss.ScrollLayout") == "true" else 0
             slot = xbmc.getInfoLabel(f"Container({row}).Position") if row.isdigit() else ""
             if slot in ("1", "2", "3", "4", "5", "6", "7") and home.getProperty("Abyss.HomeSlot") != slot:
                 home.setProperty("Abyss.HomeSlot", slot)

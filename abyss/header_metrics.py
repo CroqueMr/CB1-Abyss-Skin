@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Shared 1080p coordinates for the skin XML and its cached glass textures."""
 
+# Expanded shelves move the image towards the upper right. Its bottom
+# left stays pinned, so neither the screen nor the glass samples a gap.
+SCROLL_ZOOM = 105
 CLOCK_RIGHT = 1874
 CLOCK_12H = 138
 CLOCK_24H = 96

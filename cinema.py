@@ -2,7 +2,7 @@
 from abyss.genres import SLOTS
 from abyss.views import FORMATS, WINDOWS, setting
 import rails
-from abyss.header_metrics import home_glass_parts
+from abyss.header_metrics import SCROLL_ZOOM, home_glass_parts
 from layout import (BOXES, MUTED, WHITE, btn, control, divider, group, header_button,
                     header_clock, img, label,
                     loc, motion, nav, panel, synopsis, tab_type, tag, visible, window)
@@ -396,8 +396,8 @@ def backdrop():
             '<include condition="!Skin.HasSetting(Abyss.Reduce)">AbyssFade220</include>')
     back = img("$VAR[AbyssBackdrop]", 0, 0, 1920, 1080, "FFE6E6E6", aspect="scale", extra=fade)
     # Keep both edges covered as the second row rises. Shade only from below.
-    layers = back + img("floor", 0, -160, 1920, 1240)
-    return (group(shift("slide", "0,-24") + layers)
+    layers = group(shift("zoom", SCROLL_ZOOM, center="0,1080") + back)
+    return (layers + img("floor", 0, -160, 1920, 1240)
             + group(shift("slide", "0,-898") + img("floor", 0, 1080, 1920, 278)
                     + img("colors/white.png", 0, 1358, 1920, 620, "FF080A0E"), SCROLLER))
 
@@ -468,7 +468,8 @@ def hero(cid):
     copy += control("grouplist", 99, LOGO_TOP+115, 1560, 46,
                     "<orientation>horizontal</orientation><itemgap>12</itemgap>" +
                     copy_entry(122, 67) + facts + format_badges(p))
-    copy += synopsis("Home", 99, LOGO_TOP+162, "FFF1F1F1", extra=copy_entry(155, 72))
+    copy += synopsis("Home", 99, LOGO_TOP+162, "FFF1F1F1", test=f"![{EXPANDED}]", extra=copy_entry(155, 72))
+    copy += label(f"$INFO[{p}.Plot]", 99, LOGO_TOP+162, 885, 32, 20, "FFF1F1F1", test=EXPANDED)
     # Kodi reports a single movement frame, even when a short shelf wraps.
     # Seed that frame, then ease the entire copy in together. Never reverse
     # the previous slide when another key arrives during the transition.
@@ -600,20 +601,27 @@ def vertical_nav(base=8100, count=len(ROWS)):
             '<ondown condition="String.IsEmpty(Control.GetLabel(5191))">noop</ondown>').replace("8101",str(base+1)).replace("8102",str(base+2)))
 
 
+def scroll_shelf(count):
+    # The second row stays aligned with the screen bottom. In portrait,
+    # reclaim space from the inter-row gap instead of clipping the captions.
+    inset = 35 if count == 7 else 51
+    height = 408 if count == 7 else FORMATS[count][1] + 77
+    stride = height + inset
+    return (1064 if count == 7 else 1033) - 2 * stride, stride, inset
+
+
 def geometry(defs, page, part):
     test=rails.scroller(page)
     def generate(n,w,h,step):
         height=h+77
-        stride=height+51
-        if n==7 and part=="Viewport":
-            stride=459
+        top, stride, inset = scroll_shelf(n)
         if part=="Viewport":
             a = tag("top",1033-height)+tag("height",height)
-            b = tag("top",(1064 if n==7 else 1033)-2*stride)+tag("height",2*stride)
+            b = tag("top",top)+tag("height",2*stride)
             b += shift("slide",f"0,{stride}","String.IsEmpty(Control.GetLabel(5190))")
         else:
             a = tag("top",0)
-            b = tag("top",51)
+            b = tag("top",inset)
         name = f"Geometry{part}{n}"
         defs[name+"Carousel"]=a
         defs[name+"Scroll"]=b
@@ -672,12 +680,12 @@ def compact_hero(rows):
         item=f"Container({5100+i}).ListItem"
         test=f"String.IsEqual(Window(Home).Property(Abyss.Row),{5100+i})"
         logo=first(art(item,"clearlogo","tvshow.clearlogo"),
-                   lambda t,c:img(t,102,92,280,65,test=c,aspect="keep"),
-                   lambda c:label(f"[B]$INFO[{item}.Label][/B]",102,92,285,65,26,test=c))
+                   lambda t,c:img(t,102,106,280,65,test=c,aspect="keep"),
+                   lambda c:label(f"[B]$INFO[{item}.Label][/B]",102,106,285,65,26,test=c))
         facts=label(f"$INFO[{item}.Year]$INFO[{item}.Duration(hh:mm),    ]",0,0,"auto",46,18)
         facts+=rating_badge(item)+format_badges(item)
-        line=control("grouplist",410,79,1320,46,"<orientation>horizontal</orientation><itemgap>12</itemgap>"+facts)
-        line+=label(f"$INFO[{item}.Plot]",410,122,1280,34,19,WHITE)
+        line=control("grouplist",410,102,1320,46,"<orientation>horizontal</orientation><itemgap>12</itemgap>"+facts)
+        line+=label(f"$INFO[{item}.Plot]",410,140,1280,34,19,WHITE)
         out+=group(logo+line,test)
     return group('<animation effect="fade" time="180">Visible</animation>' +
                  out)
@@ -785,12 +793,17 @@ def home(defs,page="Home"):
                              + control("label", -100, 0, 1, 1, "<label>$PARAM[slot]</label><font>abyss16</font><textcolor>00FFFFFF</textcolor>", 5500+i)
                              + scroll_heading(title, cid, active) + visible_tiles(cid) + rail
                              + '</control>')
-    # Condense the hero to one line of synopsis when two poster rows are visible.
-    compact=EXPANDED
-    content += raised(group(shift("slide","0,-308")+details, f"![{compact}]"),page)
-    heading=compact_hero(rows)
-    lift=f'<animation effect="slide" end="0,110" time="0" condition="!{rails.art_test(page,7)}">Conditional</animation>'
-    content += group(lift+heading, compact)
+    # Landscape keeps Home's stack. Anchor its single synopsis line to
+    # the first visible heading instead of using the compact poster header.
+    compact = f"{EXPANDED} + {rails.art_test(page, 7)}"
+    lift = ""
+    for n in (5, 6):
+        top, _, inset = scroll_shelf(n)
+        bottom = LOGO_TOP + 185 - FORMATS[n][1] + 162 + 32
+        dy = top + inset - 42 - 34 - bottom
+        lift += shift("slide", f"0,{dy}", f"{EXPANDED} + {rails.art_test(page, n)}")
+    content += raised(group(lift + details, f"![{compact}]"), page)
+    content += group(compact_hero(rows), compact)
     bg += img("colors/white.png",0,0,1920,1080,"70020912",compact)
     cues = group("<include>AbyssHeadingEntry</include>" + "".join(
         arrows(5100+i, 726) for i in range(len(rows))), f"!{SCROLLER}")

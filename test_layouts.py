@@ -61,6 +61,31 @@ class Layouts(TestCase):
         self.assertIn("$VAR[AbyssFavouriteRailAll]",defs["FavouritesRowAll"])
         self.assertIn("AbyssFavouriteRailaddon",defs["FavouritesRowaddon"])
 
+    def test_scroller_copy_and_headers_keep_their_own_space(self):
+        for page in PAGES:
+            defs = {}
+            root = ET.fromstring(cinema.home(defs, page))
+            compact = root.find(".//control[label='$INFO[Container(5100).ListItem.Plot]'][left='410']")
+            self.assertIsNotNone(compact)
+            compact_meta = root.find(".//control[@type='grouplist'][left='410']")
+            self.assertGreaterEqual(int(compact_meta.findtext("top")), 100)
+            first, _, inset = cinema.scroll_shelf(7)
+            self.assertLessEqual(int(compact.findtext("top")) + int(compact.findtext("height")), first + inset - 30)
+            wide = root.find(".//control[label='$INFO[Container(5100).ListItem.Plot]'][left='99']")
+            self.assertEqual(wide.findtext("visible"), cinema.EXPANDED)
+            for n in (5, 6):
+                top, stride, inset = cinema.scroll_shelf(n)
+                self.assertEqual(top + stride * 2, 1033)
+                cond = cinema.EXPANDED + " + " + rails.art_test(page, n)
+                slide = next(a for a in root.iter("animation") if a.get("effect") == "slide"
+                             and a.get("condition", "").startswith(cond))
+                dy = int(slide.get("end").split(",")[1])
+                bottom = int(wide.findtext("top")) + int(wide.findtext("height")) + dy + 185 - cinema.FORMATS[n][1]
+                self.assertEqual(top + inset - 42 - bottom, 34)
+            zoom = [a for a in root.iter("animation") if a.get("center") == "0,1080"]
+            self.assertEqual({a.get("end") for a in zoom}, {str(cinema.SCROLL_ZOOM)})
+            self.assertEqual({a.get("time") for a in zoom}, {"238", "0"})
+
     def test_first_visible_item_anchored_and_short_rows_selectable(self):
         defs={}
         for page in PAGES:
