@@ -2,6 +2,7 @@
 from abyss.genres import SLOTS
 from abyss.views import FORMATS, WINDOWS, setting
 import rails
+import transport
 import variant
 from abyss.header_metrics import SCROLL_ZOOM, home_glass_parts
 from layout import (BOXES, MUTED, WHITE, btn, control, divider, group, header_button,
@@ -220,7 +221,7 @@ def header_variables():
                     f'<value condition="{test}">$INFO[{source},,.{page}.png]</value>')
         xml += (f'<value condition="String.IsEmpty({source})">$INFO[{neutral}]</value>'
                 f'<value>$INFO[{source}]</value></variable>')
-    return xml
+    return xml + transport.variables(HEADER_IDS, (len(TABS)+2)//3)
 
 
 def tab_button(item, cid=None):
@@ -245,8 +246,12 @@ def header(active, down, defs=None, *, shows=False, rail=""):
     last = len(TABS)-1
     left = "".join(f'<onleft condition="String.IsEqual(Skin.String(Abyss.TabOrder{last}),{name})">'
                    f'{base+10+i}</onleft>' for i, (name, _, _) in enumerate(TABS[:-1]))
+    # The first tab is a non-focusable anchor. Insert the playing item
+    # between Search and this anchor, preserving the original links otherwise.
+    dock = base + 5
+    entry = transport.link("right", dock)
     buttons = top_bar(((base, "Menu", "ActivateWindow(1120)", left + nav(base+10+last, base+1, 0, down)),
-                       (base+1, "Search", "ActivateWindow(1107)", nav(base, base+10, 0, down))),
+                       (base+1, "Search", "ActivateWindow(1107)", entry + nav(base, base+10, 0, down))),
                       active=ribbon)
     ready = "Window(Home).Property(Abyss.NavReady)"
     body = control("label", 0, 0, 1, 1, f'<visible>false</visible><label>$VAR[AbyssTabPage{active}]</label>'
@@ -320,7 +325,7 @@ def header(active, down, defs=None, *, shows=False, rail=""):
         for kind in ("Tab", "Shade"):
             defs[f"{kind}s{active}"] = ordered("Tab", f"{kind}{active}")
     # Centre whole pages. No fractional distribution of leftover space between tabs.
-    rail = ('<orientation>horizontal</orientation><align>center</align><itemgap>6</itemgap>'
+    row_opts = ('<orientation>horizontal</orientation><align>center</align><itemgap>6</itemgap>'
             '<measurebuttons>true</measurebuttons>')
     # Measure at full size. Keep the ribbon, text and shadow on one animation
     # clock and leave Kodi's native scrolling available if the worker fails.
@@ -335,25 +340,30 @@ def header(active, down, defs=None, *, shows=False, rail=""):
     # Native scrolling moves only the focused list, not its decorative copy.
     paged = f"!String.IsEmpty({ready}) + !String.IsEqual({ready},native)"
     strip += control("grouplist", 549, 23, 820, 48,
-                     visible(paged) + rail + f'<enable>false</enable><include>AbyssShades{active}</include>')
+                     visible(paged) + row_opts + f'<enable>false</enable><include>AbyssShades{active}</include>')
     # Stock Kodi ignores the shared indicator and keeps the button textures.
     if defs is not None:
         defs[f"Indicator{active}"] = (
             f'<activetab>{base+10+active}</activetab>'
             '<texturefocus border="24,0,24,0" colordiffuse="FFF5F5F7">abyss/tab-active.png</texturefocus>')
-    strip += control("grouplist", 550, 23, 820, 48, nav(base+1, base, 0, down) +
-                    '<defaultcontrol always="true">0</defaultcontrol>' + rail +
+    strip += control("grouplist", 550, 23, 820, 48, transport.link("left", dock) +
+                    transport.link("up", dock) + nav(base+1, base, 0, down) +
+                    '<defaultcontrol always="true">0</defaultcontrol>' + row_opts +
                     f'<include condition="!Skin.HasSetting(Abyss.Reduce)">AbyssIndicator{active}</include>'
                     f'<include>AbyssTabs{active}</include>', base+2)
-    body += group(strip) + buttons
+    if active != 0 and not rail:
+        body += img(f"$INFO[{glass_source(ribbon)},,.sides.png]", 0, 0, 1920, 125)
+    body += group(transport.shift() + strip) + buttons
     # Land on the open page without making it a stop for the arrow keys.
     # Kodi follows the disabled button's links in the configured tab order.
     current = base + 10 + active
     body += control("button", -10, 0, 1, 1,
+                    transport.link("left", dock) + transport.link("up", dock) +
                     nav(current, current, 0, down) + '<texturefocus/><texturenofocus/>'
                     f'<label>$VAR[AbyssTabText{active}]</label><textcolor>00000000</textcolor>'
                     '<focusedcolor>00000000</focusedcolor><onclick>noop</onclick>',
                     base+3)
+    body += transport.pill(base, down, ribbon, active)
     return home_destinations(body) if active == 0 or rail else body
 
 
@@ -968,7 +978,7 @@ def home(defs,page="Home"):
         setup+=rails.startup()
     else:
         setup+='<onunload condition="Window.Next(home)">SetProperty(Abyss.QuickHome,1,home)</onunload>'
-    chrome = group(f'<animation condition="!{fast}" effect="fade" start="0" end="100" '
+    chrome = group(f'<animation condition="!{fast} + ![{transport.DOCK}]" effect="fade" start="0" end="100" '
                    'time="56">WindowOpen</animation>' + header(index,510,defs if primary else None,rail=prefix))
     if page=="Favourites":
         chrome=chrome.replace("<ondown>510</ondown>",'<ondown condition="Integer.IsGreater(Container(8550).NumItems,0)">510</ondown><ondown>8375</ondown>')

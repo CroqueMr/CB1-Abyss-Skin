@@ -186,3 +186,63 @@ class Layouts(TestCase):
                 self.assertIn(check,guard)
             self.assertIn("Abyss.Parked",player.find('onload').get('condition'))
             self.assertIn('!Player.HasVideo',timers.findtext('timer/start'))
+
+    def test_video_pill_uses_one_player_and_one_progress_bar(self):
+        for active in (0, 1, 2, 14):
+            base = cinema.HEADER_IDS[active]
+            root = ET.fromstring("<slot>" + cinema.header(active, 510) + "</slot>")
+            view, = root.findall(".//control[@type='videowindow']")
+            self.assertEqual((view.findtext("width"), view.findtext("height")), ("78", "44"))
+            group = next(el for el in root.iter("control") if view in el)
+            self.assertEqual(group.findtext("visible"), transport.DOCK)
+            # Only one of the light and dark states is visible at a time.
+            bars = root.findall(".//control[@type='progress']")
+            self.assertEqual(len(bars), 2)
+            for bar in bars:
+                self.assertEqual((bar.findtext("width"), bar.findtext("info")), ("120", "Player.Progress"))
+            labels = [el for el in root.findall(".//control[@type='label']")
+                      if "AbyssPlayingTitle" in el.findtext("label", "")]
+            self.assertEqual(len(labels), 2)
+            for caption in labels:
+                self.assertEqual(caption.findtext("scroll"), "false")
+                self.assertEqual(caption.findtext("wrapmultiline"), "false")
+            self.assertNotIn("Player.Time", ET.tostring(root, encoding="unicode"))
+            self.assertEqual(".sides.png" in ET.tostring(root, encoding="unicode"), active != 0)
+
+    def test_video_pill_remote_path_and_stop_restore_the_active_tab(self):
+        for base in set(cinema.HEADER_IDS.values()):
+            doc = ET.fromstring("<slot>" + transport.pill(base, 510, 0, 0) + "</slot>")
+            item, play, stop = (doc.find(f".//control[@id='{base+i}']") for i in (5, 6, 7))
+            self.assertEqual(item.findtext("onup[@condition='Player.PauseEnabled']"), str(base+6))
+            self.assertEqual(item.findtext("onup[@condition='!Player.PauseEnabled']"), str(base+7))
+            self.assertEqual(play.findtext("onright"), str(base+7))
+            self.assertEqual(play.findtext("onclick"), "PlayerControl(Play)")
+            self.assertEqual([x.text for x in stop.findall("onclick")],
+                             [f"SetFocus({base+3})", "PlayerControl(Stop)"])
+            for button in (play, stop):
+                self.assertEqual(button.findtext("ondown"), str(base+5))
+                self.assertEqual(button.findtext("onback"), str(base+5))
+            timers = ET.Element("timers")
+            transport.header_timers(timers, [base, base])
+            self.assertEqual(len(timers), 2)
+            expand, reset = timers
+            self.assertIn(f"Control.HasFocus({base+5})", expand.find("onstart").get("condition"))
+            self.assertEqual(expand.findtext("onstart"), "Action(FullScreen)")
+            self.assertEqual(reset.findtext("onstart"), f"SetFocus({base+3})")
+            for i in (5, 6, 7):
+                self.assertIn(f"Control.HasFocus({base+i})", reset.findtext("start"))
+
+    def test_video_pill_keeps_clear_of_tabs_and_page_arrows(self):
+        from abyss.header_metrics import DOCK_GAP, DOCK_SHIFT, DOCK_STEP, DOCK_WIDTH, dock_left
+        includes = ET.fromstring("<slot>" + transport.variables({0: 8100}, 6) + "</slot>")
+        viewport = includes.find("include[@name='AbyssPlayingViewport']")
+        starts = {a.get("start") for a in viewport if a.text == "WindowOpen"}
+        ends = {a.get("end") for a in viewport if a.text == "Conditional"}
+        self.assertEqual(starts, ends)
+        for width in range(90, 831):
+            for page in (0, 1):
+                x = dock_left(width, page)
+                self.assertGreater(x, 152)
+                self.assertIn(f"{-x},0,1920,1080", starts)
+                gap = (1921-width)//2 + DOCK_SHIFT - page*32 - x - DOCK_WIDTH
+                self.assertTrue(DOCK_GAP <= gap < DOCK_GAP + DOCK_STEP)

@@ -4,6 +4,10 @@
 # Expanded shelves move the image towards the upper right. Its bottom
 # left stays pinned, so neither the screen nor the glass samples a gap.
 SCROLL_ZOOM = 105
+DOCK_SHIFT = 64
+DOCK_WIDTH = 256
+DOCK_GAP = 16
+DOCK_STEP = 8
 CLOCK_RIGHT = 1874
 CLOCK_12H = 138
 CLOCK_24H = 96
@@ -17,6 +21,13 @@ PROFILE_PADDING = 80  # Inset, name-to-icon gap, icon and trailing inset
 # Kodi's RGB modulation uses 8-bit channels. Sample the identical value
 # under the glass, without dimming labels, posters or the glass reflection.
 LUEUR_GAIN = round(255 * .69)
+
+
+def dock_left(width, page):
+    # Allow for the previous-page chevron. Skin animation coordinates are
+    # constants, so round down to the next 8 px and never eat into the gap.
+    x = (1921 - width)//2 + DOCK_SHIFT - DOCK_WIDTH - DOCK_GAP - (32 if page else 0)
+    return x // DOCK_STEP * DOCK_STEP
 
 
 def home_glass_parts(clock_width):

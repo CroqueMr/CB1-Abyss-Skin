@@ -241,6 +241,7 @@ def build(base, dest):
     # focus while a window with library rails owns input.
     timers = ET.parse(base / "xml/Timers.xml").getroot()
     transport.install(xml,timers)
+    transport.header_timers(timers, cinema.HEADER_IDS.values())
     seek_includes = variant.seek(timers)
     timer = ET.SubElement(timers, "timer")
     ET.SubElement(timer, "name").text = "abyssnav"

@@ -14,7 +14,7 @@ import xbmcgui
 import xbmcvfs
 
 from excerpt import advance, episode_cast, publish
-from header_metrics import (FILM_TOOLS, SERIES_TOOLS, CLOCK_12H, CLOCK_24H, CLOCK_RIGHT, FILTER_ALPHA, HAS_MERIDIEM, LUEUR_GAIN, MATRIX,
+from header_metrics import (dock_left, DOCK_WIDTH, FILM_TOOLS, SERIES_TOOLS, CLOCK_12H, CLOCK_24H, CLOCK_RIGHT, FILTER_ALPHA, HAS_MERIDIEM, LUEUR_GAIN, MATRIX,
                             PROFILE_GAP, PROFILE_MAX, PROFILE_MIN, PROFILE_PADDING, SHOW_TOOLS,
                             SCROLL_ZOOM, VIDEO_TOOLS, home_glass_parts)
 
@@ -162,11 +162,12 @@ def arrange(home, window, entries):
     return tab_pages(tabs, max_tabs=3 if profile_size() else None)
 
 
-def publish_tabs(home, entries, pages):
+def publish_tabs(home, entries, pages, widths):
     # A library opened outside the strip can be hidden from the user's tabs.
     for i in set(range(17)).difference(entries):
         home.setProperty(f"Abyss.Page{i}", "0")
     for page, indices in enumerate(pages):
+        home.setProperty(f"Abyss.Dock{page}", str(dock_left(widths[page], page)))
         for i in indices:
             home.setProperty(f"Abyss.Page{i}", str(page))
     home.setProperty("Abyss.NavReady", "/" + "/".join(map(str, entries)) + "/")
@@ -236,6 +237,13 @@ def page_strip(page):
         pixels = shade.crop((0, 0, *size))
         layer.paste(ImageChops.multiply(pixels.convert("RGB"), tint), mask=pixels.getchannel("A"))
     return layer
+
+
+@lru_cache(maxsize=1)
+def playing_corners():
+    from PIL import Image
+    with Image.open(ART / "playing-corners.png") as mask:
+        return mask.getchannel("A")
 
 
 def render(picture, profile_width, widths, offset, clock_width, path):
@@ -316,6 +324,12 @@ def render(picture, profile_width, widths, offset, clock_width, path):
             base.crop((start, 0, end, 125)).save(f"{path}.{key}.png", compress_level=1)
         base = Image.new("RGBA", base.size)
 
+    else:
+        # Keep the clock, account and shortcuts fixed when the tab strip
+        # slides over to make room for a background video.
+        base.save(f"{path}.sides.png", compress_level=1)
+        base = Image.new("RGBA", base.size)
+
     if page and page[0] != "guide":
         tools = SHOW_TOOLS if page[0] == "sheet" else VIDEO_TOOLS
         for cid, (x, y, width) in tools.items():
@@ -323,11 +337,13 @@ def render(picture, profile_width, widths, offset, clock_width, path):
 
     widest = max(widths)
     left = (1921-widest)//2
-    band = blur(left, 18, widest, 58)
+    # All docked pages share the same blur pass, regardless of tab count.
+    start = min(dock_left(w, i) for i, w in enumerate(widths))
+    band = blur(start, 18, left + widest - start, 58)
     for index, width in enumerate(widths):
         x = (1921-width)//2
         canvas = base.copy()
-        fill = band.crop((x-left, 0, x-left+width, 58)) if band is not None else None
+        fill = band.crop((x-start, 0, x-start+width, 58)) if band is not None else None
         wash, shadow = shine(width)
         canvas.paste((0, 0, 0, 255), (x-18, 0, x+width+18, 97), shadow)
         canvas.alpha_composite(surface(fill, wash), (x, 18))
@@ -335,7 +351,17 @@ def render(picture, profile_width, widths, offset, clock_width, path):
             if show:
                 with Image.open(ART / f"Chevron{icon}.png") as arrow:
                     canvas.alpha_composite(arrow.convert("RGBA").resize((22, 22)), (edge, 36))
-        canvas.save(path if not index else f"{path}.{index}.png", compress_level=1)
+        ribbon = path if not index else f"{path}.{index}.png"
+        canvas.save(ribbon, compress_level=1)
+        # Reuse the artwork filter. No frame grabs or polling the player.
+        film = dock_left(width, index)
+        inset = film - start
+        area = band.crop((inset, 0, inset + DOCK_WIDTH, 58)) if band is not None else None
+        glass = surface(area, shine(DOCK_WIDTH)[0])
+        glass.save(f"{ribbon}.dock.png", compress_level=1)
+        inset = glass.crop((8, 7, 86, 51))
+        inset.putalpha(playing_corners())
+        inset.save(f"{ribbon}.corners.png", compress_level=1)
 
 
 def drawer_art(picture, tiles, output):
@@ -566,7 +592,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                         home.setProperty("Abyss.NavGlass", str(neutral))
                     else:
                         home.clearProperty("Abyss.NavGlass")
-                    publish_tabs(home, layout[0], pages)
+                    publish_tabs(home, layout[0], pages, widths)
                     detail_origin(home, window)
                     measure_at = 0
             if measure_at and time.monotonic() > measure_deadline:
