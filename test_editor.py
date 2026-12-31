@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Offline checks for the Kodi layout dialog and its localized previews."""
+
+import importlib.util
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import customise
+from abyss import views
+
+
+class PreviewTests(unittest.TestCase):
+    def test_complete_locales(self):
+        translations = customise.catalog()
+        self.assertEqual(len(translations), 19)
+        for locale, strings in translations.items():
+            with self.subTest(locale=locale):
+                self.assertEqual(strings.keys(), translations["en_gb"].keys())
+                self.assertTrue(all(t.strip() for t in strings.values()))
+                for age in views.WEEKS:
+                    if age > 1:
+                        self.assertIn(str(age), views.label_age(age, strings.get))
+        for locale, small, large in (("ru_ru", "недели", "недель"), ("pl_pl", "tygodnie", "tygodni")):
+            for n in (2, 4, 12, 52):
+                suffix = large if n == 12 else small
+                self.assertEqual(views.label_age(n, translations[locale].get), f"{n} {suffix}")
+
+    def test_all_preview_loops_can_be_disabled(self):
+        tree = ET.fromstring(customise.editor())
+        pulses = tree.findall('.//animation[@pulse="true"]')
+        self.assertTrue(pulses)
+        for pulse in pulses:
+            self.assertIn("!Skin.HasSetting(Abyss.Reduce)", pulse.attrib["condition"])
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("editor", Path(__file__).parent / "abyss/configure.py")
+        module = importlib.util.module_from_spec(spec)
+        stubs = {
+            "xbmc": Mock(),
+            "xbmcgui": SimpleNamespace(WindowXMLDialog=object, ListItem=object),
+            "views": views,
+            "sheets_runtime": Mock(),
+        }
+        with patch.dict(sys.modules, stubs):
+            spec.loader.exec_module(module)
+        self.dialog = module.Editor()
+
+    def test_reorder_preserves_native_controls_and_avoids_repainting(self):
+        dlg = self.dialog
+        dlg.properties = {}
+        dlg.owners = {"line": {}, "nav": {}}
+        dlg.setProperty = Mock()
+        original = dlg.bind("line", ["a", "b", "c"], "b").copy()
+        self.assertEqual(dlg.bind("line", ["a", "c", "b"], "b"), original)
+        self.assertEqual(dlg.properties["rowSelected"], str(original["b"]))
+        dlg.setProperty.reset_mock()
+        dlg.bind("line", ["a", "c", "b"], "b")
+        dlg.setProperty.assert_not_called()
+        changed = dlg.bind("line", ["a", "b", "d"], "d")
+        self.assertNotEqual(original["c"], changed["d"])
+
+    def test_choice_rebuild_restores_focus_after_selection(self):
+        dlg = self.dialog
+        dlg.getFocusId = lambda: 90  # stale until Kodi processes the queued reset
+        dlg.items = lambda: [("a",), ("b",)]
+        events = []
+        dlg.fill = lambda item, i: events.append(("fill", i))
+        dlg.rows = SimpleNamespace(
+            reset=lambda: events.append("reset"),
+            addItems=lambda items: events.append(("bind", len(items))),
+            selectItem=lambda i: events.append(("select", i)),
+        )
+        dlg.setFocusId = lambda cid: events.append(("focus", cid))
+        dlg.preview = Mock()
+        dlg.render(1)
+        self.assertEqual(
+            events, [("fill", 0), ("fill", 1), "reset", ("bind", 2), ("select", 1), ("focus", 90)]
+        )
+
+    def test_move_does_not_read_old_selection_after_async_select(self):
+        dlg = self.dialog
+        dlg.getFocusId = lambda: 90
+        dlg.rows = SimpleNamespace(getSelectedPosition=lambda: 1)
+        dlg.choice = None
+        dlg.page = 1
+        dlg.entries = [("Home",), ("Movies",), ("Shows",)]
+        dlg.data = {"tabs": dlg.entries.copy()}
+        dlg.preview = Mock()
+        dlg.render = Mock()
+        dlg.onAction(SimpleNamespace(getId=lambda: 2))
+        self.assertEqual(dlg.data["tabs"], [("Home",), ("Shows",), ("Movies",)])
+        dlg.render.assert_called_once_with(2, reload=False, previous=1)
+        dlg.preview.assert_not_called()

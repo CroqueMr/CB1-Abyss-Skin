@@ -8,6 +8,11 @@ def current_theme():
     return THEMES.get(current.rsplit(".xml", 1)[0], "Ink")
 
 
+def apply_theme(name):
+    key = next(k for k, title in THEMES.items() if title == name)
+    return rpc("Settings.SetSettingValue", setting="lookandfeel.skincolors", value=key)
+
+
 def choose_theme():
     names = list(THEMES)
     setting = "lookandfeel.skincolors"

@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Profile-local draft for the Kodi layout editor. No writes during previews."""
 
+from copy import deepcopy
+
 import xbmc
 import xbmcgui
-from copy import deepcopy
-from views import PAGES, EXTRA, MODES, ART, WEEKS, setting, pages_of, base_mode, label_age
-from sheets_runtime import rpc
+from sheets_runtime import THEMES, apply_theme, current_theme, rpc
+from views import ART, EXTRA, MODES, PAGES, ROWS, WEEKS, base_mode, label_age, pages_of, setting
 
 
 def get(key):
@@ -58,23 +59,24 @@ def options(read):
         not profile
         and xbmc.getCondVisibility("System.HasLoginScreen | Integer.IsGreater(System.ProfileCount,1)")
     )
-    return dict(
-        view=mode,
-        art=art,
-        main=main,
-        tabs=pages_of(tabs, main),
-        rows=rows,
-        name=name,
-        weeks=weeks,
-        background=has("Abyss.Background"),
-        audio=sound("audiooutput.guisoundmode", 0),
-        pack=sound("lookandfeel.soundskin", ""),
-    )
+    return {
+        "view": mode,
+        "art": art,
+        "main": main,
+        "tabs": pages_of(tabs, main),
+        "rows": rows,
+        "name": name,
+        "weeks": weeks,
+        "background": has("Abyss.Background"),
+        "audio": sound("audiooutput.guisoundmode", 0),
+        "palette": current_theme(),
+        "pack": sound("lookandfeel.soundskin", ""),
+    }
 
 
 SOUNDS = (34123, 34121, 34122)
 PACKS = {"resource.uisounds.ink": "Ink", "resource.uisounds.kodi": "Kodi"}
-ICONS = dict(Home="LayoutGrid", Movies="ListVideo", Shows="Tv", Favourites="Heart", Sets="Grid3X3")
+ICONS = {"Home": "House", "Movies": "ListVideo", "Shows": "Tv", "Favourites": "Heart", "Sets": "Grid3X3"}
 
 
 class Editor(xbmcgui.WindowXMLDialog):
@@ -83,7 +85,14 @@ class Editor(xbmcgui.WindowXMLDialog):
             return
         self.started = True
         self.commit = False
-        self.theme = False
+        self.properties = {}
+        self.last_preview = None
+        self.owners = {"line": {}, "nav": {}}
+        self.strips = ROWS
+        self.artwork = {}
+        self.art_id = {
+            p: {key: i for i, (key, _, _) in enumerate(rows)} for p, rows in self.data["rows"].items()
+        }
         self.reset = False
         self.page = 0
         self.section = "Home"
@@ -91,12 +100,12 @@ class Editor(xbmcgui.WindowXMLDialog):
         self.choice = None
         self.column = 0
         self.rows = self.getControl(90)
-        self.names = dict((k, n) for k, n, _ in self.data["tabs"])
+        self.names = {k: n for k, n, _ in self.data["tabs"]}
         self.show_page(0)
 
     def layout(self):
         d = self.data
-        yield ("main", get(31805), "LayoutGrid", self.names[d["main"]])
+        yield ("main", get(31805), "House", self.names[d["main"]])
         yield ("home", get(31806), "Rows3", "", "", self.shown("Home"))
         for p in PAGES:
             mode = d["view"][p]
@@ -107,7 +116,7 @@ class Editor(xbmcgui.WindowXMLDialog):
         return next(v for k, n, v in self.data["tabs"] if k == p)
 
     def scopes(self):
-        return [p for p in PAGES if self.data["view"][p] in MODES[2:] and self.shown(p)] or ["Home"]
+        return [p for p in PAGES if self.data["view"][p] in MODES[2:] and self.shown(p)]
 
     def current(self):
         return self.data["tabs"] if self.page == 1 else self.data["rows"][self.section]
@@ -122,13 +131,14 @@ class Editor(xbmcgui.WindowXMLDialog):
             yield from self.layout()
         elif self.page in (1, 2):
             if self.page == 2:
+                if not self.scopes():
+                    yield ("empty", get(31819), "Rows3")
+                    return
                 yield ("scope", get(31845), "Rows3", self.names[self.section])
             for k, name, on in self.current():
                 yield (k, name, "", "", "", on)
         elif self.page == 3:
-            from sheets_runtime import current_theme
-
-            palette = current_theme()
+            palette = d["palette"]
             yield ("palette", get(31751), "Palette", "Slate" if palette == "Vert" else palette)
             yield ("name", get(31815), "Users", "", "", d["name"])
             yield ("audio", get(31861), "AudioWaveform", get(31862 if d["audio"] == 1 else SOUNDS[d["audio"]]))
@@ -142,11 +152,13 @@ class Editor(xbmcgui.WindowXMLDialog):
     def fill(self, item, idx):
         k, title, icon, value, art, toggle = (*self.entries[idx], "", "", "", None)[:6]
         item.setLabel(title)
-        moving = not self.choice and self.page in (1, 2) and k != "scope"
+        moving = not self.choice and self.page in (1, 2) and k not in ("scope", "empty")
         fixed = moving and self.page == 1 and idx == 0
         props = {
             "symbol": "abyss/" + icon + ".png" if icon else "",
             "value": value or "",
+            "move": moving,
+            "palette": k if self.choice and self.origin == "palette" else value if k == "palette" else "",
             "art": art or "",
             "fixed": fixed,
             "picked": bool(self.choice and k == self.selected),
@@ -158,20 +170,26 @@ class Editor(xbmcgui.WindowXMLDialog):
         for name, val in props.items():
             item.setProperty(name, ("1" if val else "") if isinstance(val, bool) else val)
 
-    def render(self, pos, *, reload=True):
+    def render(self, pos, *, reload=True, previous=None):
+        self.last_preview = None
         self.entries = list(self.items())
         pos = max(0, min(pos, len(self.entries) - 1))
         if reload:
-            self.rows.reset()
             items = [xbmcgui.ListItem() for row in self.entries]
             for i, item in enumerate(items):
                 self.fill(item, i)
+            # A native list loses focus while empty. Queue reset, bind,
+            # selection and focus in order, after all items are ready.
+            self.rows.reset()
             self.rows.addItems(items)
         else:
-            for i in range(len(self.entries)):
+            # Rebind just the changed row, or the two neighbours on reorder.
+            for i in (pos,) if previous is None else (previous, pos):
                 self.fill(self.rows.getListItem(i), i)
-        self.rows.selectItem(pos)
-        self.setFocusId(90)
+        if reload or self.rows.getSelectedPosition() != pos:
+            self.rows.selectItem(pos)
+        if reload or self.getFocusId() != 90:
+            self.setFocusId(90)
         self.preview(pos)
 
     def show_page(self, page):
@@ -179,25 +197,59 @@ class Editor(xbmcgui.WindowXMLDialog):
         self.column = 0
         self.choice = None
         if self.section not in self.scopes():
-            self.section = self.scopes()[0]
+            self.section = next(iter(self.scopes()), "Home")
         self.setProperty("page", str(page))
         self.render(self.positions[page])
+
+    def put(self, name, value):
+        # Crossing the Python / GUI boundary takes Kodi's graphics lock.
+        # Avoid issuing the same command again on mouse motion or key repeat.
+        value = str(value)
+        if self.properties.get(name) != value:
+            self.properties[name] = value
+            self.setProperty(name, value)
+
+    def bind(self, name, keys, selected):
+        # Keep the same native controls as the items swap positions. The
+        # extra slot lets one item leave as its replacement slides in.
+        capacity = 6 if name == "nav" else 4
+        owners = self.owners[name]
+        visible = set(keys)
+        free = [i for i in range(capacity) if i not in owners.values()]
+        for key in list(owners):
+            if key not in visible:
+                slot = owners.pop(key)
+                self.put(f"{name}{slot}On", 0)
+                free.append(slot)
+        for pos, k in enumerate(keys):
+            if k not in owners:
+                owners[k] = free.pop(0)
+            prefix = name + str(owners[k])
+            self.put(prefix + "Pos", pos)
+            self.put(prefix + "On", 1)
+        self.put("selected" if name == "nav" else "rowSelected", owners.get(selected, -1))
+        return owners
 
     def preview(self, pos=None):
         pos = self.rows.getSelectedPosition() if pos is None else pos
         if not 0 <= pos < len(self.entries):
             return
-        key, label, *extra = self.entries[pos]
+        key, title, *extra = self.entries[pos]
         d = self.data
         if not self.choice:
             self.positions[self.page] = pos
             if len(extra) < 3 or not extra[2]:
                 self.column = 0
+        marker = pos, self.column
+        if marker == self.last_preview:
+            return
+        self.last_preview = marker
         src = self.origin if self.choice else key
         p = src if self.page == 0 and src in PAGES else self.section if self.page == 2 else d["main"]
         view, art = d["view"][p], d["art"][p]
+        palette = d["palette"]
         if self.choice and key != "back":
-            if src == "main" or src == "scope":
+            if src in ("main", "home", "scope"):
                 p = key
                 view, art = d["view"][p], d["art"][p]
             elif src in PAGES:
@@ -205,30 +257,83 @@ class Editor(xbmcgui.WindowXMLDialog):
                     art = key
                 else:
                     view = key
+            elif src == "palette":
+                palette = key
         mode = {"Carousel": art, "Scroller": "scroll" + art, "Grid": "grid", "List": "list"}[view]
+        tour = self.page == 0 and src in PAGES and view in MODES[2:]
         if self.page == 2:
-            mode = "rows"
-        self.setProperty("column", str(self.column))
-        self.setProperty("preview", mode)
-        self.setProperty("dark", "1" if mode not in ART else "")
-        name = d["name"]
-        self.setProperty("name", "1" if name else "")
+            mode = "rows" + art
+        elif self.page == 3:
+            mode = "paint"
+        elif src == "background":
+            mode = "play"
+        elif self.page == 1 or src == "home":
+            mode = "6"
+        self.put("column", self.column)
+        self.put("palette", palette)
+        self.put("library", self.names[p])
+        if self.properties.get("preview") != mode:
+            self.put("tour", 0)
+        self.put("preview", mode)
+        self.put("tour", int(tour))
+        self.put("playDemo", int(mode == "play"))
+        self.put("playing", int(d["background"]))
+        self.put("dark", int(mode in ("grid", "list") or self.page == 2))
+        self.put("scroll", int(mode.startswith("scroll")))
+        self.put("tall", int(mode in ("7", "scroll7")))
+        self.put("wide", int(mode in ("5", "6")))
+        self.put("name", int(d["name"]))
+
         tabs = [k for k, n, on in d["tabs"] if on]
-        count = 3 if name else 5
+        if self.choice and src in ("home", "main") and key != "back":
+            tabs = [p] + [t for t in tabs if t != p and not (src == "home" and t == "Home")]
+        count = min(len(tabs), 3 if d["name"] else 5)
         selected = src if self.page == 1 else p
         at = tabs.index(selected) if selected in tabs else 0
         start = max(0, min(len(tabs) - count, at - count // 2))
-        self.setProperty("highlight", str(at - start))
-        for i in range(count):
-            self.setProperty("tab" + str(i), self.names[tabs[start + i]] if start + i < len(tabs) else "")
-        rows = [n for k, n, on in d["rows"][p] if on]
-        idx = rows.index(label) if label in rows else 0
-        start = max(0, min(len(rows) - 3, idx - 1))
-        for i in range(3):
-            title = rows[start + i] if start + i < len(rows) else ""
-            if self.getProperty("row" + str(i)) != title:
-                self.setProperty("row" + str(i), title)
-                self.setProperty("pulse" + str(i), "0" if self.getProperty("pulse" + str(i)) == "1" else "1")
+        shown = tabs[start : start + count]
+        self.put("nTabs", count)
+        self.put("tabMargin", 5 - count)
+        self.put("highlight", at - start)
+        for k, slot in self.bind("nav", shown, tabs[at]).items():
+            self.put(f"nav{slot}", self.names[k])
+
+        status = self.names[p]
+        if self.page == 0 and src in PAGES:
+            status = get(31807 + MODES.index(view))
+        elif self.page == 1:
+            status = f"{len(tabs)} / {len(d['tabs'])}"
+        elif self.page == 2:
+            catalog = d["rows"][p] if self.scopes() else []
+            enabled = [(k, n) for k, n, on in catalog if on]
+            selected = next((i for i, (k, n) in enumerate(enabled) if k == src), None)
+            at = selected if selected is not None else sum(1 for k, n, on in catalog[: max(0, pos - 1)] if on)
+            length = 2 if art == "7" else 3
+            start = max(0, min(len(enabled) - length, at - (length == 3)))
+            visible = dict(enabled[start : start + length])
+            self.put("empty", int(not bool(enabled)))
+            for k, slot in self.bind("line", visible, src).items():
+                tag = "line" + str(slot)
+                self.put(tag, visible[k])
+                strip_id = self.art_id[p][k] % len(self.strips)
+                if self.artwork.get(slot) != strip_id:
+                    self.artwork[slot] = strip_id
+                    for i, scene in enumerate(self.strips[strip_id]):
+                        self.put(tag + "Art" + str(i), "abyss/films/" + scene + ".png")
+            status = f"{len(enabled)} / {len(catalog)}"
+        elif src == "palette":
+            status = palette
+        elif src == "background":
+            status = get(31864 if d["background"] else 31865)
+        elif src == "weeks":
+            status = label_age(key if isinstance(key, int) else d["weeks"], get)
+        elif src == "pack":
+            status = PACKS.get(key, PACKS.get(d["pack"], ""))
+        elif src == "name":
+            status = xbmc.getInfoLabel("System.ProfileName") if d["name"] else ""
+        elif src == "audio":
+            status = ""
+
         hint = {
             "main": 31,
             "home": 32,
@@ -247,18 +352,23 @@ class Editor(xbmcgui.WindowXMLDialog):
             hint = 48 if pos == 0 else 37
         elif self.page == 2 and src == "Resume":
             hint = 39
-        self.setProperty("summary", self.pending_title if self.choice else label)
-        self.setProperty("hint", get(31800 + hint))
-        self.setProperty(
-            "status", self.names[p] if self.page != 0 or src not in PAGES else get(31807 + MODES.index(view))
+        elif self.page == 2 and not self.scopes():
+            hint = 67
+        heading = self.pending_title if self.choice else title
+        self.put("summary", heading)
+        self.put("hint", get(31800 + hint))
+        self.put("status", "" if status == heading else status)
+        movable = self.page in (1, 2) and key not in ("scope", "empty") and not self.choice
+        locked = movable and self.page == 1 and pos == 0
+        self.put("ok", "" if locked or key == "empty" else get(31847 if movable and key != "Resume" else 31825))
+        self.put(
+            "arrows",
+            get(31826)
+            if movable and not locked
+            else get(31846)
+            if not self.choice and len(extra) > 2 and extra[2]
+            else "",
         )
-        hintkey = 31825
-        if not self.choice and self.page in (1, 2) and key != "scope":
-            hintkey = 31847
-        legend = "OK   " + get(hintkey)
-        if hintkey == 31847 or (not self.choice and len(extra) > 2 and extra[2]):
-            legend += "       ←   →   " + get(31826 if hintkey == 31847 else 31846)
-        self.setProperty("legend", legend + "       ·       " + get(31824))
 
     def pick(self, key, title, choices, current):
         self.origin = key
@@ -299,14 +409,16 @@ class Editor(xbmcgui.WindowXMLDialog):
         pos = self.rows.getSelectedPosition()
         if not 0 <= pos < len(self.entries):
             return
-        k, title, *rest = self.entries[pos]
+        k, title, *_rest = self.entries[pos]
         d = self.data
         if self.choice:
             if k == "back":
                 self.back()
             else:
                 self.accept(k)
-        elif self.page in (1, 2) and k != "scope" and k != "Resume":
+        elif k == "empty":
+            return
+        elif self.page in (1, 2) and k not in ("scope", "Resume"):
             if self.page == 1 and not pos:
                 return
             row = self.current()[pos - (self.page == 2)]
@@ -344,8 +456,7 @@ class Editor(xbmcgui.WindowXMLDialog):
                 choices.insert(0, ("toggle", get(31847)))
             self.pick(k, title, choices, d["weeks"])
         elif k == "palette":
-            self.theme = True
-            self.close()
+            self.pick(k, title, [(name, name) for name in THEMES.values()], d[k])
         elif k in ("background", "name"):
             d[k] = not d[k]
             self.render(pos, reload=False)
@@ -382,17 +493,22 @@ class Editor(xbmcgui.WindowXMLDialog):
             return
         focus = self.getFocusId()
         if focus == 90:
+            if code not in (1, 2, 3, 4, 5, 6, 104, 105, 107, 159, 160):
+                return
             pos = self.rows.getSelectedPosition()
             if not 0 <= pos < len(self.entries):
                 return
             if code in (1, 2) and not self.choice:
-                if self.page in (1, 2):
+                if self.page in (1, 2) and self.entries[pos][0] != "empty":
                     rows = self.current()
                     start = pos - int(self.page == 2)
                     end = start + (-1 if code == 1 else 1)
                     if min(start, end) >= int(self.page == 1) and max(start, end) < len(rows):
                         rows[start], rows[end] = rows[end], rows[start]
-                        self.render(pos + end - start, reload=False)
+                        # selectItem queues a Kodi message. Re-reading the position
+                        # here would render the previous selection over the new one.
+                        self.render(pos + end - start, reload=False, previous=pos)
+                        return
                 elif self.page == 0 and len(self.entries[pos]) == 5:
                     self.column = code - 1
             self.preview()
@@ -408,7 +524,7 @@ def open_editor(read, save, store, root):
     if dlg.reset:
         xbmc.executebuiltin("RunScript(skin.abyss,reset)")
         return
-    if not (dlg.commit or dlg.theme):
+    if not dlg.commit:
         return
     d, old = dlg.data, dlg.original
     zones = {}
@@ -441,8 +557,8 @@ def open_editor(read, save, store, root):
             home.setProperty("Abyss.Reflow", "1")
             xbmc.executebuiltin("ActivateWindow(Home)", True)
             xbmc.executebuiltin("ReloadSkin()", True)
-    if dlg.theme:
-        xbmc.executebuiltin("RunScript(skin.abyss,palette)")
+    if d["palette"] != old["palette"]:
+        apply_theme(d["palette"])
 
 
 def reset(store):

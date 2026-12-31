@@ -166,7 +166,15 @@ def build(base, dest):
     fonts += "<font><name>abyssTab</name><filename>AbyssTabs.ttf</filename><size>18</size></font>"
     fonts += "<font><name>abyssSection</name><filename>AbyssTabs.ttf</filename><size>21</size></font>"
     fonts += "<font><name>abyssSectionIntl</name><filename>NotoSans-Regular.ttf</filename><size>21</size><style>bold</style></font>"
-    font.write_text(font.read_text(encoding="utf-8").replace("</fontset>", fonts + "</fontset>"), encoding="utf-8")
+    # Kodi resolves font includes at skin load and after language changes.
+    # Do not replace Latin faces or force a different user font setting.
+    cjk = ("String.StartsWith(System.Language,Chinese) | String.IsEqual(System.Language,Japanese)"
+           " | String.IsEqual(System.Language,Korean)")
+    defs_font = ('<include name="AbyssNativeFonts">' + fonts + '</include>'
+                 '<include name="AbyssCJKFonts">' + fonts.replace("NotoSans-Regular.ttf", "arial.ttf").replace("AbyssTabs.ttf", "arial.ttf") + '</include>')
+    use_fonts = (f'<include condition="![{cjk}]">AbyssNativeFonts</include>'
+                 f'<include condition="{cjk}">AbyssCJKFonts</include>')
+    font.write_text(font.read_text(encoding="utf-8").replace("</fontset>", use_fonts + "</fontset>"), encoding="utf-8")
     for lang in ("en_gb", "fr_fr", "fr_ca", *ROW_STRINGS):
         po = dest / "language" / ("resource.language." + lang) / "strings.po"
         if not po.exists():
@@ -312,7 +320,7 @@ def build(base, dest):
     file = xml / "Includes.xml"
     includes = "".join(f'<include name="Abyss{key}">{body}</include>' for key, body in defs.items())
     includes += cinema.header_variables() + cinema.background_variable() + rails.history(playlists) + "".join(cinema.neighbors(p) for p in PAGES) + library.title_variable() + scene.variables()
-    includes += palettes.header_colors()
+    includes += defs_font + palettes.header_colors()
     includes += favourites.variables() + media.variables()
     includes += layout.plot_variables(len(cinema.ROWS)) + seek_includes
     file.write_text(file.read_text(encoding="utf-8").replace("</includes>", includes + "</includes>"), encoding="utf-8")

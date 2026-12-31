@@ -34,7 +34,10 @@ def pages_of(tabs, principal):
 
 
 def label_age(age, get):
-    return get(31822) if not age else str(age) + " " + get(31820 if age == 1 else 31821)
+    if not age or age == 1:
+        return get(31822 if not age else 31820)
+    # Russian and Polish distinguish 2, 4 and 52 from 12, 16, 26, etc.
+    return get(31866 if age in (2, 4, 52) else 31821).format(age)
 
 
 def base_mode(page):
@@ -43,3 +46,12 @@ def base_mode(page):
 
 def columns(value):
     return int(value) if value in ART else 6
+
+
+ROWS = (
+    ("summit", "racing", "orbit", "detective", "sail", "city", "lighthouse"),
+    ("balloon", "city", "flight", "lighthouse", "stage", "moon", "valley"),
+    ("trees", "moon", "waves", "valley", "arch", "sail", "stage"),
+    ("lighthouse", "sail", "racing", "orbit", "city", "arch", "flight"),
+    ("flight", "stage", "trees", "city", "arch", "detective", "balloon"),
+)
