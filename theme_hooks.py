@@ -3,6 +3,11 @@
 THEMES = {"SKINDEFAULT": "Ink", "Slate": "Slate", "Altair": "Altair", "Frost": "Frost", "Boreal": "Boreal"}
 
 
+def current_theme():
+    current = rpc("Settings.GetSettingValue", setting="lookandfeel.skincolors").get("value", "SKINDEFAULT")
+    return THEMES.get(current.rsplit(".xml", 1)[0], "Ink")
+
+
 def choose_theme():
     names = list(THEMES)
     setting = "lookandfeel.skincolors"

@@ -171,7 +171,7 @@ class Shelves:
 
         prefs = xbmc.getInfoLabel(f"Skin.String({PREFERENCE})")
         try:
-            if not xbmc.getCondVisibility("Skin.HasSetting(Abyss.RowEpisodes)"):
+            if not xbmc.getCondVisibility("Skin.HasSetting(Abyss.RowEpisodes) + Skin.HasSetting(Abyss.ShowsRowEpisodes)"):
                 shows = _query("VideoLibrary.GetTVShows",
                                properties=["episode", "watchedepisodes", "lastplayed", "dateadded"])
                 path = next_episodes(shows.get("tvshows") or [])

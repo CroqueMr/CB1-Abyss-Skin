@@ -9,6 +9,10 @@ import xml.etree.ElementTree as ET
 import broadcast
 import forecast
 import cinema
+import customise
+import rails
+import transport
+from abyss.views import PAGES, WINDOWS
 import variant
 import palettes
 import layout
@@ -216,18 +220,23 @@ def build(base, dest):
     defs["SectionDefault"] = "<font>abyssSectionIntl</font>"
     defs["TabLatin"] = "<font>abyssTab</font>"
     defs["TabDefault"] = "<font>abyss18</font>"
+    scene.detail_tabs(defs)
     write(xml, "Home", cinema.home(defs))
+    for page, ident in WINDOWS.items():
+        write(xml, f"Custom_{ident}_{page}Rails", cinema.home(defs,page))
     for name in ("DialogButtonMenu", "Custom_1107_SearchDialog"):
         write(xml, name, preferences.commands(base / "xml", name, "Search" in name))
     # Kodi's directory providers resolve asynchronously. Only repair missing
-    # focus while the Home window itself owns input.
+    # focus while a window with library rails owns input.
     timers = ET.parse(base / "xml/Timers.xml").getroot()
+    transport.install(xml,timers)
     seek_includes = variant.seek(timers)
     timer = ET.SubElement(timers, "timer")
     ET.SubElement(timer, "name").text = "abyssnav"
     ET.SubElement(timer, "start").text = "String.IsEmpty(Window(Home).Property(Abyss.NavReady))"
     ET.SubElement(timer, "stop").text = "!String.IsEmpty(Window(Home).Property(Abyss.NavReady))"
     # A newly focused item must not replay the entrance during navigation.
+    rail_windows = "[Window.IsActive(home) | " + " | ".join(f"Window.IsActive({wid})" for wid in WINDOWS.values()) + "]"
     entry = ET.SubElement(timers, "timer")
     ET.SubElement(entry, "name").text = "abyssentry"
     ET.SubElement(entry, "start").text = (
@@ -236,7 +245,7 @@ def build(base, dest):
         "Control.HasFocus(8101) | ControlGroup(8102).HasFocus | Control.HasFocus(8103)]")
     ET.SubElement(entry, "onstart").text = "SetProperty(Abyss.EntryIndex,$INFO[ListItem.CurrentItem],home)"
     ET.SubElement(entry, "stop").text = (
-        "!Window.IsActive(home) | Integer.IsGreaterOrEqual(Skin.TimerElapsedSecs(abyssentry),1) | "
+        f"!{rail_windows} | Integer.IsGreaterOrEqual(Skin.TimerElapsedSecs(abyssentry),1) | "
         "Control.HasFocus(8100) | Control.HasFocus(8101) | ControlGroup(8102).HasFocus | Control.HasFocus(8103) | "
         "Container(510).OnNext | Container(510).OnPrevious | "
         "[Integer.IsGreater(Window(Home).Property(Abyss.EntryIndex),0) + "
@@ -247,7 +256,7 @@ def build(base, dest):
                        (510, "!Control.IsVisible(515) + [String.IsEmpty(System.CurrentControlID) | Control.HasFocus(516)]")]:
         timer = ET.SubElement(timers, "timer")
         ET.SubElement(timer, "name").text = f"AbyssHomeFocus{cid}"
-        start = "Window.IsActive(home) + !System.HasActiveModalDialog + " + check
+        start = rail_windows + " + !System.HasActiveModalDialog + " + check
         ET.SubElement(timer, "start").text = start
         ET.SubElement(timer, "stop").text = f"![{start}]"
         ET.SubElement(timer, "onstart").text = f"SetFocus({cid})"
@@ -302,7 +311,7 @@ def build(base, dest):
     write(xml, "Timers", ET.tostring(timers, encoding="unicode"))
     file = xml / "Includes.xml"
     includes = "".join(f'<include name="Abyss{key}">{body}</include>' for key, body in defs.items())
-    includes += cinema.header_variables() + cinema.background_variable() + cinema.neighbors() + library.title_variable() + scene.variables()
+    includes += cinema.header_variables() + cinema.background_variable() + rails.history(playlists) + "".join(cinema.neighbors(p) for p in PAGES) + library.title_variable() + scene.variables()
     includes += palettes.header_colors()
     includes += favourites.variables() + media.variables()
     includes += layout.plot_variables(len(cinema.ROWS)) + seek_includes
@@ -333,6 +342,8 @@ def build(base, dest):
     playback.music(xml)
     surfaces.apply(xml, editor)
     sheets.guide(xml, guide_top)
+    customise.translations(dest)
+    write(editor, "InkConfigure", customise.editor())
     broadcast.apply(xml, write)
     write(xml, "MyWeather", forecast.page())
     # Only skip the drop if the outgoing page actually displayed our tabs.

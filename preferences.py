@@ -137,11 +137,11 @@ def rail(category, *, system_info=False):
 
 def settings():
     body = rail(False)
-    body += btn(8340, 31705, 548, 148, 842, 68, "ActivateWindow(SkinSettings)",
+    body += btn(8340, 31705, 548, 148, 842, 68, "RunScript(skin.abyss,configure)",
                 nav(830, 0, 0, 8341) + tag("onback", 830), icon="Palette", icon_x=16, offset=56)
     body += btn(8341, 31706, 548, 220, 842, 68, "ActivateWindow(1121)",
                 nav(830, 0, 8340, 8340) + tag("onback", 830), icon="Grid3X3", icon_x=16, offset=56)
-    body += btn(20, 31705, 116, 1000, 353, 56, "ActivateWindow(SkinSettings)",
+    body += btn(20, 31705, 116, 1000, 353, 56, "RunScript(skin.abyss,configure)",
                 nav(0, 8340, 830, 830), icon="SlidersHorizontal", icon_x=14, offset=54)
     return settings_window(830, body)
 
@@ -269,7 +269,9 @@ def drawer():
             (31706, "Grid3X3", "1121"), (31705, "Palette", "1125"), (31727, "Info", variant.SYSTEM_WINDOW)]):
         cid = 32+i
         action = f"ActivateWindow({target})"
-        if target == "playersettings":
+        if target == "1125":
+            action = ["Dialog.Close(1120,true)", "RunScript(skin.abyss,configure)"]
+        elif target == "playersettings":
             action = ["SetProperty(Abyss.ReturnSettings,true,home)", "Dialog.Close(1120,true)",
                       action, "SetFocus(8300)"]
         elif target not in ("1121", "1125", "1128", "shutdownmenu"):
@@ -331,7 +333,7 @@ def skin(dialog=False):
     for i, (title, icon, command, y) in enumerate((
             (31751, "Palette", "RunScript(skin.abyss,palette)", 185),
             (31752, "Rows3", "ActivateWindow(1127)", 270),
-            (31707, "Grid3X3", "RunScript(skin.abyss)", 355),
+            (31707, "Grid3X3", "RunScript(skin.abyss,configure)", 355),
             (34120, "AudioWaveform", "RunScript(skin.abyss,sounds)", 440),
             (31711, "RotateCcw", "ActivateWindow(1122)", 943))):
         cid = (22, 23, 24, 27, 26)[i]

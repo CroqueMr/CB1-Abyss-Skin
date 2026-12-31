@@ -45,7 +45,7 @@ def read(zone):
 
 def tab_order():
     names = list(CONFIG["Tab"])
-    return [names.index(name) for name, _, enabled in read("Tab") if enabled or name == "Home"]
+    return [names.index(name) for name, _, enabled in read("Tab") if enabled]
 
 
 def store_string(key, value):
@@ -64,7 +64,7 @@ def refresh(reordered):
         xbmc.executebuiltin("ReloadSkin()")
 
 
-def save(draft):
+def save(draft, *, refresh_now=True):
     from genres import PREFERENCE, encode, physical
     reordered = False
     for zone, entries in draft.items():
@@ -85,7 +85,8 @@ def save(draft):
             if xbmc.getCondVisibility(f"Skin.HasSetting({flag})") != hidden:
                 op = "SetBool" if hidden else "Reset"
                 xbmc.executebuiltin(f"Skin.{op}({flag})", True)
-    refresh(reordered)
+    if refresh_now:
+        refresh(reordered)
 
 
 class Sections(xbmcgui.WindowXMLDialog):
@@ -236,6 +237,9 @@ def details(toggle):
         path = f"videodb://tvshows/titles/{series}/"
     if not path:
         return
+    if not toggle and kind in ("movie","episode"):
+        from feature import inspect
+        inspect("initial")
     if toggle:
         args = {"title": xbmc.getInfoLabel("ListItem.Title"), "thumbnail": xbmc.getInfoLabel("ListItem.Art(poster)")}
         if show:
@@ -279,24 +283,34 @@ if __name__ == "__main__" and xbmc.getSkinDir() == "skin.abyss":
         # @initial_action
         import glass
         glass.run(Library, 5100 + len(CONFIG["Row"]), tab_order)
+    elif len(sys.argv)==2 and sys.argv[1] in ("audio","subtitle","director","source","plot","resume","start"):
+        from feature import inspect,play
+        if sys.argv[1] in ("resume","start"):
+            play(sys.argv[1]=="resume")
+        else:
+            inspect(sys.argv[1])
     elif sys.argv[1:] in (["details"], ["favourite"]):
         details(sys.argv[1] == "favourite")
+    elif sys.argv[1:] == ["configure"]:
+        from configure import open_editor
+        open_editor(read, save, store_string, ROOT)
     elif sys.argv[1:] == ["reset"]:
+        from configure import reset
+        reset(store_string)
         from genres import PREFERENCE
         store_string(PREFERENCE, "")
-        reordered = False
-        for zone, entries in CONFIG.items():
+        for zone in ("Tab", "Row"):
             for key in slots(zone):
-                reordered |= store_string(key, "")
-            for name in entries:
+                store_string(key, "")
+            for name in CONFIG[zone]:
                 xbmc.executebuiltin(f"Skin.Reset(Abyss.{zone}{name})", True)
-        reordered |= xbmc.getCondVisibility("Skin.HasSetting(Abyss.Scroller)")
         for key in ("Abyss.Scroller", "Abyss.Reduce", "no_slide_animations", "autoscroll", "touchmode", "show_weatherinfo",
                     "hide_mediaflags", "circle_userrating", "circle_rating", "circle_none", "show_profilename",
                     "show_profileavatar", "show_none", "OriginalTitleFormat_Default", "OriginalTitleFormat_Only",
                     "OriginalTitleFormat_1st", "OriginalTitleFormat_2nd", "no_fanart", "OSDAutoClose", "OSDAutoCloseTime"):
             xbmc.executebuiltin(f"Skin.Reset({key})", True)
-        refresh(reordered)
+        xbmc.executebuiltin("ActivateWindow(Home)", True)
+        xbmc.executebuiltin("ReloadSkin()", True)
     else:
         dialog = Sections("AbyssSections.xml", str(ROOT), "Default", "1080i")
         dialog.doModal()

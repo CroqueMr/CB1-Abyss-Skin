@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Contracts shared by the standalone skin and the LibreELEC overlay."""
+from pathlib import Path
+from unittest import TestCase
+from xml.etree import ElementTree as ET
+import tempfile
+
+import cinema
+import customise
+import rails
+import transport
+from abyss.views import ART, PAGES, WINDOWS, WEEKS, base_mode, columns, pages_of, setting
+
+
+class Layouts(TestCase):
+    def test_move_default_does_not_forget_hidden_tabs(self):
+        tabs = [["Home", "", False], ["Music", "", False], ["Shows", "", False], ["Movies", "", True]]
+        ordered = pages_of(tabs, "Shows")
+        self.assertEqual([x[0] for x in ordered], ["Shows", "Home", "Music", "Movies"])
+        self.assertEqual([x[2] for x in ordered], [True, False, False, True])
+        self.assertEqual(pages_of(ordered, "Shows"), ordered)
+
+    def test_unique_keys_and_defaults(self):
+        self.assertEqual(base_mode("Home"), "Carousel")
+        self.assertTrue(all(base_mode(p) == "Grid" for p in WINDOWS))
+        self.assertEqual(setting("Home", "Artwork"), "Abyss.Artwork")
+        self.assertEqual(len({setting(p, "Artwork") for p in PAGES}), len(PAGES))
+        self.assertEqual([columns(v) for v in ("", "bad", *ART)], [6, 6, 5, 6, 7])
+
+    def test_editor_tabs_are_reachable_and_distinct(self):
+        doc = ET.fromstring(customise.editor())
+        for i in range(5):
+            control = doc.find(f".//control[@id='{81+i}']")
+            self.assertEqual(control.findtext("onright"), str(81+(i+1)%5))
+            self.assertEqual(control.findtext("ondown"), "90")
+        self.assertIsNotNone(doc.find(".//control[@id='94']"))
+
+    def test_filter_changes_only_visibility_for_both_providers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            names = ("inprogress_movies", "abyss_resume_episodes")
+            original = '<smartplaylist><name>Test</name><match>all</match><rule field="inprogress" operator="true"/><order>lastplayed</order></smartplaylist>'
+            for name in names:
+                (root/(name+".xsp")).write_text(original)
+            data = ET.fromstring("<vars>"+rails.history(root)+"</vars>")
+            for v, name in zip(data, names, strict=True):
+                self.assertEqual(v[-1].text, f"special://skin/playlists/{name}_12w.xsp")
+                self.assertEqual(v[-2].text, f"special://skin/playlists/{name}.xsp")
+                self.assertEqual((root/(name+".xsp")).read_text(), original)
+                for w in WEEKS[:-1]:
+                    filtered = ET.parse(root/f"{name}_{w}w.xsp")
+                    self.assertEqual(filtered.findtext("rule[@field='lastplayed'][@operator='inthelast']/value"), f"{7*w} days")
+                    self.assertEqual(filtered.find("rule[@field='inprogress']").get("operator"),"true")
+
+    def test_favourites_are_subscribed_in_both_windows(self):
+        defs = {}
+        for page in ("Home", "Favourites"):
+            root = ET.fromstring(cinema.home(defs,page))
+            self.assertEqual(root.findtext(".//control[@id='8550']/content"), "favourites://")
+            self.assertEqual(root.findtext("defaultcontrol"), "510")
+        self.assertIn("$VAR[AbyssFavouriteRailAll]",defs["FavouritesRowAll"])
+        self.assertIn("AbyssFavouriteRailaddon",defs["FavouritesRowaddon"])
+
+    def test_first_visible_item_anchored_and_short_rows_selectable(self):
+        defs={}
+        for page in PAGES:
+            cinema.home(defs,page)
+        for n in (5,6,7):
+            self.assertIn(f"<endmovement>{n-1}</endmovement>",defs["List"+str(n)])
+        for page in ("","Movies","Shows","Sets","Favourites"):
+            key = page+"Row"+("Resume" if page in ("","Movies","Shows") else "All")
+            self.assertIn("<focusposition>1</focusposition>",defs[key])
+            self.assertIn("<onleft>5100</onleft>",defs[key])
+            self.assertIn("<onright>5100</onright>",defs[key])
+
+    def test_auto_resume_requires_an_automatic_pause(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp)/"VideoFullScreen.xml"
+            target.write_text("<window/>")
+            timers=ET.Element("timers")
+            transport.install(target.parent,timers)
+            player=ET.parse(target)
+            guard=player.find('onunload').get('condition')
+            for check in ('!Player.Paused','Player.PauseEnabled','!Player.IsRemote','!VideoPlayer.Content(LiveTV)','!Skin.HasSetting(Abyss.Background)'):
+                self.assertIn(check,guard)
+            self.assertIn("Abyss.Parked",player.find('onload').get('condition'))
+            self.assertIn('!Player.HasVideo',timers.findtext('timer/start'))

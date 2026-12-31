@@ -14,7 +14,7 @@ import xbmcgui
 import xbmcvfs
 
 from excerpt import advance, episode_cast, publish
-from header_metrics import (CLOCK_12H, CLOCK_24H, CLOCK_RIGHT, FILTER_ALPHA, HAS_MERIDIEM, LUEUR_GAIN, MATRIX,
+from header_metrics import (FILM_TOOLS, SERIES_TOOLS, CLOCK_12H, CLOCK_24H, CLOCK_RIGHT, FILTER_ALPHA, HAS_MERIDIEM, LUEUR_GAIN, MATRIX,
                             PROFILE_GAP, PROFILE_MAX, PROFILE_MIN, PROFILE_PADDING, SHOW_TOOLS,
                             VIDEO_TOOLS, home_glass_parts)
 
@@ -31,6 +31,11 @@ HEADERS = {**dict.fromkeys(BROWSERS, (8100,)),
            10705: (8600,), 11134: (8600,), HOME: (8100,), SHOWS: (8600,), GUIDE: (8100,), FAVOURITE_TAB: (8100,),
            FAVOURITES: (8100,), ADDONS: (8500,),
            VIDEOS: (8100, 8500, 8600, 8700, 8800, 8900)}
+
+
+RAILS = {11141:8100, 11142:8600, 11143:8100, 11144:8800}
+SURFACES.update(dict.fromkeys(RAILS, "Abyss.Glass"))
+HEADERS.update({wid:(base,) for wid,base in RAILS.items()})
 
 
 def worker_limit(cpus, pixels, dedicated):
@@ -74,7 +79,7 @@ def glass_mask(width, height):
     return mask.resize((width, height), Image.Resampling.LANCZOS)
 
 
-def tab_pages(tabs, limit=820):
+def tab_pages(tabs, limit=820, max_tabs=None):
     """Keep whole buttons together. Minimize the widest page, then fit each glass to its own tabs."""
     def pack(cap):
         pages = [[]]
@@ -83,7 +88,7 @@ def tab_pages(tabs, limit=820):
             # Kodi truncates advances. Reserve one pixel per label to avoid
             # triggering the grouplist's own scroll at the hard limit.
             size += 1
-            if widths[-1] and widths[-1] + 6 + size > cap:
+            if widths[-1] and (widths[-1] + 6 + size > cap or (max_tabs and len(pages[-1]) >= max_tabs)):
                 pages.append([])
                 widths.append(0)
             widths[-1] += size + (6 if pages[-1] else 0)
@@ -139,7 +144,7 @@ def arrange(home, window, entries):
                 if text:
                     home.setProperty(prop, folded(text))
         return None
-    return tab_pages(tabs)
+    return tab_pages(tabs, max_tabs=3 if profile_size() else None)
 
 
 def publish_tabs(home, entries, pages):
@@ -226,11 +231,11 @@ def render(picture, profile_width, widths, offset, clock_width, path):
     if page:
         strip = page_strip(page)
     elif picture is not None:
-        height = 125
+        height = 125 if widths else 675
         with Image.open(picture) as src:
             w, h = src.size
             unit = min(w / 1920, h / 1080)
-            y = (h - unit*1080)/2 + offset*unit
+            y = (h - unit*1080)/2 + (offset if widths else 0)*unit
             crop = src.crop((0, round(y), round(unit*1920), round(y+unit*height)))
             strip = crop.convert("RGB").resize((1920, height), Image.Resampling.BILINEAR)
 
@@ -274,6 +279,13 @@ def render(picture, profile_width, widths, offset, clock_width, path):
         x = clock_left - PROFILE_GAP - profile_width
         base.alpha_composite(button(x, 23, profile_width), (x-15, 8))
     if not widths:
+        if offset:
+            x=(1921-offset)//2
+            wash,shadow=shine(offset)
+            base.paste((0,0,0,255),(x-18,0,x+offset+18,97),shadow)
+            base.alpha_composite(surface(blur(x,18,offset,58),wash),(x,18))
+        for cid,(x,y,width) in {**FILM_TOOLS,**SERIES_TOOLS}.items():
+            button(x,y,width).save(f"{path}.{cid}.png",compress_level=1)
         base.save(path, compress_level=1)
         return
 
@@ -390,7 +402,9 @@ class Frames:
 
 
 def profile_size():
-    if not xbmc.getCondVisibility("System.HasLoginScreen | Integer.IsGreater(System.ProfileCount,1)"):
+    profile = xbmc.getInfoLabel("Skin.String(Abyss.ProfileName)")
+    if profile == "no" or (profile != "yes" and not xbmc.getCondVisibility(
+            "System.HasLoginScreen | Integer.IsGreater(System.ProfileCount,1)")):
         return 0
     name = xbmc.getInfoLabel("System.ProfileName")
     return min(PROFILE_MAX, max(PROFILE_MIN, round(advance(name, 19)) + PROFILE_PADDING))
@@ -432,7 +446,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
             clock_format = current_format
             clock_width = CLOCK_12H if xbmc.getCondVisibility(HAS_MERIDIEM) else CLOCK_24H
             detail = None
-        gallery = window != HOME
+        gallery = window != HOME and window not in RAILS
         dialog = xbmcgui.getCurrentWindowDialogId()
         if window != FAVOURITE_TAB:
             favourites = None
@@ -444,11 +458,21 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
         if dialog != NO_DIALOG:
             if dialog == VIDEO_INFO:
                 if detail is None:
+                    tab={HOME:0,11141:1,SHOWS:2,11142:2,FAVOURITE_TAB:6,11143:6,11144:8}.get(window,1)
+                    if window==VIDEOS:
+                        if xbmc.getCondVisibility("Control.IsVisible(8809)"):
+                            tab=8
+                        elif xbmc.getCondVisibility("Control.IsVisible(8609)"):
+                            tab=2
+                    page=int(home.getProperty(f"Abyss.Page{tab}") or 0)
+                    panel=widths[page] if page<len(widths) else 0
+                    home.setProperty("Abyss.DetailTab",str(tab))
+                    home.setProperty("Abyss.DetailPage",str(page))
                     url = xbmc.getInfoLabel("ListItem.Art(fanart)")
                     detail = (cached(url) if url else None) or False
                 if detail:
-                    output = frames.get(("detail", detail, clock_width), render, detail, profile_width,
-                                        (), 0, clock_width)
+                    output = frames.get(("detail", detail, profile_width, clock_width,panel), render, detail, profile_width,
+                                        (), panel, clock_width)
                     if output:
                         home.setProperty("Abyss.DetailGlass", str(output))
                         detail = False
@@ -478,9 +502,10 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
         reflow = refresh or home.getProperty("Abyss.Reflow")
         if layout is None or layout[2] != window or reflow:
             home.clearProperty("Abyss.Reflow")
-            current = (tab_order(), xbmc.getInfoLabel("System.Language"), window)
+            profile_width = profile_size()
+            current = (tab_order(), xbmc.getInfoLabel("System.Language"), window, profile_width)
             ready = home.getProperty("Abyss.NavReady")
-            if not layout or current[:2] != layout[:2] or (not measure_at and ready in ("", "native")):
+            if not layout or current[:2] != layout[:2] or profile_width != layout[3] or (not measure_at and ready in ("", "native")):
                 # Keep the native strip usable during a retry.
                 if ready != "native":
                     home.clearProperty("Abyss.NavReady")
@@ -501,7 +526,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                 pages, sizes = measured
                 # Prepare all pages once, independently of the artwork cache.
                 # The first click must not wait for a fanart download or blur.
-                key = (HOME, None, sizes, 0, clock_width)
+                key = (HOME, None, sizes, 0, clock_width, profile_width)
                 neutral = frames.get(key, render, None, profile_width, sizes, 0, clock_width)
                 if neutral or key in frames.ready:
                     if sizes != widths:
@@ -547,12 +572,21 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
         else:
             video = None
             row = home.getProperty("Abyss.Row")
+            # Switch between two independent rails with the same control id.
+            # Kodi can restore focus without firing onfocus on a cached list.
+            focus = xbmc.getInfoLabel("System.CurrentControlId")
+            if focus != row and focus.isdigit() and 5100 <= int(focus) < 5140:
+                position = xbmc.getInfoLabel(f"Control.GetLabel({int(focus)+400})")
+                if position.isdecimal():
+                    home.setProperty("Abyss.Slot",position)
+                    home.setProperty("Abyss.Row",focus)
+                    row = focus
             if current_row != row:
                 current_row = row
                 offset = 24 if (home.getProperty("Abyss.ScrollLayout") == "true" and
                                 xbmc.getInfoLabel("Control.GetLabel(5190)")) else 0
             slot = xbmc.getInfoLabel(f"Container({row}).Position") if row.isdigit() else ""
-            if slot in ("1", "2", "3", "4", "5") and home.getProperty("Abyss.HomeSlot") != slot:
+            if slot in ("1", "2", "3", "4", "5", "6", "7") and home.getProperty("Abyss.HomeSlot") != slot:
                 home.setProperty("Abyss.HomeSlot", slot)
             publish(home, "Home", xbmc.getInfoLabel("Control.GetLabel(5193)"))
             monitor.genres.update(first_genre)
@@ -563,8 +597,8 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
         page = window_backdrop(window) if gallery else None
         url = "" if gallery else xbmc.getInfoLabel("Control.GetLabel(5192)")
         now = time.monotonic()
-        if previous != (window, page or url, widths, offset, clock_width):
-            previous = (window, page or url, widths, offset, clock_width)
+        if previous != (window, page or url, widths, offset, clock_width, profile_width):
+            previous = (window, page or url, widths, offset, clock_width, profile_width)
             picture, drawer = page, None
             home.clearProperty("Abyss.DrawerArt")
             warm = [SHOWS, VIDEOS] if window == HOME else []
@@ -577,7 +611,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
             if warm and retry == float("inf") and not frames.pending:
                 dest = warm[-1]
                 page = window_backdrop(dest)
-                key = (dest, page, widths, 0, clock_width)
+                key = (dest, page, widths, 0, clock_width, profile_width)
                 output = frames.get(key, render, page, profile_width, widths, 0, clock_width)
                 if output:
                     frames.pin(SURFACES[dest], output)
@@ -591,7 +625,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                 picture = None
                 retry = now + (.06 if now < busy_until else .22)
                 continue
-        frame = previous if picture else (window, None, widths, 0, clock_width)
+        frame = previous if picture else (window, None, widths, 0, clock_width, profile_width)
         output = frames.get(frame, render, picture, profile_width, widths, offset, clock_width)
         if output and (gallery or xbmc.getInfoLabel("Control.GetLabel(5192)") == url):
             frames.pin(prop, output)

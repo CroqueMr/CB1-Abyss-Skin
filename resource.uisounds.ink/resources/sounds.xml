@@ -1,0 +1,12 @@
+<sounds>
+  <actions>
+    <action><name>left</name><file>tick.wav</file></action>
+    <action><name>right</name><file>tick.wav</file></action>
+    <action><name>up</name><file>tick.wav</file></action>
+    <action><name>down</name><file>tick.wav</file></action>
+    <action><name>select</name><file>tap.wav</file></action>
+    <action><name>parentdir</name><file>back.wav</file></action>
+    <action><name>previousmenu</name><file>back.wav</file></action>
+    <action><name>back</name><file>back.wav</file></action>
+  </actions>
+</sounds>

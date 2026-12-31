@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Shared poster and title motion, expressed in Kodi's native coordinate space."""
-from cinema import LOGO_TOP, art, first, format_badges, rating_badge, tile_art
-from layout import (LIST_POSTER, MUTED, WHITE, btn, control, group, header_button, header_clock, img, label,
+from abyss.views import FORMATS
+from cinema import LOGO_TOP, art, first, format_badges, rating_badge
+from layout import (LIST_POSTER, MUTED, btn, control, group, header_button, header_clock, img, label,
                     motion, nav, tab_type, tag, visible)
 
-HOME = "Window.IsVisible(home)"
+HOME = "[Window.IsVisible(home) | Window.IsVisible(1141) | Window.IsVisible(1142) | Window.IsVisible(1143) | Window.IsVisible(1144)]"
 GRID = "[Window.IsVisible(videos) | Window.IsVisible(1126)]"
 SET = "String.IsEqual(ListItem.DBType,set)"
 FILM = "Container(50).ListItem"
@@ -23,8 +24,8 @@ SEASON_PREVIEW = f"[{SEASONS_OPEN}] + String.IsEqual(Window.Property(Abyss.Previ
 COMPACT = f"[{SHOW}] | [{LIBRARY_SEASON}] | {SET}"
 NO_BROWSE = f"[[{LIBRARY_SEASON}] | String.IsEqual(Window.Property(Abyss.Preview),season)] + ![{PREVIEW}]"
 TRAVEL = "!Skin.HasSetting(Abyss.Reduce)"
-X, Y, W, H = 102, 162, 468, 702
-STILL = 263
+X, Y, W, H = 100, 164, 304, 456
+STILL = 171
 INK_VEIL = "1D8798DC"
 BLACK = "FF000000"
 PAPER = "FFF5F5F7"
@@ -45,7 +46,7 @@ def fade(time, delay, back, back_delay=0):
     return pair(effect("fade", 0, 100, time, delay), effect("fade", 100, 0, back, back_delay))
 
 
-def travel(kind, start, end, when, opening=460, closing=330):
+def travel(kind, start, end, when, opening=230, closing=165):
     return pair(effect(kind, start, end, opening, ease="circle"),
                 effect(kind, end, start, closing, ease="circle"), f"{TRAVEL} + [{when}]")
 
@@ -58,10 +59,10 @@ def backdrop():
     bg += first(art("ListItem", "fanart", "tvshow.fanart", "landscape", "thumb", "poster"),
                 background, lambda c: group(first(art(FILM, "fanart", "landscape", "thumb"), background),
                                             f"[{HAS_FILMS}] + {c}"))
-    shade = img("floor", 0, 0, 1920, 502, BLACK)
-    shade += img("colors/white.png", 0, 501, 1920, 579, BLACK)
-    shade += img("colors/white.png", 0, 0, 1920, 1080, INK_VEIL)
-    return group(fade(255, 0, 264, 66) + bg + shade)
+    shade = img("floor", 0, 0, 1920, 845, BLACK)
+    shade += img("colors/white.png", 0, 844, 1920, 236, BLACK)
+    shade += img("colors/white.png", 0, 0, 1920, 1080, "43010711")
+    return group(fade(155,0,140) + bg + shade)
 
 
 def lift(slot, width, height, *, portrait=False):
@@ -100,30 +101,27 @@ def jacket(wide):
         cover += group(season, f"[{SEASON_PREVIEW}] | [{PICKED}] | [{PREVIEW}]", w=W, h=H)
     # Animate each aspect ratio independently. The landscape must be the same
     # tile as in the home rail, including its logo and resume bar.
-    origin = f"107,791,329,{round(329*height/W)}"
     destination = f"{X},{Y},{W},{height}"
-    transform = travel("zoom", origin, destination, HOME)
+    transform = ""
+    for n,(w,h,step) in FORMATS.items():
+        check=f"{HOME} + String.IsEqual(Window(Home).Property(Abyss.Columns),{n})"
+        for slot in range(n):
+            source=f"{check} + String.IsEqual(Window(Home).Property(Abyss.HomeSlot),{1+slot})"
+            scrolling = "String.IsEqual(Window(Home).Property(Abyss.ScrollLayout),true)"
+            for top, condition in ([(633, " + !"+scrolling), (676, " + "+scrolling)] if n == 7 else [(976-h, "")]):
+                pos=f"{107+step*slot},{top},{w},{h}"
+                transform+=travel("zoom",pos,destination,source+condition)
     if not wide:
         listing = "String.IsEqual(Window(Videos).Property(Abyss.PosterSlot),list)"
-        transform += travel("zoom", ",".join(map(str, LIST_POSTER)), destination, f"{GRID} + [{MOVIE} | [{SHOW}]] + {listing}", 340, 280)
+        transform += travel("zoom", ",".join(map(str, LIST_POSTER)), destination, f"{GRID} + [{MOVIE} | [{SHOW}]] + {listing}", 170, 140)
         for index in range(12):
             pos = f"{100+291*(index%6)},{218+515*(index//6)},264,395"
             slot = f"String.IsEqual(Window(Videos).Property(Abyss.PosterSlot),{index})"
-            transform += travel("zoom", pos, destination, f"{GRID} + {slot}", 340, 280)
-    transform += fade(200, 0, 180)
-    reveal = pair(effect("fade", 0, 100, 145, 78), effect("fade", 100, 0, 108),
-                  f"{TRAVEL} + {HOME}")
-    portrait = group(transform + group(reveal + cover, w=W, h=height), x=X, y=Y, w=W, h=height)
-    move = travel("zoom", "107,791,329,185", f"{X},{Y},{W},{STILL}", HOME)
-    dissolve = pair(effect("fade", 100, 0, 394), effect("fade", 0, 100, 195, 25))
-    source = group(move + group(dissolve + tile_art(), w=329, h=185),
-                   f"{HOME} + {TRAVEL}", 107, 791, 329, 185)
-    # The end of a shelf uses the remaining four focus positions.
-    offset = "".join(travel("slide", f"{i*345},0", "0,0",
-                            f"{HOME} + String.IsEqual(Window(Home).Property(Abyss.HomeSlot),{i+1})")
-                     for i in range(1, 5))
+            transform += travel("zoom", pos, destination, f"{GRID} + {slot}", 170, 140)
+    transform += fade(165, 0, 120)
+    portrait=group(transform+cover,x=X,y=Y,w=W,h=height)
     landscape = f"{EPISODE} + [!String.IsEmpty(ListItem.Art(thumb)) | !String.IsEmpty(ListItem.Art(landscape))]"
-    return group(offset + portrait + source, landscape if wide else f"![{landscape}]")
+    return group(portrait, landscape if wide else f"![{landscape}]")
 
 
 def artwork():
@@ -152,8 +150,9 @@ def title():
     logo = first(art("ListItem", "clearlogo", "tvshow.clearlogo"),
                  lambda t, c: img(t, 0, 0, 474, 114, test=c, aspect="keep"),
                  lambda c: label("[B]$INFO[ListItem.Title][/B]", 0, 0, 1104, 114, 53, test=c))
-    animation = travel("slide", f"-541,{LOGO_TOP-234}", "0,0", HOME) + fade(160, 0, 145)
-    return group(animation + logo, x=640, y=234, w=1124, h=114)
+    animation = travel("slide", f"-354,{LOGO_TOP-193}", "0,0", HOME) + fade(160, 0, 145)
+    animation+=f'<animation effect="slide" end="187,0" time="0" condition="{COMPACT}">Conditional</animation>'
+    return group(animation + logo, x=453, y=193, w=1124, h=114)
 
 
 def facts(item, description):
@@ -220,18 +219,50 @@ def story(compact):
                       f"[{test}] + Integer.IsGreater(Container({cid}).NumPages,1)", focus="CB1Tool")
 
 
+def lens(cid,w):
+    idle="String.IsEmpty(Window(Home).Property(Abyss.DetailGlass))"
+    varsym=f"$INFO[Window(Home).Property(Abyss.DetailGlass),,.{cid}.png]"
+    body=img("tab-active",0,0,w,48,"660F1821",idle,border="24,0,24,0")
+    body+=img("header-icon" if w==48 else "header-clock",-15,-15,w+30,80,test=idle,border="39,0,39,0")
+    body+=img(varsym,-15,-15,w+30,80,test="!"+idle)
+    return body
+
+
 def disc(cid, icon, x, y, size, action, links, extra=""):
     focused = f"Control.HasFocus({cid})"
-    body = img("round", x, y, size, size, "C3232429", "!" + focused)
-    body += img("round", x-3, y-3, size+6, size+6, PAPER, focused)
+    body = group(lens(cid,size), "!"+focused, x,y,size,size)
+    body += img("round", x, y, size, size, PAPER, focused)
     return body + btn(cid, "", x, y, size, size, action, links, icon=icon, extra=extra,
                       color="CCE6E6EB", focus=BUTTON_INK)
+
+
+def detail_tabs(defs):
+    from cinema import TABS, tab_button
+    for i,(name,_,_) in enumerate(TABS):
+        page=f"Window(Home).Property(Abyss.Page{i})"
+        on_page=f"String.IsEqual(Window(Home).Property(Abyss.DetailPage),{page})"
+        visible_tab=f"String.Contains(Window(Home).Property(Abyss.NavReady),/{i}/) + {on_page}"
+        active=f"String.IsEqual(Window(Home).Property(Abyss.DetailTab),{i})"
+        title=tag("label",f"$VAR[AbyssTabText{i}]")
+        style=('<align>center</align><aligny>center</aligny><font>abyss18</font>'
+               '<textoffsetx>26</textoffsetx><enable>false</enable><texturefocus/>')
+        normal=('<texturenofocus/><shadowcolor>7C000000</shadowcolor><disabledcolor>E0FFFFFF</disabledcolor>')
+        selected=('<texturenofocus border="24,0,24,0" colordiffuse="FFF5F5F7">abyss/tab-active.png</texturenofocus>'
+                  '<shadowcolor>00000000</shadowcolor><disabledcolor>FF121212</disabledcolor>')
+        defs["FilmStamp"+name]=(tab_button(visible(visible_tab+" + "+active)+title+style+selected)
+                                +tab_button(visible(visible_tab+" + !"+active)+title+style+normal))
 
 
 def header():
     home = ["Dialog.Close(movieinformation)", "ActivateWindow(Home)"]
     fallback = "String.IsEmpty(Window(Home).Property(Abyss.DetailGlass))"
     body = img("$INFO[Window(Home).Property(Abyss.DetailGlass)]", 0, 0, 1920, 125)
+    # Project the real tab order and the actual measured page of the caller.
+    # Do not clone interactive control IDs into the video info dialog.
+    from cinema import ordered
+    row=('<orientation>horizontal</orientation><align>center</align><itemgap>6</itemgap>'
+         '<measurebuttons>true</measurebuttons>'+ordered("Tab","FilmStamp"))
+    body+=control("grouplist",550,23,820,48,row)
     body += header_clock(fallback)
     body += header_button(170, "ArrowLeft", 46, "Action(Back)", nav(171, 171, 5000, 5000), fallback)
     body += header_button(171, "House", 104, home, nav(170, 170, 5000, 5000), fallback)
@@ -258,7 +289,7 @@ def rail(cid, url, condition, parent, seasons=False):
     sources = ("poster", "tvshow.poster", "thumb") if seasons else (
         "thumb", "landscape", "season.poster", "tvshow.poster", "fanart")
     # Keep the entire focus stroke inside the item, including at the list edges.
-    width = step * (7 if seasons else 4)
+    width = step * (7 if seasons else 6)
     inset = 8
     art_tile = img("poster", inset, inset, w, h, "FF172226") if seasons else ""
     art_tile += first(art("ListItem", *sources) + ["ListItem.Icon"],
@@ -284,7 +315,7 @@ def rail(cid, url, condition, parent, seasons=False):
     sort = "" if seasons else ' sortby="episode" sortorder="ascending"'
     cards += f'<content target="videos" browse="never" limit="0"{sort}>{url}</content>'
     cards += f'<animation effect="fade" time="200" condition="{TRAVEL}">VisibleChange</animation>'
-    return control("list", 632, 800, width, 226, visible(condition) + cards, cid)
+    return control("list", 94, 800, width, 226, visible(condition) + cards, cid)
 
 
 def lower():
@@ -321,7 +352,7 @@ def lower():
         if cid == 5101:
             tab += f'<animation effect="slide" end="-192,0" time="0" condition="{SEASON}">Conditional</animation>'
         tabs += group(tab, test, x, 0, 172, 58)
-    body = group(tabs, x=640, y=734, w=1144, h=60, cid=5100)
+    body = group(tabs, x=100, y=734, w=1720, h=60, cid=5100)
     body += rail(50, None, SET, 5100)
     body += rail(5106, "videodb://tvshows/titles/$INFO[ListItem.DBID]/", SEASONS_OPEN, 5107, True)
     body += rail(5104, "videodb://tvshows/titles/$VAR[AbyssSeriesKey]/$VAR[AbyssSeasonKey]/",

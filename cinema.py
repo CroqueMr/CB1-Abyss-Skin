@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 from abyss.genres import SLOTS
+from abyss.views import FORMATS, WINDOWS, setting
+import rails
 from abyss.header_metrics import home_glass_parts
-from layout import (BOXES, DARK, MUTED, WHITE, btn, control, divider, group, header_button,
+from layout import (BOXES, MUTED, WHITE, btn, control, divider, group, header_button,
                     header_clock, img, label,
                     loc, motion, nav, panel, synopsis, tab_type, tag, visible, window)
 
@@ -28,14 +30,14 @@ TABS = [
     ("Programs", 10001, "Programs,addons://sources/executable/,return"), ("Weather", 8, "Weather"),
 ]
 STANDARD_ROWS = [
-    ("Resume", 31700, "special://skin/playlists/inprogress_movies.xsp", "videos"),
+    ("Resume", 31700, "$VAR[AbyssResumeFilms]", "videos"),
     ("Episodes", 31701, "$INFO[Window(Home).Property(Abyss.NextEpisodes)]", "videos"),
     ("Movies", 31702, "videodb://movies/titles/", "videos"),
     ("Shows", 31717, "special://skin/playlists/abyss_recent_shows.xsp", "videos"),
     ("TV", 19020, "pvr://channels/tv/*?view=lastplayed", "tvchannels"),
     ("DVR", 19163, "pvr://recordings/tv/active?view=flat", "tvrecordings"),
     ("Music", 31704, "musicdb://recentlyaddedalbums/", "music"),
-    ("Favourites", 10134, "favourites://", "favouritesbrowser"),
+    ("Favourites", 10134, "$VAR[AbyssFavouriteRailAll]", "favouritesbrowser"),
 ]
 ROWS = STANDARD_ROWS + [
     (f"Genre{i}", f"$INFO[Window(Home).Property(Abyss.Genre{i})]",
@@ -48,8 +50,6 @@ def enabled(section, index):
     name = (TABS if section == "Tab" else ROWS)[index][0]
     if section == "Row" and index >= len(STANDARD_ROWS):
         return f"!String.IsEmpty(Window(Home).Property(Abyss.{name}))"
-    if section == "Tab" and index == 0:
-        return "true"
     return f"!Skin.HasSetting(Abyss.{section}{name})"
 
 
@@ -65,12 +65,12 @@ def candidates(zone, slot):
         yield i, ROWS[i]
 
 
-def ordered(zone, controls):
-    entries = TABS if zone == "Tab" else ROWS
+def ordered(zone, controls, page="Home"):
+    entries = (TABS if zone == "Tab" else ROWS) if page=="Home" else list(rails.providers(page))
     out = ""
     for i, current in enumerate(entries):
-        slot = f"Skin.String(Abyss.{zone}Order{i})"
-        for _, (name, *_) in candidates(zone, i):
+        slot = f"Skin.String({setting(page,zone)}Order{i})"
+        for _, (name, *_) in (candidates(zone, i) if page=="Home" else enumerate(entries)):
             check = f"String.IsEqual({slot},{name})"
             if name == current[0]:
                 check += f" | String.IsEmpty({slot})"
@@ -132,14 +132,14 @@ def copy_entry(delay, quick):
     return enter("full", delay, 262, x=22, fade=225) + enter("tab", quick, 145, x=8, fade=125)
 
 
-def tile_entry(index, when=""):
-    # First five visible columns. The last finishes at 692 ms / 230 ms.
+def tile_entry(index, when="", count=5):
+    # Keep the overall entry time independent of the number of columns.
     # Cold library providers create their item layouts after WindowOpen.
     # Arm the individual cells once the first selected item is bound.
     ready = "Skin.TimerIsRunning(abyssentry)"
     when = f"{ready} + {when}" if when else ready
-    return (enter("full", (227, 272, 316, 361, 405)[index], 287, y=40, fade=232, when=when, shared=True)
-            + enter("tab", (66, 74, 82, 91, 99)[index], 131, y=13, fade=106, when=when, shared=True))
+    return (enter("full", 227+round(178*index/(count-1)), 287, y=40, fade=232, when=when, shared=True)
+            + enter("tab", 66+round(33*index/(count-1)), 131, y=13, fade=106, when=when, shared=True))
 
 
 def visible_tiles(cid):
@@ -149,37 +149,41 @@ def visible_tiles(cid):
     slots = "".join(control("label", -100, 0, 1, 1,
                             tag("label", f"$INFO[Container({cid}).ListItemPosition({slot}).CurrentItem]") +
                             "<font>abyss16</font><textcolor>00FFFFFF</textcolor>", cid*10+slot)
-                    for slot in range(7))
+                    for slot in range(9))
     return group(slots, "!String.IsEmpty(Window(Home).Property(Abyss.Entry))")
 
 
-def tile_cascade():
+def tile_cascade(count=5):
     motion = ""
     # On a cold start the list assigns CurrentItem while rendering its
     # first frame. Until then the first shelf starts at item one.
     shifted = "Integer.IsGreater(Control.GetLabel($PARAM[rail]1),1)"
-    for i, slots in enumerate(((0, 1), (2,), (3,), (4,), (5, 6))):
+    for i in range(count):
+        slots=(0,1) if not i else (count,count+1) if i==count-1 else (i+1,)
         test = " | ".join(f"Integer.IsEqual(ListItem.CurrentItem,Control.GetLabel($PARAM[rail]{s}))"
                           for s in slots)
         initial = f"String.IsEqual(ListItem.CurrentItem,{i+1})"
-        if i == 4:
-            initial = f"[{initial} | String.IsEqual(ListItem.CurrentItem,6)]"
-        motion += tile_entry(i, f"[[!{shifted} + {initial}] | [{shifted} + [{test}]]]")
+        if i == count-1:
+            initial = f"[{initial} | String.IsEqual(ListItem.CurrentItem,{count+1})]"
+        motion += tile_entry(i, f"[[!{shifted} + {initial}] | [{shifted} + [{test}]]]", count)
     return motion
 
 
 def glass_source(active):
     # The incoming page must never inherit the outgoing home image.
+    if str(active).startswith("Rail"):
+        return "Window(Home).Property(Abyss.Glass)"
     prop = {0: "Abyss.Glass", "Shows": "Abyss.ShowsGlass", 9: "Abyss.GuideGlass"}.get(active, "Abyss.LibraryGlass")
     return f"Window(Home).Property({prop})"
 
 
 def top_bar(buttons, *, active):
     fallback = f"String.IsEmpty({glass_source(active)})"
-    body = header_clock(fallback, decorate=home_button if active == 0 else None)
+    artwork = active == 0 or str(active).startswith("Rail")
+    body = header_clock(fallback, decorate=home_button if artwork else None)
     for i, (cid, icon, action, links) in enumerate(buttons):
         button = header_button(cid, icon, 46 + 58*i, action, links, fallback)
-        body += home_button(icon.lower(), 0, button) if active == 0 else button
+        body += home_button(icon.lower(), 0, button) if artwork else button
     return body
 
 
@@ -202,8 +206,8 @@ def header_variables():
     # very same frame as the focus, without any artwork work on a keypress.
     # Both the show shelf and Kodi's video library select tab 2. They
     # have distinct backgrounds, including while one fades into the other.
-    for ribbon in (*HEADER_IDS, "Shows"):
-        active = 2 if ribbon == "Shows" else ribbon
+    for ribbon in (*HEADER_IDS, "Shows", *("Rail"+key for key in WINDOWS)):
+        active = next((i for i,t in enumerate(TABS) if t[0]==str(ribbon).removeprefix("Rail")), ribbon)
         base = HEADER_IDS[active]
         xml += f'<variable name="AbyssRibbon{ribbon}">'
         source = glass_source(ribbon)
@@ -231,9 +235,9 @@ def video_tab(target, condition=""):
             f'<onclick condition="{guard}!Window.IsActive(videos)">ActivateWindow({target})</onclick>')
 
 
-def header(active, down, defs=None, *, shows=False):
+def header(active, down, defs=None, *, shows=False, rail=""):
     base = HEADER_IDS[active]
-    ribbon = "Shows" if shows else active
+    ribbon = "Rail"+rail if rail else "Shows" if shows else active
     # Enter the list at the correct end. Kodi follows disabled controls'
     # links, including when the last slots are hidden or reordered.
     last = len(TABS)-1
@@ -263,7 +267,8 @@ def header(active, down, defs=None, *, shows=False):
                 has = "Library.HasContent(movies)"
                 actions = (video_tab(action, has) + video_tab("Videos,sources://video/,return", f"!{has}") +
                            f'<onclick condition="!{has}">SetFocus(50)</onclick>'
-                           f'<onclick condition="{has}">Container.SetViewMode(51)</onclick>'
+                           f'<onclick condition="{has} + !String.IsEqual(Skin.String(Abyss.MoviesView),List)">Container.SetViewMode(51)</onclick>'
+                           f'<onclick condition="{has} + String.IsEqual(Skin.String(Abyss.MoviesView),List)">Container.SetViewMode(50)</onclick>'
                            f'<onclick condition="{has}">SetFocus(8103)</onclick>')
             elif action.startswith("Videos,"):
                 actions = video_tab(action)
@@ -279,6 +284,14 @@ def header(active, down, defs=None, *, shows=False):
                 if i == 16:
                     guard = ' condition="!String.IsEmpty(Weather.Plugin)"'
                 extra += f'<onclick{guard}>SetFocus({target})</onclick>'
+            if name == "Home":
+                actions = '<onclick>SetProperty(Abyss.ExplicitHome,1,home)</onclick>' + actions
+            if name in WINDOWS:
+                # The focus action belongs to the original grid/list window only.
+                route, _, texture = extra.partition("<texturefocus")
+                texture, end, focus_action = texture.partition("<texturenofocus/>")
+                actions = rails.shortcuts(name, actions + route + focus_action)
+                extra = "<texturefocus" + texture + end
         page = f"Window(Home).Property(Abyss.Page{i})"
         on_page = f"String.IsEqual(Control.GetLabel({base+4}),{page})"
         # A newly enabled tab must wait for its own width and page assignment.
@@ -339,7 +352,7 @@ def header(active, down, defs=None, *, shows=False):
                     f'<label>$VAR[AbyssTabText{active}]</label><textcolor>00000000</textcolor>'
                     '<focusedcolor>00000000</focusedcolor><onclick>noop</onclick>',
                     base+3)
-    return home_destinations(body) if active == 0 else body
+    return home_destinations(body) if active == 0 or rail else body
 
 
 def art(prefix, *names):
@@ -471,44 +484,52 @@ def hero(cid):
             '</animation>' + copy)
 
 
-def tile_art():
-    p = "ListItem"
-    out = img("tile", 0, 0, 329, 185, "FF172027")
-    out += first(art(p, "landscape", "tvshow.landscape", "thumb", "fanart", "tvshow.fanart", "poster") + ["ListItem.Icon"],
-                 lambda t, c: img(t, 0, 0, 329, 185, test=c, aspect="scale", mask="tile"))
-    out += img("floor", 0, 90, 329, 95, "B0FFFFFF", mask="tile-bottom")
-    out += first(art(p, "clearlogo", "tvshow.clearlogo"),
-                 lambda t, c: control("image", 37, 51, 255, 78, f'<texture background="true">{t}</texture>' +
-                                       visible(c + " + String.IsEmpty(ListItem.Art(landscape))"
-                                               " + String.IsEmpty(ListItem.Art(tvshow.landscape))") +
-                                       "<aspectratio>keep</aspectratio>"))
-    out += group(img("corner", 0, 0, 95, 29, "BA080A0F", border=8) +
-                 label("S$INFO[ListItem.Season] E$INFO[ListItem.Episode]", 0, 0, 95, 29, 16, WHITE, "center"),
-                 "String.IsEqual(ListItem.DBType,episode)", 12, 12, 95, 29)
-    out += img("CircleCheck", 286, 12, 29, 29, WHITE, "Integer.IsGreater(ListItem.PlayCount,0)")
-    out += control("progress", 28, 161, 273, 4,
-                   '<visible>ListItem.IsResumable</visible><info>ListItem.PercentPlayed</info>'
-                   '<texturebg colordiffuse="65FFFFFF">colors/white.png</texturebg>'
-                   '<lefttexture/><righttexture/><overlaytexture/><midtexture>colors/white.png</midtexture>')
+def tile_art(count=5):
+    w,h,step=FORMATS[count]
+    portrait=count==7
+    mask="poster" if portrait else "tile"
+    names=(("poster","season.poster","tvshow.poster","thumb","landscape","fanart") if portrait else
+           ("landscape","tvshow.landscape","thumb","fanart","tvshow.fanart","poster"))
+    out=img(mask,0,0,w,h,"FF172027")
+    for kind, icon in (("addon", "Puzzle"), ("folder", "Folder"), ("other", "Ellipsis")):
+        out += img(icon, (w-64)//2, (h-64)//2, 64, 64, "CB1Text",
+                   f"String.IsEqual(ListItem.Property(kind),{kind}) + String.IsEmpty(ListItem.Art(thumb))")
+    out+=first(art("ListItem",*names)+["ListItem.Icon"],
+               lambda t,c: img(t,0,0,w,h,test=c,aspect="scale",mask=mask).replace('align="left"','align="center"'))
+    out+=img("floor",0,h-82,w,82,"B0FFFFFF",mask="tile-bottom")
+    if not portrait:
+        out+=first(art("ListItem","clearlogo","tvshow.clearlogo"),
+                   lambda t,c: control("image",round(.11*w),round(.27*h),round(.775*w),round(.42*h),
+                      f'<texture background="true">{t}</texture>'+visible(c+" + String.IsEmpty(ListItem.Art(landscape))"
+                      " + String.IsEmpty(ListItem.Art(tvshow.landscape))")+"<aspectratio>keep</aspectratio>"))
+    out+=group(img("corner",0,0,95,29,"BA080A0F",border=8)+
+               label("S$INFO[ListItem.Season] E$INFO[ListItem.Episode]",0,0,95,29,16,WHITE,"center"),
+               "String.IsEqual(ListItem.DBType,episode)",12,12,95,29)
+    out+=img("CircleCheck",w-43,12,29,29,WHITE,"Integer.IsGreater(ListItem.PlayCount,0)")
+    out+=control("progress",24,h-21,w-48,4,
+                 '<visible>ListItem.IsResumable</visible><info>ListItem.PercentPlayed</info>'
+                 '<texturebg colordiffuse="65FFFFFF">colors/white.png</texturebg>'
+                 '<lefttexture/><righttexture/><overlaytexture/><midtexture>colors/white.png</midtexture>')
     return out
 
 
-def tile(focused, cid):
-    out = tile_art()
+def tile(focused,cid,count=5):
+    w,h,step=FORMATS[count]
+    out=tile_art(count)
     if not focused:
-        out += img("tile", 0, 0, 329, 185, "33000000")
-    out += label("[B]$INFO[ListItem.Label][/B]", 0, 191, 329, 43, 18, WHITE if focused else "D9FFFFFF",
-                 test=f"String.IsEqual(Window(Home).Property(Abyss.Row),{cid}) | {SCROLLER}",
-                 extra="<scroll>true</scroll>" if focused else "")
-    return group(f'<include content="AbyssTileEntry"><param name="rail" value="{cid}"/></include>' + out,
-                 w=329, h=238)
+        out+=img("poster" if count==7 else "tile",0,0,w,h,"33000000")
+    out+=label("[B]$INFO[ListItem.Label][/B]",0,h+6,w,43,18,WHITE if focused else "D9FFFFFF",
+               test=f"String.IsEqual(Window(Home).Property(Abyss.Row),{cid}) | {SCROLLER}",
+               extra="<scroll>true</scroll>" if focused else "")
+    return group(f'<include content="AbyssTileEntry{count}"><param name="rail" value="{cid}"/></include>'+out,
+                 w=w,h=h+53)
 
 
-def edges(cid):
-    # Keep the outline outside the list's clipping rectangle.
-    return "".join(img("rail-ring", 102 + 345*i, 15, 339, 195, WHITE,
+def edges(cid,count=5):
+    w,h,step=FORMATS[count]
+    return "".join(img("rail-ring",102+step*i,15,w+10,h+10,WHITE,
                        f"{SCROLLER} + Control.HasFocus({cid}) + Container({cid}).Position({i+1})",
-                       extra=f"<include>AbyssEdgeEntry{i}</include>") for i in range(5))
+                       extra=f"<include>AbyssEdgeEntry{count}_{i}</include>",border=22) for i in range(count))
 
 
 def arrows(cid, top):
@@ -518,23 +539,24 @@ def arrows(cid, top):
                    for x, side in ((1740, "Left"), (1803, "Right")))
 
 
-def neighbors():
+def neighbors(page="Home"):
     # Resolve labels in the configured order, skipping empty providers.
     out = ""
     for direction, name in ((-1, "Previous"), (1, "Next")):
         values = ""
         comparison = "IsGreater" if direction < 0 else "IsLess"
-        slots = range(len(ROWS))
+        entries = ROWS if page=="Home" else list(rails.providers(page))
+        slots = range(len(entries))
         for index in (reversed(slots) if direction < 0 else slots):
-            for j, (key, *_) in candidates("Row", index):
-                slot = f"Skin.String(Abyss.RowOrder{index})"
+            for j, (key, *_) in (candidates("Row", index) if page=="Home" else enumerate(entries)):
+                slot = f"Skin.String({setting(page,'RowOrder')}{index})"
                 check = f"String.IsEqual({slot},{key})"
                 if index == j:
                     check += f" | String.IsEmpty({slot})"
                 test = (f"Integer.{comparison}(Window(Home).Property(Abyss.Slot),{index})"
                         f" + [{check}] + Control.IsVisible({5400+j})")
                 values += f'<value condition="{test}">{5100+j}</value>'
-        out += f'<variable name="Abyss{name}">{values}</variable>'
+        out += f'<variable name="Abyss{page}{name}">{values}</variable>'
     return out
 
 
@@ -565,33 +587,47 @@ def row_heading(cid, title, defs):
                         '<param name="slot" value="$PARAM[slot]"/></include>' ))
 
 
-def vertical_nav():
+def vertical_nav(base=8100, count=len(ROWS)):
     actions = ""
     for key, cue in (("up", 5190), ("down", 5191)):
-        for i in range(len(ROWS)):
+        for i in range(count):
             cid = 5100 + i
             actions += f'<on{key} condition="String.IsEqual(Control.GetLabel({cue}),{cid})">{cid}</on{key}>'
     tab = " | ".join(enabled("Tab", i) for i in range(1, len(TABS)))
-    return (actions + f'<onback condition="{tab}">8102</onback>'
+    return ((actions + f'<onback condition="{tab}">8102</onback>'
             f'<onback condition="![{tab}]">8101</onback>'
             '<onup condition="String.IsEmpty(Control.GetLabel(5190))">8101</onup>'
-            '<ondown condition="String.IsEmpty(Control.GetLabel(5191))">noop</ondown>')
+            '<ondown condition="String.IsEmpty(Control.GetLabel(5191))">noop</ondown>').replace("8101",str(base+1)).replace("8102",str(base+2)))
 
 
-def row_geometry(defs):
-    # The same providers and control IDs serve both layouts. The extra 51 px
-    # belong to each native grouplist child, so empty rows leave no gap.
-    defs["CarouselOrigin"] = tag("top", 0)
-    defs["ScrollOrigin"] = tag("top", STEP - 262)
-    defs["CarouselViewport"] = tag("top", 771) + tag("height", 262)
-    defs["ScrollViewport"] = (tag("top", 404) + tag("height", 2 * STEP) +
-                              shift("slide", "0,316", "String.IsEmpty(Control.GetLabel(5190))"))
-    defs["ScaleLogo"] = shift("zoom", 76, center=f"99,{LOGO_TOP+105}")
+def geometry(defs, page, part):
+    test=rails.scroller(page)
+    def generate(n,w,h,step):
+        height=h+77
+        stride=height+51
+        if n==7 and part=="Viewport":
+            stride=459
+        if part=="Viewport":
+            a = tag("top",1033-height)+tag("height",height)
+            b = tag("top",(1064 if n==7 else 1033)-2*stride)+tag("height",2*stride)
+            b += shift("slide",f"0,{stride}","String.IsEmpty(Control.GetLabel(5190))")
+        else:
+            a = tag("top",0)
+            b = tag("top",51)
+        name = f"Geometry{part}{n}"
+        defs[name+"Carousel"]=a
+        defs[name+"Scroll"]=b
+        return (f'<include condition="!{test}">Abyss{name}Carousel</include>'
+                f'<include condition="{test}">Abyss{name}Scroll</include>'
+                + (tag("height",height if n!=7 else 408) if part=="Origin" else ""))
+    return rails.geometry(defs,page,generate,part)
 
 
-def geometry(part):
-    return (f'<include condition="!{SCROLL_SETTING}" content="AbyssCarousel{part}"/>'
-            f'<include condition="{SCROLL_SETTING}" content="AbyssScroll{part}"/>')
+def raised(body, page):
+    # All rows share a baseline, including the cropped category cues.
+    adjust = "".join(f'<animation effect="slide" end="0,{185-h}" time="0" condition="{rails.art_test(page,n)}">'
+                     'Conditional</animation>' for n,(w,h,step) in FORMATS.items() if h!=185)
+    return group(adjust + body)
 
 
 def scroll_heading(title, cid, active):
@@ -630,14 +666,40 @@ def empty_library(empty):
     return group(body, empty, cid=515)
 
 
-def home(defs):
-    row_geometry(defs)
+def compact_hero(rows):
+    out=""
+    for i in range(len(rows)):
+        item=f"Container({5100+i}).ListItem"
+        test=f"String.IsEqual(Window(Home).Property(Abyss.Row),{5100+i})"
+        logo=first(art(item,"clearlogo","tvshow.clearlogo"),
+                   lambda t,c:img(t,102,92,280,65,test=c,aspect="keep"),
+                   lambda c:label(f"[B]$INFO[{item}.Label][/B]",102,92,285,65,26,test=c))
+        facts=label(f"$INFO[{item}.Year]$INFO[{item}.Duration(hh:mm),    ]",0,0,"auto",46,18)
+        facts+=rating_badge(item)+format_badges(item)
+        line=control("grouplist",410,79,1320,46,"<orientation>horizontal</orientation><itemgap>12</itemgap>"+facts)
+        line+=label(f"$INFO[{item}.Plot]",410,122,1280,34,19,WHITE)
+        out+=group(logo+line,test)
+    return group('<animation effect="fade" time="180">Visible</animation>' +
+                 out)
+
+
+def home(defs,page="Home"):
+    primary = page=="Home"
+    rows = ROWS if primary else list(rails.providers(page))
+    index = next(i for i,t in enumerate(TABS) if t[0]==page)
+    base = HEADER_IDS[index]
+    prefix = "" if primary else page
+    scroll = rails.scroller(page)
+    defs["ScaleLogo"] = shift("zoom",76,center=f"99,{LOGO_TOP+105}")
     fast = "[String.IsEqual(Window(Home).Property(Abyss.QuickHome),1) + !Window.Previous(fullscreenvideo)]"
     defs["HeadingEntry"] = (enter("full", 188, 262, y=12, fade=225, shared=True)
                             + enter("tab", 76, 145, y=5, fade=125, shared=True))
-    defs["TileEntry"] = tile_cascade()
-    for i in range(5):
-        defs[f"EdgeEntry{i}"] = tile_entry(i)
+    if primary:
+        for count in FORMATS:
+            rails.layouts(defs,count,tile)
+            defs[f"TileEntry{count}"] = tile_cascade(count)
+            for i in range(count):
+                defs[f"EdgeEntry{count}_{i}"] = tile_entry(i,count=count)
     details = ""
     # Keep a painted surface under the fanart while it fades in. Never
     # fade the whole window through black on a return from another tab.
@@ -650,26 +712,36 @@ def home(defs):
     content = control("label", -100, 0, 1, 1, "<label>$VAR[AbyssBackdrop]</label><textcolor>00FFFFFF</textcolor>", 5192)
     content += control("label", -100, 0, 1, 1, "<label>$VAR[AbyssActivePlot]</label><textcolor>00FFFFFF</textcolor>", 5193)
 
-    for i, (row, title, path, target) in enumerate(ROWS):
+    if page in ("Favourites", "Home"):
+        from favourites import subscription
+        content += subscription()
+
+    for i, (row, title, path, target) in enumerate(rows):
         cid = 5100+i
-        show = enabled("Row", i)
+        show = enabled("Row", i) if primary else f"!Skin.HasSetting({setting(page,'Row'+row)})"
         if target.startswith("tv"):
             show += " + PVR.HasTVChannels"
         details += group(hero(cid), f"String.IsEqual(Window(Home).Property(Abyss.Row),{cid})"
                          f" + Integer.IsGreater(Container({cid}).NumItems,0) + {show}")
-        defs["Heading" + ROWS[i][0]] = row_heading(cid, title, defs)
+        heading = row_heading(cid,title,defs)
+        for n,(_,h,_) in FORMATS.items():
+            name = prefix+f"Roll{cid}_{n}"
+            defs[name] = defs[f"Roll{cid}"].replace("25,302",f"25,{302+h-185}")
+        dynamic = "".join(f'<include condition="{rails.art_test(page,n)}" content="Abyss{prefix}Roll{cid}_{n}">'
+                          '<param name="slot" value="$PARAM[slot]"/></include>' for n in FORMATS)
+        defs[prefix+"Heading"+row]=heading[:heading.index('<include condition=')]+dynamic+'</control>'
         # Self-navigation loops Kodi's fixed list without duplicating short shelves.
         sideways = nav(cid, cid, 0, 0)
-        body = (sideways + vertical_nav() + tag("onfocus", f"SetProperty(Abyss.Row,{cid},home)") +
+        body = (sideways + vertical_nav(base,len(rows)) + tag("onfocus", f"SetProperty(Abyss.Row,{cid},home)") +
                 tag("onfocus", "SetProperty(Abyss.Slot,$PARAM[slot],home)") +
                 "<orientation>horizontal</orientation><focusposition>1</focusposition>"
-                "<endmovement>4</endmovement><aligny>top</aligny>" + motion(RAIL_MS, rail=True))
+                "<aligny>top</aligny>" + motion(RAIL_MS, rail=True))
         # Kodi treats a series as a folder even with "Show information" enabled.
         # Route library shows into seasons. Files keep the native OK action.
         if row == "Music":
             body += (f'<onclick condition="String.IsEqual(Container({cid}).ListItem.DBType,album)">'
                      f'RunScript(skin.abyss,album,$INFO[Container({cid}).ListItem.DBID])</onclick>')
-        if row == "Shows" or row.startswith("Genre"):
+        if row == "Shows" or row.startswith("Genre") or (page=="Shows" and row=="All"):
             item = f"Container({cid}).ListItem"
             body += (f'<onclick condition="String.IsEqual({item}.DBType,tvshow) + '
                      f'!String.IsEmpty({item}.DBID)">Action(Info)</onclick>')
@@ -688,46 +760,67 @@ def home(defs):
                  '!Skin.TimerIsRunning(abyssentry)" start="100" end="0" time="0">Conditional</animation>'
                  f'<animation effect="fade" condition="{SCROLLER} + !{active}" start="100" end="83" '
                  'time="110">Conditional</animation>')
-        for kind in ("itemlayout", "focusedlayout"):
-            body += f'<{kind} width="345" height="238">{tile(kind=="focusedlayout", cid)}</{kind}>'
         if row.startswith("Genre") or row == "Movies":
             body += ('<content target="videos" sortby="dateadded" sortorder="descending" '
                      f'limit="0" browse="never">{path}</content>')
         else:
             body += f'<content target="{target}" limit="0" browse="never">{path}</content>'
-        if cid == 5100:
-            body += '<content target="videos" limit="0" browse="never">special://skin/playlists/abyss_resume_episodes.xsp</content>'
-        rail = control("fixedlist", -238, 20, 2257, 238, body, cid)
+        if primary and cid == 5100:
+            body += '<content target="videos" limit="0" browse="never">$VAR[AbyssResumeSeries]</content>'
+        rail = rails.list_layout(defs,page,cid,body,edges)
         # A dynamically populated directory gets its first update only when
         # the parent is visible. Don't require items before loading a new path.
         if row == "Episodes":
             show += " + !String.IsEmpty(Window(Home).Property(Abyss.NextEpisodes))"
+        elif page == "Favourites" or row == "Favourites":
+            # Never gate a deferred provider by its own item count. Kodi
+            # suspends hidden controls before the directory has a chance to load.
+            show += " + Integer.IsGreater(Container(8550).NumItems,0)"
+            if page == "Favourites" and row != "All":
+                show += f" + !String.IsEqual(Window.Property(Abyss.Empty{row}),Container(8550).NumItems)"
         elif not row.startswith("Genre"):
             show += f" + [Integer.IsGreater(Container({cid}).NumItems,0) | Container({cid}).IsUpdating]"
-        defs["Row" + row] = (f'<control type="group" id="{5400+i}">' + geometry("Origin")
-                             + tag("width", 1920) + tag("height", 262) + visible(show)
-                             + scroll_heading(title, cid, active) + visible_tiles(cid) + rail + edges(cid)
+        defs[prefix+"Row"+row] = (f'<control type="group" id="{5400+i}">' + geometry(defs,page,"Origin")
+                             + tag("width", 1920) + visible(show)
+                             + control("label", -100, 0, 1, 1, "<label>$PARAM[slot]</label><font>abyss16</font><textcolor>00FFFFFF</textcolor>", 5500+i)
+                             + scroll_heading(title, cid, active) + visible_tiles(cid) + rail
                              + '</control>')
-    content += group(shift("slide", "0,-308") + details)
-    content += group("<include>AbyssHeadingEntry</include>" + "".join(
-        arrows(5100+i, 726) for i in range(len(ROWS))), f"!{SCROLLER}")
+    # Condense the hero to one line of synopsis when two poster rows are visible.
+    compact=EXPANDED
+    content += raised(group(shift("slide","0,-308")+details, f"![{compact}]"),page)
+    heading=compact_hero(rows)
+    lift=f'<animation effect="slide" end="0,110" time="0" condition="!{rails.art_test(page,7)}">Conditional</animation>'
+    content += group(lift+heading, compact)
+    bg += img("colors/white.png",0,0,1920,1080,"70020912",compact)
+    cues = group("<include>AbyssHeadingEntry</include>" + "".join(
+        arrows(5100+i, 726) for i in range(len(rows))), f"!{SCROLLER}")
     for y, icon, name in ((687, "Up", "Previous"), (1027, "Down", "Next")):
-        content += control("label", -100, 0, 1, 1, tag("label", f"$VAR[Abyss{name}]") +
+        content += control("label", -100, 0, 1, 1, tag("label", f"$VAR[Abyss{page}{name}]") +
                            "<font>abyss16</font><textcolor>00FFFFFF</textcolor>",
                            5190 if icon == "Up" else 5191)
-        content += img("Chevron" + icon, 99, y+7, 19, 19, MUTED,
+        cue = img("Chevron" + icon, 99, y+7, 19, 19, MUTED,
                        f"!{SCROLLER} + !String.IsEmpty(Control.GetLabel({5190 if icon == 'Up' else 5191}))",
                        extra="<include>AbyssHeadingEntry</include>")
-    rows = ordered("Row", "Row")
+        if icon=="Down":
+            content+=cue
+        else:
+            cues+=cue
+    rail_order = ordered("Row", prefix+"Row", page)
     defs["Instant"] = "<scrolltime>1</scrolltime>"
     content += ('<control type="grouplist" id="510"><left>0</left><width>1920</width>' +
-                geometry("Viewport") + '<onup>8101</onup><ondown>noop</ondown>' +
+                geometry(defs,page,"Viewport") + '<onup>8101</onup><ondown>noop</ondown>' +
                        "<orientation>vertical</orientation><usecontrolcoords>true</usecontrolcoords><itemgap>0</itemgap>" +
                        f'<include condition="!Skin.HasSetting(Abyss.Reduce)">AbyssTime{ROW_MS}</include>'
-                       '<include condition="Skin.HasSetting(Abyss.Reduce)">AbyssInstant</include>' + rows + '</control>')
-    content += ordered("Row", "Heading")
-    empty = " + ".join(f"!Control.IsVisible({5400+j})" for j in range(len(ROWS)))
-    content += empty_library(empty)
+                       '<include condition="Skin.HasSetting(Abyss.Reduce)">AbyssInstant</include>' + rail_order + '</control>')
+    content += raised(cues + ordered("Row",prefix+"Heading",page),page)
+    empty = " + ".join(f"!Control.IsVisible({5400+j})" for j in range(len(rows)))
+    if page == "Favourites":
+        # A cold plugin listing is asynchronous. Do not steal its focus with
+        # the Add sources menu while the active profile is resolving its items.
+        from favourites import empty as empty_favourites
+        content += empty_favourites()
+    else:
+        content += empty_library(empty)
     hide = ('<animation effect="fade" condition="Window.IsVisible(movieinformation)" '
             'start="100" end="0" time="42">Conditional</animation>')
     setup = ('<menucontrol>8100</menucontrol>'
@@ -735,13 +828,27 @@ def home(defs):
              f'<onload condition="!{fast}">SetProperty(Abyss.Entry,full,home)</onload>'
              '<onload>ClearProperty(Abyss.QuickHome,home)</onload>'
              '<onunload>ClearProperty(Abyss.Entry,home)</onunload>'
-             f'<onload condition="{SCROLL_SETTING}">SetProperty(Abyss.ScrollLayout,true,home)</onload>'
-             f'<onload condition="!{SCROLL_SETTING}">ClearProperty(Abyss.ScrollLayout,home)</onload>'
+             f'<onload condition="{scroll}">SetProperty(Abyss.ScrollLayout,true,home)</onload>'
+             f'<onload condition="!{scroll}">ClearProperty(Abyss.ScrollLayout,home)</onload>'
              '<onload condition="Skin.HasSetting(Abyss.Reduce)">Skin.Reset(Abyss.Reduce)</onload>'
              '<onload>RunScript(skin.abyss,glass)</onload>')
     # WindowOpen runs before onload. Mask the cached frame until Kodi has
     # evaluated the entry conditions, leaving an existing header in place.
     start = '<animation effect="fade" start="0" end="100" time="112">WindowOpen</animation>'
+    for n in FORMATS:
+        setup+=f'<onload condition="{rails.art_test(page,n)}">SetProperty(Abyss.Columns,{n},home)</onload>'
+    if page == "Favourites":
+        setup += "".join(f"<onunload>ClearProperty(Abyss.Empty{key})</onunload>" for key, *_ in rows)
+    if primary:
+        setup+=rails.startup()
+    else:
+        setup+='<onunload condition="Window.Next(home)">SetProperty(Abyss.QuickHome,1,home)</onunload>'
     chrome = group(f'<animation condition="!{fast}" effect="fade" start="0" end="100" '
-                   'time="112">WindowOpen</animation>' + header(0, 510, defs))
-    return window(510, bg + group(hide + group(start + content) + chrome), extra=setup, restore_focus=True)
+                   'time="112">WindowOpen</animation>' + header(index,510,defs if primary else None,rail=prefix))
+    if page=="Favourites":
+        chrome=chrome.replace("<ondown>510</ondown>",'<ondown condition="Integer.IsGreater(Container(8550).NumItems,0)">510</ondown><ondown>8375</ondown>')
+    doc=window(510,bg+group(hide+group(start+content)+chrome),extra=setup,restore_focus=True)
+    if not primary:
+        doc=doc.replace("<window>",f'<window id="{WINDOWS[page]}">',1)
+        doc=doc.replace(">8100</",f">{base}</").replace(">8101</",f">{base+1}</")
+    return doc

@@ -159,7 +159,9 @@ def header_surface(x, y, width, fallback=""):
             + img(texture, x-15, y-15, width+30, 80, test=fallback, border="39,0,39,0"))
 
 
-PROFILE_VISIBLE = "System.HasLoginScreen | Integer.IsGreater(System.ProfileCount,1)"
+PROFILE_VISIBLE = ("String.IsEqual(Skin.String(Abyss.ProfileName),yes) | "
+                   "[String.IsEmpty(Skin.String(Abyss.ProfileName)) + "
+                   "[System.HasLoginScreen | Integer.IsGreater(System.ProfileCount,1)]]")
 
 
 def profile_backdrop(clock_x, y, fallback=""):

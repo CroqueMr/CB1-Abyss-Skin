@@ -3,7 +3,7 @@
 import library
 import scene
 from cinema import ROW_MS, format_badges, header
-from layout import (LIST_POSTER, WHITE, btn, control, glass, group, img, label, motion, nav, tab_type, tag)
+from layout import (LIST_POSTER, WHITE, btn, control, glass, group, img, label, motion, nav, tab_type)
 
 ROWS = "Skin.HasSetting(Abyss.FavouriteLines)"
 HAS = "Integer.IsGreater(Container(8550).NumItems,0)"
@@ -15,10 +15,19 @@ KIND = "Window(1129).Property(Abyss.Kind)"
 ORDER = "Skin.HasSetting(Abyss.FavouriteTitle)"
 
 
+def rail_urls():
+    from abyss.views import EXTRA
+    return "".join(
+        f'<variable name="AbyssFavouriteRail{kind}"><value condition="{HAS}">'
+        f'plugin://skin.abyss/items/?row={kind}&amp;count=$INFO[Container(8550).NumItems]'
+        '</value><value></value></variable>' for kind, _ in EXTRA["Favourites"]
+    )
+
+
 def variables():
     choices = "".join(f'<value condition="String.IsEqual({KIND},{key})">$LOCALIZE[{title}]</value>'
                       for key, title, _ in TYPES[1:])
-    return (f'<variable name="AbyssFavouriteKind">{choices}<value>$LOCALIZE[31763]</value></variable>'
+    return rail_urls() + (f'<variable name="AbyssFavouriteKind">{choices}<value>$LOCALIZE[31763]</value></variable>'
             f'<variable name="AbyssFavouriteOrder"><value condition="{ORDER}">$LOCALIZE[369]</value>'
             '<value>$LOCALIZE[31765]</value></variable>'
             f'<variable name="AbyssFavouriteSort"><value condition="{ORDER}">label</value>'
@@ -126,10 +135,14 @@ def preview():
     return group(out, ROWS + " + Integer.IsGreater(Container(51).NumItems,0)")
 
 
-def collection():
+def subscription():
     # Keep the favourites:// subscription independent of the filtered projection.
-    native = control("list", -200, -200, 20, 20, '<enable>false</enable><itemlayout width="20" height="20"/>'
+    return control("list", -200, -200, 20, 20, '<enable>false</enable><itemlayout width="20" height="20"/>'
                      '<focusedlayout width="20" height="20"/><content>favourites://</content>', 8550)
+
+
+def collection():
+    native = subscription()
     body = (nav(8373, 8372, 8373, 51) + "<orientation>vertical</orientation>" + motion(2*ROW_MS)
             + f'<animation effect="slide" start="0,0" end="673,48" time="1" condition="{ROWS}">'
               'Conditional</animation>')

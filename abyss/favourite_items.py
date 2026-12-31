@@ -5,7 +5,7 @@ import os
 import re
 import sys
 import time
-from urllib.parse import unquote, unquote_plus
+from urllib.parse import parse_qs, unquote, unquote_plus
 
 import xbmc
 import xbmcgui
@@ -118,6 +118,10 @@ def entry(path, title, icon):
             item.setProperty("resume", "1")
         elif info.get("playcount"):
             item.setProperty("watched", "1")
+    # Local images can go missing, e.g. after an add-on has been removed.
+    # Do not probe a network location while populating the favourites.
+    if icon and icon.startswith("/") and not icon.startswith("//") and not os.path.isfile(icon):
+        icon = ""
     if icon and not icon.startswith("Default"):
         # A custom favourite thumbnail takes precedence over library artwork.
         if artwork_path(icon) not in map(artwork_path, art.values()):
@@ -176,10 +180,25 @@ class Changes:
 def listing(handle):
     rows = []
     kinds = set()
+    args = parse_qs(sys.argv[2].lstrip("?") if len(sys.argv)>2 else "")
+    category = args.get("row", [""])[0]
     for path, label, icon in sources():
+        if category and category != "All" and target(path)[0] not in ("other", category):
+            continue
         kind, item = entry(path, label, icon)
+        if category and category not in ("All", kind):
+            continue
+        if category:
+            item.setProperty("node.visible", "true")
         kinds.add(kind)
         rows.append((path, item, False))
+    if category:
+        if category in LABELS and xbmcgui.getCurrentWindowId() == 11143:
+            count = args.get("count", [""])[0]
+            xbmcgui.Window(11143).setProperty("Abyss.Empty"+category, "" if rows else count)
+        xbmcplugin.addDirectoryItems(handle, rows)
+        xbmcplugin.endOfDirectory(handle, cacheToDisc=False)
+        return
     window = xbmcgui.Window(11129)
     for kind in LABELS:
         window.setProperty("Abyss.Has" + kind, "1" if kind in kinds else "")

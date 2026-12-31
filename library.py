@@ -3,6 +3,7 @@
 from xml.etree import ElementTree as ET
 
 import scene
+import feature_view
 import variant
 from abyss.header_metrics import LUEUR_GAIN, SHOW_TOOLS, VIDEO_TOOLS
 from cinema import HEADER_IDS, ROW_MS, art, first, format_badges, glass_source, header
@@ -134,6 +135,11 @@ def media_down(key, fallback=""):
 def gallery(base):
     doc = ET.parse(base / "MyVideoNav.xml")
     ET.SubElement(doc.getroot(), "onload").text = "RunScript(skin.abyss,glass)"
+    for section, path in (("Movies","titles"), ("Sets","sets")):
+        folder=f"String.IsEqual(Container.FolderPath,videodb://movies/{path}/)"
+        for prefix, mode in (("",50), ("!",51)):
+            check=folder+f" + {prefix}String.IsEqual(Skin.String(Abyss.{section}View),List)"
+            ET.SubElement(doc.getroot(), "onload",condition=check).text=f"Container.SetViewMode({mode})"
     controls = doc.find("controls")
     views = controls.find("control")
     # The poster and list views already supply a full-screen background.
@@ -291,6 +297,8 @@ def show_gallery(video):
                  nav(8600, 8601, 8601, 8601), icon="ListVideo", icon_x=18, offset=62, surface="CB1Panel")
     body += group(empty, "!" + has_shows)
     return ('<window id="1126"><defaultcontrol>51</defaultcontrol><menucontrol>8370</menucontrol>'
+            '<onload condition="String.IsEqual(Skin.String(Abyss.ShowsView),List)">SetProperty(Abyss.Rows,1)</onload>'
+            '<onload condition="!String.IsEqual(Skin.String(Abyss.ShowsView),List)">ClearProperty(Abyss.Rows)</onload>'
             '<onload condition="!Library.HasContent(tvshows)">SetFocus(8375)</onload>'
             '<onload>RunScript(skin.abyss,glass)</onload><controls>' + body
             + poster_motion(table + ET.tostring(poster, encoding="unicode"), rows) + '</controls></window>')
@@ -314,11 +322,22 @@ def details(base):
         if el.get("type") == "group":
             controls.remove(el)
     root = doc.getroot()
-    ET.SubElement(root, "defaultcontrol", always="true").text = "5000"
+    ET.SubElement(root, "defaultcontrol", always="true").text = "170"
     for action in scene.details_actions():
-        ET.SubElement(root, "onload").text = action
+        node = ET.SubElement(root, "onload")
+        if action.startswith("SetFocus(5000"):
+            node.set("condition","!"+feature_view.FEATURE)
+        node.text = action
     ET.SubElement(root, "onload", condition=scene.LIBRARY_SEASON).text = "SetFocus(5101)"
     body = scene.backdrop() + group(scene.fade(125, 70, 105) + scene.header()) + scene.title()
+    for action in root.findall("onload"):
+        if (action.text or "").startswith("SetFocus(5000"):
+            action.set("condition","!"+feature_view.FEATURE)
+    ET.SubElement(root,"onload",condition=feature_view.FEATURE).text="SetFocus(5200)"
+    ET.SubElement(root,"onload",condition="ListItem.IsResumable").text="SetProperty(Ink.resume,yes)"
+    people=[f"cast{i}{k}" for i in range(5) for k in ("name","role","thumbnail")]
+    for prop in ("resume","audioID","subtitleID","audio","subtitle","source",*people):
+        ET.SubElement(root,"onunload").text=f"ClearProperty(Ink.{prop})"
     copy = scene.summary() + scene.story(True) + scene.story(False)
 
     # The first command is still Kodi's DB-aware play or browse action.
@@ -332,28 +351,29 @@ def details(base):
     # A selected Kodi list item can retain focusedlayout after focus leaves its container.
     chips = []
     for focus in (False, True):
-        chip = img("corner", 0, 0, 212, 56, scene.PAPER if focus else "FF26262B", border=12)
+        chip = img("tab-active", 0, 0, 198, 48, scene.PAPER, border="24,0,24,0") if focus else scene.lens(5000,198)
         ink = scene.BUTTON_INK if focus else scene.PAPER
-        chip += img("Play", 23, 15, 26, 26, ink)
-        chip += label("[B]$INFO[ListItem.Label][/B]", 56, 0, 144, 56, 20, ink, "center",
+        chip += img("Play", 22, 12, 24, 24, ink)
+        chip += label("[B]$INFO[ListItem.Label][/B]", 50, 0, 131, 48, 20, ink, "center",
                       test=f"![{scene.PREVIEW}]")
-        chip += label("[B]$LOCALIZE[208][/B]", 56, 0, 144, 56, 20, ink, "center",
+        chip += label("[B]$LOCALIZE[208][/B]", 50, 0, 131, 48, 20, ink, "center",
                       test=scene.PREVIEW)
         chips.append(chip)
     idle, active = chips
-    selected = group(idle, "!Control.HasFocus(5000)", w=212, h=56)
-    selected += group(active, "Control.HasFocus(5000)", w=212, h=56)
-    actions += f'<itemlayout width="212" height="56">{idle}</itemlayout>'
-    actions += f'<focusedlayout width="212" height="56">{selected}</focusedlayout>'
-    copy += control("list", 640, 451, 212, 56, actions + ET.tostring(primary, encoding="unicode"), 5000)
-    buttons = f'<animation effect="slide" end="-230,0" time="0" condition="{scene.NO_BROWSE}">Conditional</animation>'
-    buttons += scene.disc(5001, "Heart", 870, 451, 56, "RunScript(skin.abyss,favourite)",
+    selected = group(idle, "!Control.HasFocus(5000)", w=198, h=48)
+    selected += group(active, "Control.HasFocus(5000)", w=198, h=48)
+    actions += f'<itemlayout width="198" height="48">{idle}</itemlayout>'
+    actions += f'<focusedlayout width="198" height="48">{selected}</focusedlayout>'
+    copy += control("list", 640, 451, 198, 48, actions + ET.tostring(primary, encoding="unicode"), 5000)
+    buttons = f'<animation effect="slide" end="-210,0" time="0" condition="{scene.NO_BROWSE}">Conditional</animation>'
+    buttons += scene.disc(5001, "Heart", 850, 451, 48, "RunScript(skin.abyss,favourite)",
                           nav(5000, 5002, 170, 5100))
-    buttons += img("Check", 908, 449, 21, 21, scene.PAPER, "String.IsEqual(Window.Property(Abyss.Star),yes)")
-    buttons += scene.disc(5002, "Ellipsis", 950, 451, 56, ["SetProperty(Abyss.More,1)", "SetFocus(5010)"],
+    buttons += img("Check", 882, 449, 20, 20, scene.PAPER, "String.IsEqual(Window.Property(Abyss.Star),yes)")
+    buttons += scene.disc(5002, "Ellipsis", 910, 451, 48, ["SetProperty(Abyss.More,1)", "SetFocus(5010)"],
                           nav(5001, 5000, 170, 5100), extra="<onfocus>ClearProperty(Abyss.More)</onfocus>")
     copy += group(buttons)
-    body += group(scene.fade(228, 87, 144) + copy + scene.lower())
+    body += group(scene.fade(175, 30, 103) + group(copy, "!"+feature_view.FEATURE)
+                  + group(feature_view.summary(),feature_view.FEATURE)+scene.lower())
     body += scene.artwork()
     # Native metadata and all additional Kodi actions share one secondary sheet.
     close = "<onback>5002</onback>"
@@ -392,7 +412,15 @@ def details(base):
     body = body.replace("<ondown>5000</ondown>",
                         '<ondown condition="Control.IsVisible(5000)">5000</ondown>'
                         '<ondown condition="!Control.IsVisible(5000)">5001</ondown>')
-    controls.insert(8, ET.fromstring(group(body)))
+    view=ET.fromstring(group(body))
+    view.insert(7,ET.fromstring(feature_view.cast()))
+    for parent in view.iter():
+        for rule in list(parent.findall("onback"))+list(parent.findall("ondown")):
+            if rule.text=="5002" and rule.tag=="onback":
+                parent.insert(0,ET.fromstring(f'<onback condition="{feature_view.FEATURE}">5252</onback>'))
+            if rule.text=="5000" and rule.tag=="ondown" and parent.get("id") in ("170","171"):
+                parent.insert(0,ET.fromstring(f'<ondown condition="{feature_view.FEATURE}">5200</ondown>'))
+    controls.insert(8,view)
     return ET.tostring(root, encoding="unicode")
 
 
