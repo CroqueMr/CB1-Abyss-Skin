@@ -33,7 +33,7 @@ def providers(page):
     series = "videodb://tvshows/titles/"
     paths = dict(
         Resume="$VAR[AbyssResumeSeries]" if page == "Shows" else "$VAR[AbyssResumeFilms]",
-        Episodes="$INFO[Window(Home).Property(Abyss.NextEpisodes)]",
+        Episodes="plugin://skin.abyss/next/",
         Shows="special://skin/playlists/abyss_recent_shows.xsp",
         Movies="special://skin/playlists/abyss_collected.xsp" if page == "Sets" else movies,
         All={"Sets": "videodb://movies/sets/", "Shows": series}.get(page, movies),

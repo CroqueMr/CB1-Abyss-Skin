@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-from abyss.genres import SLOTS
-from abyss.views import FORMATS, WINDOWS, setting
+from abyss.genres import SLOTS, _combine
+from abyss.views import FORMATS, WINDOWS, WEEKS, setting
 import rails
 import transport
 import variant
@@ -34,8 +34,9 @@ TABS = [
     ("Programs", 10001, "Programs,addons://sources/executable/,return"), ("Weather", 8, "Weather"),
 ]
 STANDARD_ROWS = [
-    ("Resume", 31700, "$VAR[AbyssResumeFilms]", "videos"),
-    ("Episodes", 31701, "$INFO[Window(Home).Property(Abyss.NextEpisodes)]", "videos"),
+    ("Resume", 31700, _combine(["special://skin/playlists/inprogress_movies.xsp",
+                                "special://skin/playlists/abyss_resume_episodes.xsp"]), "videos"),
+    ("Episodes", 31701, "plugin://skin.abyss/next/", "videos"),
     ("Movies", 31702, "videodb://movies/titles/", "videos"),
     ("Shows", 31717, "special://skin/playlists/abyss_recent_shows.xsp", "videos"),
     ("TV", 19020, "pvr://channels/tv/*?view=lastplayed", "tvchannels"),
@@ -618,6 +619,20 @@ def arrows(cid, top):
 def neighbors(page="Home"):
     # Resolve labels in the configured order, skipping empty providers.
     out = ""
+    if page == "Home":
+        for row, _, path, _ in STANDARD_ROWS[:2]:
+            enabled = (f"!Skin.HasSetting(Abyss.Row{row}) + "
+                       f"!String.IsEqual(Window(Home).Property(Abyss.{row}Reload),detach)")
+            out += f'<variable name="Abyss{row}URL">'
+            if row == "Resume":
+                # Both directories must use the same age cutoff before the
+                # shared lastplayed sort. Zero is explicit, unset is 12 weeks.
+                for weeks in (0, *[w for w in WEEKS if w]):
+                    source = path if not weeks else path.replace(".xsp", f"_{weeks}w.xsp")
+                    out += (f'<value condition="{enabled} + String.IsEqual(Skin.String(Abyss.Weeks),{weeks})">'
+                            f'{source}</value>')
+                path = path.replace(".xsp", "_12w.xsp")
+            out += f'<value condition="{enabled}">{path}</value><value></value></variable>'
     for direction, name in ((-1, "Previous"), (1, "Next")):
         values = ""
         comparison = "IsGreater" if direction < 0 else "IsLess"
@@ -903,26 +918,27 @@ def home(defs,page="Home"):
                  '!Skin.TimerIsRunning(abyssentry)" start="100" end="0" time="0">Conditional</animation>'
                  f'<animation effect="fade" condition="{SCROLLER} + !{active}" start="100" end="83" '
                  'time="110">Conditional</animation>')
-        if row.startswith("Genre") or row == "Movies":
-            body += ('<content target="videos" sortby="dateadded" sortorder="descending" '
+        if primary and row in ("Resume", "Episodes"):
+            path = f"$VAR[Abyss{row}URL]"
+        if row.startswith("Genre") or row in ("Movies", "Resume"):
+            sort = "lastplayed" if row == "Resume" else "dateadded"
+            body += (f'<content target="videos" sortby="{sort}" sortorder="descending" '
                      f'limit="0" browse="never">{path}</content>')
         else:
             body += f'<content target="{target}" limit="0" browse="never">{path}</content>'
-        if primary and cid == 5100:
-            body += '<content target="videos" limit="0" browse="never">$VAR[AbyssResumeSeries]</content>'
         rail = rails.list_layout(defs, page, cid, body, edges, favourites_row)
         # A dynamically populated directory gets its first update only when
         # the parent is visible. Don't require items before loading a new path.
-        if row == "Episodes":
-            show += " + !String.IsEmpty(Window(Home).Property(Abyss.NextEpisodes))"
-        elif page == "Favourites" or row == "Favourites":
+        if page == "Favourites" or row == "Favourites":
             # Never gate a deferred provider by its own item count. Kodi
             # suspends hidden controls before the directory has a chance to load.
             show += " + Integer.IsGreater(Container(8550).NumItems,0)"
             if page == "Favourites" and row != "All":
                 show += f" + !String.IsEqual(Window.Property(Abyss.Empty{row}),Container(8550).NumItems)"
         elif not row.startswith("Genre"):
-            show += f" + [Integer.IsGreater(Container({cid}).NumItems,0) | Container({cid}).IsUpdating]"
+            loading = (f" | !String.IsEmpty(Window(Home).Property(Abyss.{row}Reload))"
+                       if primary and row in ("Resume", "Episodes") else "")
+            show += f" + [Integer.IsGreater(Container({cid}).NumItems,0) | Container({cid}).IsUpdating{loading}]"
         defs[prefix+"Row"+row] = (f'<control type="group" id="{5400+i}">' + geometry(defs,page,"Origin")
                              + tag("width", 1920) + visible(show)
                              + control("label", -100, 0, 1, 1, "<label>$PARAM[slot]</label><font>abyss16</font><textcolor>00FFFFFF</textcolor>", 5500+i)
