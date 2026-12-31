@@ -131,6 +131,23 @@ class PreviewTests(unittest.TestCase):
         self.module = module
         self.dialog = module.Editor()
 
+    def test_ink_sounds_enabled_only_on_explicit_selection(self):
+        pack = "resource.uisounds.ink"
+        self.module.rpc = Mock(side_effect=[{"addon": {"enabled": False}}, "OK", True, {"value": pack}])
+        self.assertTrue(self.module.activate_sounds(pack))
+        self.assertEqual(self.module.rpc.call_args_list[1].args[0], "Addons.SetAddonEnabled")
+        self.assertEqual(self.module.rpc.call_args_list[2].kwargs["value"], pack)
+        self.module.rpc = Mock(side_effect=[{"addon": {"enabled": True}}, True, {"value": pack}])
+        self.assertTrue(self.module.activate_sounds(pack))
+        self.assertEqual(self.module.rpc.call_count, 3)
+
+    def test_failed_sound_activation_aborts_before_setting_a_disabled_pack(self):
+        self.module.rpc = Mock(side_effect=[{"addon": {"enabled": False}}, "Failed"])
+        self.assertFalse(self.module.activate_sounds("unknown"))
+        self.module.rpc.assert_not_called()
+        self.assertFalse(self.module.activate_sounds("resource.uisounds.ink"))
+        self.assertEqual(self.module.rpc.call_count, 2)
+
     def test_apply_defers_persistence_until_window_close_has_finished(self):
         module = self.module
         dlg = self.dialog

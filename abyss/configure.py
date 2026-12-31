@@ -34,6 +34,19 @@ def sound(key, fallback):
     return rpc("Settings.GetSettingValue", setting=key).get("value", fallback)
 
 
+def activate_sounds(pack):
+    # The bundle may be installed but still disabled on a fresh profile.
+    # Only enable a pack the user has explicitly selected and applied.
+    if pack not in PACKS:
+        return False
+    details = rpc("Addons.GetAddonDetails", addonid=pack, properties=["enabled"])
+    if not details.get("addon", {}).get("enabled"):
+        if rpc("Addons.SetAddonEnabled", addonid=pack, enabled=True) != "OK":
+            return False
+    return (rpc("Settings.SetSettingValue", setting="lookandfeel.soundskin", value=pack) is True and
+            sound("lookandfeel.soundskin", "") == pack)
+
+
 def options(read):
     mode = {p: text(setting(p, "View")) or base_mode(p) for p in PAGES}
     for p in PAGES:
@@ -717,6 +730,9 @@ def open_editor(read, save, store, root, *, welcome=False):
         return
     if not commit or d == old:
         return commit or deferred
+    if d.get("pack") != old.get("pack") and not activate_sounds(d["pack"]):
+        xbmcgui.Dialog().ok(get(257), get(31816) + " · " + PACKS.get(d["pack"], ""))
+        return False
     palette_changed = d["palette"] != old["palette"]
     zones = {}
     if d["tabs"] != old["tabs"]:
@@ -738,9 +754,8 @@ def open_editor(read, save, store, root, *, welcome=False):
             store("Abyss.ProfileName", "yes" if d["name"] else "no")
         store("Abyss.Weeks", str(d["weeks"]) if d["weeks"] != 12 else "")
         store("Abyss.Start", d["main"] if d["main"] != "Home" else "")
-        for key, pref in (("pack", "lookandfeel.soundskin"), ("audio", "audiooutput.guisoundmode")):
-            if old[key] != d[key]:
-                rpc("Settings.SetSettingValue", setting=pref, value=d[key])
+        if old["audio"] != d["audio"]:
+            rpc("Settings.SetSettingValue", setting="audiooutput.guisoundmode", value=d["audio"])
         save(zones, refresh_now=False)
         if any(d[k] != old[k] for k in ("name", "view", "art", "main", "weeks", "rows", "tabs")):
             home = xbmcgui.Window(10000)
