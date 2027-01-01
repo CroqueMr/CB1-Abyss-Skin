@@ -833,9 +833,10 @@ def open_editor(read, save, store, root, *, welcome=False):
 
 def reset(store):
     if sound("cb1.windowborders", None) is not None:
-        for app_id in APP_KEYS.values():
-            rpc("Settings.SetSettingValue", setting=app_id, value=-1)
-        rpc("Settings.SetSettingValue", setting="cb1.windowborders", value=0)
+        for field, app_id in APP_KEYS.items():
+            value = {"studioBorders": 2, "mediaBorders": 0}.get(field, -1)
+            rpc("Settings.SetSettingValue", setting=app_id, value=value)
+        rpc("Settings.SetSettingValue", setting="cb1.windowborders", value=2)
     for p in PAGES:
         for key in ("Artwork", "View"):
             store(setting(p, key), "")
