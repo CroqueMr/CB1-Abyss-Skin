@@ -1,0 +1,20 @@
+name: Skin tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  skin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the Kodi archive checked by build.py
+        run: |
+          echo "PIERS_TAR=$RUNNER_TEMP/piers.tar.gz" >> "$GITHUB_ENV"
+          revision=$(python3 -B -c "import build; print(build.KODI)")
+          curl --retry 3 -fsSL "https://codeload.github.com/xbmc/xbmc/tar.gz/$revision" -o "$RUNNER_TEMP/piers.tar.gz"
+      - name: Assemble Classic and test the shared skin
+        run: python3 -B -m unittest discover -v
