@@ -154,7 +154,8 @@ class PreviewTests(unittest.TestCase):
         dlg.reset = False
         dlg.commit = True
         module.Editor = Mock(return_value=dlg)
-        module.options = Mock(return_value={"palette": "Ink", "tabs": [], "rows": {"Home": []}})
+        module.options = Mock(return_value={"palette": "Ink", "tabs": [], "rows": {"Home": []},
+                                            "borders": None, **dict.fromkeys(module.APP_KEYS, -1)})
         dlg.doModal = lambda: dlg.data.update(palette="Boreal")
         events = []
         module.xbmc.getCondVisibility.side_effect = [True, True, False]

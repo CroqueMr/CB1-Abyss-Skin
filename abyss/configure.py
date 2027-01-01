@@ -31,7 +31,7 @@ def setflag(key, value):
 
 
 BORDER_LABELS = {0: 106, 2: 107, 1: 44376}
-APP_NAMES = {"kodi": "Kodi", "studio": "CB1 Studio", "media": "Movie / Music"}
+APP_NAMES = {"kodi": "Kodi", "studio": "CB1 Studio", "media": "CB1 Remote"}
 APP_KEYS = {scope + field: "cb1." + scope + setting
             for scope in ("studio", "media")
             for field, setting in (("Palette", "palette"), ("Borders", "windowborders"))}
