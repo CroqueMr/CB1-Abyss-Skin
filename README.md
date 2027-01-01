@@ -1,5 +1,14 @@
 # CB1 Abyss Skin
 
+<p>
+  <a href="https://ko-fi.com/croquemr">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/screens/donate-cb1.svg">
+      <img src="docs/screens/donate-cb1-light.svg" alt="Donate to CB1 via Ko-fi" width="278" align="middle">
+    </picture>
+  </a>
+</p>
+
 [**Download the Kodi Vanilla ZIP · v1.0.1**](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/download/v1.0.1/skin.abyss.classic-1.0.1.zip) · [Release notes](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/tag/v1.0.1) · [SHA-256](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/download/v1.0.1/SHA256SUMS)
 
 Abyss gives your Kodi library a cinematic home screen, animated rows and a choice of five colour themes. It works with a standard Kodi installation and keeps your playback settings.
