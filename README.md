@@ -1,6 +1,6 @@
 # CB1 Abyss Skin
 
-[**Download the Kodi Vanilla ZIP · v1.0.0**](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/download/v1.0.0/skin.abyss.classic-1.0.0.zip) · [Release notes](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/tag/v1.0.0) · [SHA-256](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/download/v1.0.0/SHA256SUMS)
+[**Download the Kodi Vanilla ZIP · v1.0.1**](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/download/v1.0.1/skin.abyss.classic-1.0.1.zip) · [Release notes](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/tag/v1.0.1) · [SHA-256](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/download/v1.0.1/SHA256SUMS)
 
 Abyss gives your Kodi library a cinematic home screen, animated rows and a choice of five colour themes. It works with a standard Kodi installation and keeps your playback settings.
 
@@ -10,7 +10,7 @@ Abyss gives your Kodi library a cinematic home screen, animated rows and a choic
 
 ## Install on Kodi
 
-1. Download **[skin.abyss.classic-1.0.0.zip](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/download/v1.0.0/skin.abyss.classic-1.0.0.zip)** and leave it zipped.
+1. Download **[skin.abyss.classic-1.0.1.zip](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/download/v1.0.1/skin.abyss.classic-1.0.1.zip)** and leave it zipped.
 2. Open **Add-ons → Add-on browser → Install from zip file** and choose the ZIP. If Kodi prompts you, enable **Unknown sources** for the installation and turn it off afterwards.
 3. Accept the switch to **CB1 Abyss Skin** and confirm that you want to keep it.
 
@@ -108,7 +108,7 @@ Open **Configure skin** to arrange the tabs and rows, change the layout or previ
 
 ## Build and verify
 
-To reproduce the downloadable ZIP, check out [v1.0.0](https://github.com/CroqueMr/CB1-Abyss-Skin/tree/v1.0.0). The default branch also supplies shared skin sources to LibreELEC × CB1. The released ZIP is built from the standalone tag.
+To reproduce the downloadable ZIP, check out [v1.0.1](https://github.com/CroqueMr/CB1-Abyss-Skin/tree/v1.0.1). The default branch also supplies shared skin sources to LibreELEC × CB1. The released ZIP is built from the standalone tag.
 
 Use Python 3.11 or later. Download the [pinned Kodi Piers source](https://codeload.github.com/xbmc/xbmc/tar.gz/d686683a55d50e576dd282f53fb2bf9914931b38) as piers.tar.gz. The builder checks its SHA-256 before extraction.
 
