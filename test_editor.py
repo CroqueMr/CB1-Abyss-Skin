@@ -14,6 +14,29 @@ from abyss import excerpt, header_metrics, views
 
 
 class LanguageReloadTests(unittest.TestCase):
+    def test_detail_glass_retries_cold_art_and_stops_polling_once_cached(self):
+        stubs = {"xbmc": Mock(), "xbmcgui": Mock(), "xbmcvfs": Mock(),
+                 "excerpt": excerpt, "header_metrics": header_metrics}
+        spec = importlib.util.spec_from_file_location("glass", Path(__file__).parent / "abyss/glass.py")
+        glass = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, stubs):
+            spec.loader.exec_module(glass)
+        target = Path(__file__)
+        frames = Mock()
+        detail = glass.DetailGlass(712)
+        with patch.object(glass, "cached", side_effect=[None, target]) as cache, patch.object(
+            glass.time, "monotonic", side_effect=[1.0, 1.01, 1.25]
+        ):
+            self.assertIsNone(detail.resolve(frames, False, 0, 96))
+            self.assertIsNone(detail.resolve(frames, False, 0, 96))
+            frames.get.assert_not_called()
+            self.assertEqual(cache.call_count, 1)
+            detail.resolve(frames, False, 0, 96)
+            detail.resolve(frames, True, 0, 96)
+            self.assertEqual(cache.call_count, 2)
+            film, show = frames.get.call_args_list
+            self.assertNotEqual(film.args[0], show.args[0])
+
     def test_control_labels_use_one_gui_snapshot_even_during_skin_reload(self):
         rpc = Mock(return_value={"Control.GetLabel(5192)": "art", "Control.GetLabel(5193)": "plot"})
         stubs = {

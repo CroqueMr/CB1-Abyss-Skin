@@ -310,14 +310,10 @@ def browser(doc, key):
                  nav(9000, 8373, 8101, 0)+down, "!"+ROOT[key], icon="ChevronLeft", size=36)
     if key == 5:
         # Keep the music queue and library search one step from the filter.
-        for cid, x, icon, left, right, action in (
-                (8374, 1236, "ListOrdered", 8370, 8375, "ActivateWindow(musicplaylist)"),
-                (8375, 1294, "Search", 8374, 8373, "RunScript(skin.abyss,search)")):
-            title += library.header_surface(x, 137, 48)
-            title += img("tab-active", x, 137, 48, 48, scene.PAPER,
-                         f"Control.HasFocus({cid})", border="24,0,24,0")
-            title += btn(cid, "", x, 137, 48, 48, action, nav(left, right, 8101, 0) + down, icon=icon,
-                         color="E0FFFFFF", focus=scene.BUTTON_INK)
+        for cid, icon, left, right, action in (
+                (8374, "ListOrdered", 8370, 8375, "ActivateWindow(musicplaylist)"),
+                (8375, "Search", 8374, 8373, "RunScript(skin.abyss,search)")):
+            title += library.library_tool(cid, "", icon, nav(left, right, 8101, 0) + down, action)
     choice = "$VAR[AbyssMusicNode]" if key == 5 else 587
     action = "RunScript(skin.abyss,musicnodes)" if key == 5 else "Filter"
     title += library.library_tool(8373, choice, "ListFilter", nav(8375 if key == 5 else 9000, 8371, 8101, 0)+down, action)

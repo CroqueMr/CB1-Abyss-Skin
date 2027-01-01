@@ -3,7 +3,7 @@
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from abyss.header_metrics import FILTER_ALPHA, MATRIX
+from abyss.header_metrics import DETAIL_FALLBACK, FILTER_ALPHA, MATRIX
 from layout import divider, group, img, label
 
 import variant
@@ -45,6 +45,7 @@ def header_colors():
             xml += ('<value condition="Window.IsActive(music) | Window.IsActive(pictures) | '
                     'Window.IsActive(videoplaylist) | Window.IsActive(musicplaylist) | '
                     'Window.IsActive(favouritesbrowser)">00FFFFFF</value>')
+        xml += f'<value condition="Window.IsActive(movieinformation)">{DETAIL_FALLBACK}</value>'
         for name in NAMES:
             palette = colors(name)
             top, bottom = (bytes.fromhex(palette[key])[1:] for key in ("Top", "Bottom"))

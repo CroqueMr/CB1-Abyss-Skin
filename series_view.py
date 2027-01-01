@@ -53,7 +53,6 @@ def actions():
     line = group(play, x=x, y=y, w=width, h=48)
     x, y, w = SERIES_ACTIONS[5301]
     line += disc(5301, "Heart", x, y, w, "RunScript(skin.abyss,favourite)", nav(5300, 5302, 170, 0) + DOWN)
-    line += img("Check", x+32, y-2, 20, 20, PAPER, "String.IsEqual(Window.Property(Abyss.Star),yes)")
     line += disc(5302, "Ellipsis", *SERIES_ACTIONS[5302], ["SetProperty(Abyss.More,1)", "SetFocus(5010,0,absolute)"],
                  nav(5301, 5300, 170, 0) + DOWN, extra="<onfocus>ClearProperty(Abyss.More)</onfocus>")
     return line

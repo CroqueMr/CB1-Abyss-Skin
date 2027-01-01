@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Shared poster and title motion, expressed in Kodi's native coordinate space."""
 from abyss.views import FORMATS
+from abyss.header_metrics import DETAIL_FALLBACK, FILM_FLOOR, FILM_TINT, SHOW_ART, SHOW_FLOOR, SHOW_SHADE
 from cinema import (SCROLL_ZOOM, TABS, art, first, format_badges, logo_rect, rating_badge,
                     scroll_shelf, tile_art)
-from layout import (LIST_POSTER, MUTED, btn, control, group, header_button, header_clock, img, label,
+from layout import (LIST_POSTER, MUTED, btn, control, glass_control, group, header_button, header_clock, header_surface, img, label,
                     motion, nav, tab_type, tag, visible)
 
 HOME = "[Window.IsVisible(home) | Window.IsVisible(1141) | Window.IsVisible(1142) | Window.IsVisible(1143) | Window.IsVisible(1144)]"
@@ -67,16 +68,16 @@ def backdrop():
     bg += first(art("ListItem", "fanart", "tvshow.fanart", "landscape", "thumb", "poster"),
                 background, lambda c: group(first(art(FILM, "fanart", "landscape", "thumb"), background),
                                             f"[{HAS_FILMS}] + {c}"))
-    shade = img("floor", 0, 0, 1920, 845, BLACK)
-    shade += img("colors/white.png", 0, 844, 1920, 236, BLACK)
-    shade += img("colors/white.png", 0, 0, 1920, 1080, "43010711")
+    shade = img("floor", 0, 0, 1920, FILM_FLOOR, BLACK)
+    shade += img("colors/white.png", 0, FILM_FLOOR-1, 1920, 1081-FILM_FLOOR, BLACK)
+    shade += img("colors/white.png", 0, 0, 1920, 1080, FILM_TINT)
     match = travel("zoom", SCROLL_ZOOM, 100, f"{HOME} + {DEEP}", center="0,1080")
     # Keep the new composition local to the series dialog. The other
     # callers use the original crop and match their home shelf on return.
     show = first(art("ListItem", "fanart", "tvshow.fanart", "landscape", "thumb", "poster"),
-                 lambda t, c: img(t, 0, 0, 2592, 1458, test=c, aspect="scale"))
-    show += img("detail-gradient", -32, -32, 1984, 1144) + img("floor", 0, 0, 1920, 940)
-    show += img("colors/white.png", 0, 939, 1920, 141, "FF080A0E")
+                 lambda t, c: img(t, 0, 0, *SHOW_ART, test=c, aspect="scale"))
+    show += img("detail-gradient", *SHOW_SHADE) + img("floor", 0, 0, 1920, SHOW_FLOOR)
+    show += img("colors/white.png", 0, SHOW_FLOOR-1, 1920, 1081-SHOW_FLOOR, "FF080A0E")
     return group(fade(128, 0, 132, 33) + group(group(match + bg) + shade, "!" + SERIES) + group(show, SERIES))
 
 
@@ -247,21 +248,23 @@ def story(compact):
                       f"[{test}] + Integer.IsGreater(Container({cid}).NumPages,1)", focus="CB1Tool")
 
 
-def lens(cid,w):
-    idle="String.IsEmpty(Window(Home).Property(Abyss.DetailGlass))"
-    varsym=f"$INFO[Window(Home).Property(Abyss.DetailGlass),,.{cid}.png]"
-    body=img("tab-active",0,0,w,48,"660F1821",idle,border="24,0,24,0")
-    body+=img("header-icon" if w==48 else "header-clock",-15,-15,w+30,80,test=idle,border="39,0,39,0")
-    body+=img(varsym,-15,-15,w+30,80,test="!"+idle)
-    return body
+def lens(cid, w, compact=""):
+    source = "Window(Home).Property(Abyss.DetailGlass)"
+    idle = f"String.IsEmpty({source})"
+    body = header_surface(0, 0, w, idle, tint=DETAIL_FALLBACK)
+    normal = "!" + idle
+    if compact:
+        body += img(f"$INFO[{source},,.{cid}.short.png]", -15, -15, w+30, 80, test=f"{normal} + [{compact}]")
+        normal += f" + ![{compact}]"
+    return body + img(f"$INFO[{source},,.{cid}.png]", -15, -15, w+30, 80, test=normal)
 
 
-def disc(cid, icon, x, y, size, action, links, extra=""):
-    focused = f"Control.HasFocus({cid})"
-    body = group(lens(cid,size), "!"+focused, x,y,size,size)
-    body += img("round", x, y, size, size, PAPER, focused)
-    return body + btn(cid, "", x, y, size, size, action, links, icon=icon, extra=extra,
-                      color="CCE6E6EB", focus=BUTTON_INK)
+def disc(cid, icon, x, y, size, action, links, extra="", compact=""):
+    selected = {}
+    if icon == "Heart":
+        selected = dict(selected="String.IsEqual(Window.Property(Abyss.Star),yes)", selected_icon="HeartFilled")
+    body = lens(cid, size, compact) + glass_control(cid, icon, 0, 0, size, action, links, extra=extra, **selected)
+    return group(body, x=x, y=y, w=size, h=size)
 
 
 def detail_tabs(defs):
@@ -329,14 +332,15 @@ def details_actions():
 
 
 def variables():
-    # Keep the caller's glass in place until the detail blur is ready.
+    # Home shares its fanart with the dialog. A library page does not.
+    # Use the neutral reflection while Kodi caches that artwork.
     ribbon = ('<variable name="AbyssDetailRibbon">'
               '<value condition="!String.IsEmpty(Window(Home).Property(Abyss.DetailGlass))">'
               '$INFO[Window(Home).Property(Abyss.DetailGlass)]</value>')
     for i in range((len(TABS)+2)//3):
         page = f"String.IsEqual(Window(Home).Property(Abyss.DetailPage),{i})"
         suffix = f",,.{i}.png" if i else ""
-        for caller, key in ((HOME, "Glass"), ("Window.IsVisible(1126)", "ShowsGlass"), ("true", "LibraryGlass")):
+        for caller, key in ((HOME, "Glass"), ("true", "NavGlass")):
             ribbon += f'<value condition="{page} + {caller}">$INFO[Window(Home).Property(Abyss.{key}){suffix}]</value>'
     ribbon += "</variable>"
     tabs = '<variable name="AbyssTabInk5102"><value>CB1Accent</value></variable>'

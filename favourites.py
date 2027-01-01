@@ -38,21 +38,8 @@ def variables():
 
 
 def tool(cid, text, icon, left, right, action):
-    x, y, width = library.VIDEO_TOOLS[cid]
-    focused = f"Control.HasFocus({cid})"
-    out = library.tool_glass(cid)
-    out += img("tab-active", x, y, width, 48, scene.PAPER, focused, border="24,0,24,0")
-    out += btn(cid, text, x, y, width, 48, action, nav(left, right, 8101, 51),
-               color="00FFFFFF", focus="00FFFFFF")
-    for test, color in ((focused, scene.BUTTON_INK), ("!" + focused, "E0FFFFFF")):
-        if text:
-            out += img(icon, x+17, y+12, 24, 24, color, test)
-            out += tab_type(label(text, x+49, y, width-60, 48, 18, color, test=test,
-                                  extra="<scroll>true</scroll>" if test == focused else ""), home=True)
-        else:
-            out += img("Rows3", x+12, y+12, 24, 24, color, f"{test} + !{ROWS}")
-            out += img("LayoutGrid", x+12, y+12, 24, 24, color, f"{test} + {ROWS}")
-    return out
+    options = {} if text else dict(selected=ROWS, selected_icon="LayoutGrid")
+    return library.library_tool(cid, text, icon or "Rows3", nav(left, right, 8101, 51), action, **options)
 
 
 def toolbar():

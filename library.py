@@ -8,7 +8,7 @@ import feature_view
 import variant
 from abyss.header_metrics import LUEUR_GAIN, SHOW_TOOLS, VIDEO_TOOLS
 from cinema import HEADER_IDS, ROW_MS, art, first, format_badges, glass_source, header
-from layout import (LIST_POSTER, MUTED, WHITE, btn, control, divider, glass, group, header_button,
+from layout import (LIST_POSTER, MUTED, WHITE, btn, control, divider, glass, glass_control, group, header_button,
                     header_surface, img, label, motion, nav, synopsis, tab_type, tag, visible)
 
 VIDEO_TABS = {
@@ -105,11 +105,8 @@ def tool_glass(cid, tools=VIDEO_TOOLS):
 
 def library_tool(cid, text, icon, links, action="", test="", extra="", tools=VIDEO_TOOLS, **options):
     x, y, width = tools[cid]
-    button = btn(cid, text, x, y, width, 48, action, links, icon=icon, extra=extra,
-                 icon_x=18 if text else None, offset=50, size=18, color="E0FFFFFF", focus=scene.BUTTON_INK, **options)
-    return group(tool_glass(cid, tools)
-                 + img("tab-active", x, y, width, 48, scene.PAPER, f"Control.HasFocus({cid})", border="24,0,24,0")
-                 + tab_type(button, home=True), test)
+    button = glass_control(cid, icon, x, y, width, action, links, text=text, extra=extra, **options)
+    return group(tool_glass(cid, tools) + button, test)
 
 
 def view_button(grid_id, up, down):
@@ -357,7 +354,6 @@ def details(base):
     copy += control("list", 640, 451, 198, 48, actions + ET.tostring(primary, encoding="unicode"), 5000)
     buttons = scene.disc(5001, "Heart", 850, 451, 48, "RunScript(skin.abyss,favourite)",
                           nav(5000, 5002, 170, 5100))
-    buttons += img("Check", 882, 449, 20, 20, scene.PAPER, "String.IsEqual(Window.Property(Abyss.Star),yes)")
     buttons += scene.disc(5002, "Ellipsis", 910, 451, 48, ["SetProperty(Abyss.More,1)", "SetFocus(5010)"],
                           nav(5001, 5000, 170, 5100), extra="<onfocus>ClearProperty(Abyss.More)</onfocus>")
     copy += group(buttons)

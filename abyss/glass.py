@@ -2,7 +2,7 @@
 """Backdrop-filter for the header. Only read art already cached by Kodi."""
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
-from functools import lru_cache
+from functools import lru_cache, partial
 import json
 import os
 from pathlib import Path
@@ -14,7 +14,9 @@ import xbmcgui
 import xbmcvfs
 
 from excerpt import advance, episode_cast, publish
-from header_metrics import (dock_left, DOCK_WIDTH, FILM_TOOLS, SERIES_ACTIONS, SERIES_TOOLS, CLOCK_12H, CLOCK_24H, CLOCK_RIGHT, FILTER_ALPHA, HAS_MERIDIEM, LUEUR_GAIN, MATRIX,
+from header_metrics import (dock_left, DOCK_WIDTH, FILM_TOOLS, FILM_SHORT, FILM_FLOOR, FILM_TINT,
+                            SERIES_ACTIONS, SERIES_TOOLS, SHOW_ART, SHOW_FLOOR, SHOW_SHADE,
+                            CLOCK_12H, CLOCK_24H, CLOCK_RIGHT, FILTER_ALPHA, HAS_MERIDIEM, LUEUR_GAIN, MATRIX,
                             PROFILE_GAP, PROFILE_MAX, PROFILE_MIN, PROFILE_PADDING, SHOW_TOOLS,
                             SCROLL_ZOOM, VIDEO_TOOLS, home_glass_parts)
 
@@ -246,7 +248,28 @@ def playing_corners():
         return mask.getchannel("A")
 
 
-def render(picture, profile_width, widths, offset, clock_width, path):
+def detail_backdrop(strip, series):
+    """Match scene.backdrop before sampling the button row, not the unshaded artwork."""
+    from PIL import Image
+
+    def layer(name, x, y, width, height):
+        with Image.open(ART / (name + ".png")) as image:
+            sx, sy = image.width / width, image.height / height
+            box = (-x*sx, -y*sy, (strip.width-x)*sx, (strip.height-y)*sy)
+            return image.convert("RGBA").resize(strip.size, Image.Resampling.BILINEAR, box)
+
+    floor = layer("floor", 0, 0, 1920, SHOW_FLOOR if series else FILM_FLOOR)
+    if series:
+        shade = layer("detail-gradient", *SHOW_SHADE)
+        strip.paste(shade, mask=shade.getchannel("A"))
+        strip.paste(floor, mask=floor.getchannel("A"))
+    else:
+        strip.paste((0, 0, 0), (0, 0, *strip.size), floor.getchannel("A"))
+        strip.paste("#" + FILM_TINT[2:], (0, 0, *strip.size),
+                    Image.new("L", strip.size, int(FILM_TINT[:2], 16)))
+
+
+def render(picture, profile_width, widths, offset, clock_width, path, *, series=False):
     from PIL import Image, ImageChops, ImageFilter
 
     page = picture if isinstance(picture, tuple) else None
@@ -257,15 +280,19 @@ def render(picture, profile_width, widths, offset, clock_width, path):
         height = 125 if widths else 675
         with Image.open(picture) as src:
             w, h = src.size
-            unit = min(w / 1920, h / 1080)
-            y = (h - unit*1080)/2
+            view_w, view_h = SHOW_ART if series else (1920, 1080)
+            unit = min(w / view_w, h / view_h)
+            x = 0 if widths else (w - unit*view_w)/2
+            y = (h - unit*view_h)/2
             if widths and offset:
                 # Match the skin's bottom-left zoom in the cached glass.
                 scaled = unit * 100 / offset
                 y += (unit - scaled) * 1080
                 unit = scaled
-            crop = src.crop((0, round(y), round(unit*1920), round(y+unit*height)))
+            crop = src.crop((round(x), round(y), round(x+unit*1920), round(y+unit*height)))
             strip = crop.convert("RGB").resize((1920, height), Image.Resampling.BILINEAR)
+            if not widths:
+                detail_backdrop(strip, series)
 
     def blur(x, y, width, height):
         if strip is None:
@@ -282,9 +309,9 @@ def render(picture, profile_width, widths, offset, clock_width, path):
             fill = Image.new("RGBA", wash.size)
         else:
             fill.putalpha(FILTER_ALPHA)
-            # Raw home artwork needs its reading veil. The library already
-            # contains its own shade: applying a second veil turns blue grey.
-            if not page:
+            # Only Home samples raw artwork. Library and details already
+            # include the actual backdrop under the buttons.
+            if widths and not page:
                 fill.alpha_composite(Image.new("RGBA", wash.size, (9, 12, 14, 87)))
         reflection = Image.new("RGBA", wash.size, "white")
         reflection.putalpha(wash)
@@ -312,8 +339,9 @@ def render(picture, profile_width, widths, offset, clock_width, path):
             wash,shadow=shine(offset)
             base.paste((0,0,0,255),(x-18,0,x+offset+18,97),shadow)
             base.alpha_composite(surface(blur(x,18,offset,58),wash),(x,18))
-        for cid,(x,y,width) in {**FILM_TOOLS,**SERIES_TOOLS,**SERIES_ACTIONS}.items():
-            button(x,y,width).save(f"{path}.{cid}.png",compress_level=1)
+        controls = SERIES_ACTIONS if series else {**FILM_TOOLS, **FILM_SHORT, **SERIES_TOOLS}
+        for cid, (x, y, width) in controls.items():
+            button(x, y, width).save(f"{path}.{cid}.png", compress_level=1)
         base.save(path, compress_level=1)
         return
 
@@ -470,6 +498,35 @@ def detail_origin(home, window):
     return page
 
 
+class DetailGlass:
+    """Kodi can still be populating the artwork cache on the first visit."""
+
+    def __init__(self, panel):
+        self.panel = panel
+        self.picture = None
+        self.retry_at = 0
+        self.attempts = 0
+
+    def resolve(self, frames, series, profile_width, clock_width):
+        if not self.picture:
+            now = time.monotonic()
+            if now < self.retry_at or self.attempts >= 8:
+                return None
+            self.attempts += 1
+            self.retry_at = now + min(.55, .045 * 2**(self.attempts-1))
+            for key in ("fanart", "tvshow.fanart", "landscape", "thumb", "poster"):
+                url = xbmc.getInfoLabel(f"ListItem.Art({key})")
+                if url:
+                    path = cached(url)
+                    if path and path.is_file():
+                        self.picture = path
+                    break
+            if not self.picture:
+                return None
+        key = ("detail", self.picture, series, profile_width, clock_width, self.panel)
+        return frames.get(key, partial(render, series=series), self.picture, profile_width, (), self.panel, clock_width)
+
+
 def follow(home, library, monitor, frames, first_genre, tab_order):
     previous = picture = video = drawer = layout = current_row = detail = None
     cursor = None
@@ -518,19 +575,17 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
             favourites = None
         if dialog != NO_DIALOG:
             if dialog == VIDEO_INFO:
+                kind = xbmc.getInfoLabel("ListItem.DBType")
+                series = kind in ("tvshow", "season")
                 if detail is None:
                     page = detail_origin(home, window)
-                    panel = widths[page] if page < len(widths) else 0
-                    url = xbmc.getInfoLabel("ListItem.Art(fanart)")
-                    detail = (cached(url) if url else None) or False
+                    detail = DetailGlass(widths[page] if page < len(widths) else 0)
                 if detail:
-                    output = frames.get(("detail", detail, profile_width, clock_width,panel), render, detail, profile_width,
-                                        (), panel, clock_width)
+                    output = detail.resolve(frames, series, profile_width, clock_width)
                     if output:
                         home.setProperty("Abyss.DetailGlass", str(output))
                         detail = False
-                kind = xbmc.getInfoLabel("ListItem.DBType")
-                if kind in ("tvshow", "season"):
+                if series:
                     key = "ListItem.TVShowDBID" if kind == "season" else "ListItem.DBID"
                     show = xbmc.getInfoLabel(key)
                     direct = xbmc.getInfoLabel("ListItem.Season") if kind == "season" else None
