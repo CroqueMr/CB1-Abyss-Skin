@@ -55,7 +55,7 @@ def glass(x, y, w, h, test="", *, flip=False):
     mirror = "" if flip else ' flipx="true"'
     edge = (f'<texture border="20" infill="false"{mirror}>'
             f'{variant.EDGE}</texture>')
-    return (control("image", x, y, w, h, visible(test) + edge)
+    return (control("image", x, y, w, h, visible(" + ".join(filter(None, (f"[{test}]" if test else "", variant.EDGE_VISIBLE)))) + edge)
             + img("corner", x+1, y+1, w-2, h-2, "CB1Bottom", test, border=20)
             + img("sheet-wash", x+1, y+1, w-2, h-2, "CB1Top", test, mask="round-mask", flipx=flip))
 

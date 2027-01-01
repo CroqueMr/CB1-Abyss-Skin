@@ -30,6 +30,9 @@ def setflag(key, value):
         xbmc.executebuiltin("Skin." + ("SetBool" if value else "Reset") + "(" + key + ")", True)
 
 
+BORDER_LABELS = {0: 106, 2: 107, 1: 44376}
+
+
 def sound(key, fallback):
     return rpc("Settings.GetSettingValue", setting=key).get("value", fallback)
 
@@ -87,6 +90,7 @@ def options(read):
         "background": has("Abyss.Background"),
         "audio": sound("audiooutput.guisoundmode", 0),
         "palette": current_theme(),
+        "borders": sound("cb1.windowborders", None),
         "pack": sound("lookandfeel.soundskin", ""),
     }
 
@@ -305,6 +309,8 @@ class Editor(xbmcgui.WindowXMLDialog):
         elif self.page == 3:
             palette = d["palette"]
             yield ("palette", get(31751), "Palette", "Slate" if palette == "Vert" else palette)
+            if d["borders"] in BORDER_LABELS:
+                yield ("borders", get(44374), "Monitor", get(BORDER_LABELS[d["borders"]]))
             yield ("name", get(31815), "Users", "", "", d["name"])
             yield ("audio", get(31861), "AudioWaveform", get(31862 if d["audio"] == 1 else SOUNDS[d["audio"]]))
             if xbmc.getCondVisibility("System.HasAddon(resource.uisounds.ink)"):
@@ -456,6 +462,7 @@ class Editor(xbmcgui.WindowXMLDialog):
             mode = "6"
         self.put("column", self.column)
         self.put("palette", palette)
+        self.put("borders", key if self.choice and src == "borders" else d.get("borders"))
         self.put("library", self.names[p])
         if self.properties.get("preview") != mode:
             self.put("tour", 0)
@@ -510,6 +517,8 @@ class Editor(xbmcgui.WindowXMLDialog):
             status = f"{len(enabled)} / {len(catalog)}"
         elif src == "palette":
             status = palette
+        elif src == "borders":
+            status = get(BORDER_LABELS[key if self.choice else d["borders"]])
         elif src == "background":
             status = get(31864 if d["background"] else 31865)
         elif src == "weeks":
@@ -543,7 +552,7 @@ class Editor(xbmcgui.WindowXMLDialog):
             hint = 67
         heading = self.pending_title if self.choice else title
         self.put("summary", heading)
-        self.put("hint", get(31800 + hint))
+        self.put("hint", get(44375 if src == "borders" else 31800 + hint))
         self.put("status", "" if status == heading else status)
         movable = self.page in (1, 2) and key not in ("scope", "empty") and not self.choice
         locked = movable and self.page == 1 and pos == 0
@@ -643,6 +652,8 @@ class Editor(xbmcgui.WindowXMLDialog):
             if k == "Resume":
                 choices.insert(0, ("toggle", get(31847)))
             self.pick(k, title, choices, d["weeks"])
+        elif k == "borders":
+            self.pick(k, title, [(mode, get(text)) for mode, text in BORDER_LABELS.items()], d[k])
         elif k == "palette":
             self.pick(k, title, [(name, name) for name in THEMES.values()], d[k])
         elif k in ("background", "name"):
@@ -765,6 +776,8 @@ def open_editor(read, save, store, root, *, welcome=False):
             # Both Kodi colour settings trigger a full reload on their own.
             if not palette_changed:
                 xbmc.executebuiltin("ReloadSkin()", True)
+    if d["borders"] != old["borders"]:
+        rpc("Settings.SetSettingValue", setting="cb1.windowborders", value=d["borders"])
     if palette_changed:
         return apply_theme(d["palette"])
     return True

@@ -63,7 +63,7 @@ def accounts(folder):
     users.extend(ET.fromstring("<layouts>" + profile_tiles(274, 300, login=True) + "</layouts>"))
     body = img("colors/white.png", 0, 0, 1920, 1080, "CB1Bottom")
     body += img("sheet-wash", 0, 0, 1920, 1080, "CB1Top")
-    body += img("kodi-white", 88, 46, 118, 34, aspect="keep")
+    body += img(variant.BRAND, 88, 46, 118, 34, aspect="keep")
     body += img("ChevronRight", 227, 53, 20, 20, MUTED) + label(13200, 267, 35, 680, 56, 23, MUTED)
     body += header_clock(right=1832, y=39, profile=False)
     body += label("[B]$LOCALIZE[31759][/B]", 160, 268, 1600, 87, 45, WHITE, "center")
@@ -89,7 +89,7 @@ def accounts(folder):
 def settings_frame(title, *, system_info=False):
     body = img("colors/white.png", 0, 0, 1920, 1080, "CB1Bottom")
     body += img("sheet-wash", 0, 0, 1920, 1080, "CB1Top")
-    body += img("libreelec-white" if system_info else "kodi-white", 116, 43, 128 if system_info else 117, 34, aspect="keep")
+    body += img("libreelec-white" if system_info else variant.BRAND, 116, 43, 128 if system_info else 117, 34, aspect="keep")
     body += img("ChevronRight", 258, 51, 18, 18, MUTED) + label("$LOCALIZE[5] Kodi", 293, 30, 196, 60, 21, MUTED)
     if title:
         body += img("ChevronRight", 487, 51, 18, 18, MUTED)
@@ -266,7 +266,7 @@ def drawer():
     backdrop = img("$INFO[Window(Home).Property(Abyss.DrawerArt)]", 0, 0, 1920, 1080)
     backdrop += img("colors/white.png", 0, 0, "100%", "100%", "7A030809")
     body = glass(46, 84, 552, 588, flip=True)
-    body += img("kodi-white", 88, 114, 130, 36, "F0FFFFFF", aspect="keep")
+    body += img(variant.BRAND, 88, 114, 130, 36, "F0FFFFFF", aspect="keep")
     body += btn(31, "", 528, 110, 44, 44, "Back", nav(33, 32, 38, 33), icon="X", color=MUTED)
     body += divider(72, 259, 500) + divider(72, 493, 500)
     for i, (name, icon, target) in enumerate([(31725, "Power", "shutdownmenu"), (5, "Settings", "playersettings"),
@@ -400,7 +400,7 @@ def row_demo(scroll):
         # row pulse reveals it again without a blank frame or a second timer.
         transition = demo_motion("fade", 0, 100, step=line-1) if line else ""
         backdrop += img(f"abyss/films/{row[0]}.png", 0, 0, 704, 396, extra=transition)
-    logo = img("kodi-white", 35, 162, 154, 44, aspect="keep")
+    logo = img(variant.BRAND, 35, 162, 154, 44, aspect="keep")
     logo += img("colors/white.png", 35, 219, 185, 5, "BCFFFFFF")
     logo += img("colors/white.png", 35, 231, 120, 4, "67FFFFFF")
     if scroll:
@@ -530,10 +530,11 @@ def power_dialog(content):
     shade = img("colors/white.png", 0, 0, "100%", "100%", "AD030809", direct)
     surface = ""
     offsets = ""
+    row_height = 78 if variant.POWER_CHOICES else 68
     for n in range(1, 13):
         test = (f"Integer.IsEqual(Container(9000).NumItems,{n})" if n < 12 else
                 "Integer.IsGreater(Container(9000).NumItems,11)")
-        height = 118 + 68*n
+        height = 118 + min(n,816//row_height)*row_height
         surface += glass(0, 0, 552, height, test, flip=True)
         offsets += (f'<animation effect="slide" end="638,{(1080-height)//2-84}" time="0" '
                     f'condition="{direct} + {test}">Conditional</animation>')
@@ -545,12 +546,17 @@ def power_dialog(content):
     for focus in (False, True):
         kind = "focusedlayout" if focus else "itemlayout"
         colour = "CB1FocusText" if focus else "CB1Text"
-        line = img("corner", 0, 2, 500, 64, "CB1Focus", "Control.HasFocus(9000)", border=12) if focus else ""
-        line += img("$INFO[ListItem.Icon]", 18, 21, 26, 26, colour if focus else "CB1Muted")
-        line += label("$INFO[ListItem.Label]", 60, 0, 420, 68, 21, colour,
-                      extra="<scroll>true</scroll>" if focus else "")
-        rows += f'<{kind} width="500" height="68">{line}</{kind}>'
-    listing = control("list", 26, 98, 500, 816, rows + ET.tostring(content, encoding="unicode"), 9000)
+        line = img("corner", 0, 2, 500, row_height-4, "CB1Focus", "Control.HasFocus(9000)", border=12) if focus else ""
+        line += img("$INFO[ListItem.Icon]", 18, (row_height-26)//2, 26, 26, colour if focus else "CB1Muted")
+        extra = "<scroll>true</scroll>" if focus else ""
+        line += label("$INFO[ListItem.Label]", 60, 0, 420, row_height, 21, colour,
+                      "left", "String.IsEmpty(ListItem.Label2)", extra=extra)
+        if variant.POWER_CHOICES:
+            detail = "!String.IsEmpty(ListItem.Label2)"
+            line += label("$INFO[ListItem.Label]", 60, 4, 420, 37, 21, colour, "left", detail, extra=extra)
+            line += label("$INFO[ListItem.Label2]", 60, 39, 420, 29, 16, "CB1Muted", "left", detail, extra=extra)
+        rows += f'<{kind} width="500" height="{row_height}">{line}</{kind}>'
+    listing = control("list", 26, 98, 500, min(12, 816//row_height)*row_height, rows + ET.tostring(content, encoding="unicode"), 9000)
     transition = ('<animation effect="fade" time="90">WindowOpen</animation>'
                   '<animation effect="fade" time="70">WindowClose</animation>')
     return window(9000, shade + group(offsets + surface + header + listing, x=46, y=84, w=552, h=934),
@@ -573,6 +579,8 @@ def commands(base, name, search):
         command = item.findall("onclick")[-1].text
         ET.SubElement(item, "icon").text = "abyss/" + ("Search" if search else icons.get(command, "Power")) + ".png"
     if not search:
+        if variant.POWER_CHOICES:
+            variant.power_choices(content)
         return power_dialog(content)
 
     # The platform determines how many actions exist. Limit only the viewport.

@@ -72,7 +72,7 @@ def cycle(effect, start, end, step=0, *, playback=False, center=""):
 def art(scene, x, y, w, h, large=False, extra=""):
     texture = scene if scene.startswith("$") else f"abyss/films/{scene}.png"
     return img(
-        texture, x, y, w, h, mask="ed-sample" if large else "demo-mask", aspect="scale", extra=extra
+        texture, x, y, w, h, mask="ed-sample" if large else f"demo-mask-{w}x{h}" if h>w else "demo-mask", aspect="scale", extra=extra
     ).replace('align="left"', 'align="center"')
 
 
@@ -87,7 +87,7 @@ def backdrop():
         )
     result += img("row-veil", 0, 0, 712, 401, mask="ed-sample")
     result += img("ed-r18", 0, 0, 712, 401, "D505101E", is_value("dark"), border=18)
-    logo = img("kodi-white", 35, 155, 126, 36, aspect="keep")
+    logo = img(variant.BRAND, 35, 155, 126, 36, aspect="keep")
     for j, width in enumerate((158, 95)):
         logo += img("ed-r2", 36, 206 + j * 11, width, 4, "90FFFFFF", border=2)
     result += group(
@@ -196,7 +196,7 @@ def rails(count, scroll):
     for i in range(3):
         layer = img("ed-r2", 0, 0, (74, 105, 94)[i], 5, "D7FFFFFF", border=2)
         layer += group(cards(count, i, h, progress=i == 0), y=20, w=634, h=h)
-        ring = img("demo-ring", -4, 16, width + 8, h + 8)
+        ring = img(f"demo-ring-{width}x{h}" if portrait else "demo-ring", -4, 16, width + 8, h + 8)
         if i:
             layer += cycle("fade", 0, 100, i - 1) + cycle("slide", "0,12", "0,0", i - 1)
         if scroll and i < 2:
@@ -243,7 +243,7 @@ def library(as_list):
             x, y = 35 + (i % 6) * 107, 101 + (i // 6) * 136
             tile = art(ROWS[i // 6][i % 6], 0, 0, 99, 128)
             if not i:
-                tile += img("demo-ring", -4, -4, 107, 136)
+                tile += img("demo-ring-99x128", -4, -4, 107, 136)
             body += group(appear(i * 13) + tile, x=x, y=y, w=99, h=128)
     return body
 
@@ -262,7 +262,7 @@ def theme_sample(title, c):
             '<effect type="slide" start="0,0" end="0,0" time="3980"/></animation>'
         )
 
-    card = img("ed-r18", 0, 0, 480, 276, c["Edge"], border=18)
+    card = img("ed-r18", 0, 0, 480, 276, c["Edge"], "!" + is_value("borders", 0), border=18)
     card += img("ed-r18", 1, 1, 478, 274, c["Bottom"], border=18)
     card += img("sheet-wash", 1, 1, 478, 274, c["Top"], mask="tile")
     card += img("Palette", 26, 22, 24, 24, c["Accent"])
