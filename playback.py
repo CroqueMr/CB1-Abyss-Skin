@@ -2,6 +2,7 @@
 """Skin the music OSD using Kodi's native controls."""
 from xml.etree import ElementTree as ET
 
+import variant
 from layout import GREEN, WHITE, btn, control, group, header_clock, img, label, nav, tab_type, tag, window
 
 
@@ -11,7 +12,7 @@ def music(xml):
     canvas = img("colors/white.png", 0, 0, 1920, 1080, "CB1Bottom")
     canvas += img("sheet-wash", 0, 0, 1920, 1080, "CB1Top")
     canvas += img("disc-light", 0, 0, 1920, 1080, "91FFFFFF")
-    canvas += img("kodi-white", 94, 70, 126, 36, aspect="keep")
+    canvas += img(variant.BRAND, 94, 70, 142, 36, aspect="keep")
     canvas += img("ChevronRight", 250, 79, 19, 19, "CB1Muted")
     canvas += label(2, 294, 58, 1100, 60, 25)
     canvas += header_clock(right=1820, y=64)
