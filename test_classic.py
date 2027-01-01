@@ -23,6 +23,31 @@ class Classic(unittest.TestCase):
         cls.xml = "\n".join(f.read_text(encoding="utf-8") for f in cls.skin.rglob("*.xml"))
         cls.scripts = "\n".join(f.read_text(encoding="utf-8") for f in cls.skin.glob("*.py"))
 
+    def test_music_seek_knobs_share_the_track_centre(self):
+        xml = self.skin / "xml"
+        bar = ET.parse(xml / "Includes.xml").find(".//include[@name='AbyssRecord']//control[@type='progress']")
+        group = ET.parse(xml / "MusicOSD.xml").find(".//control[@type='slider']/..")
+        seek = [c for c in group.findall("control[@type='slider']") if c.findtext("action") == "seek"]
+        self.assertEqual(len(seek), 2)
+        origin = 1080 - int(group.findtext("bottom")) - int(group.findtext("height"))
+        for slider in seek:
+            self.assertEqual(slider.findtext("texturesliderbar"), slider.findtext("textureslidernib"))
+            self.assertEqual(slider.find("texturesliderbar").get("colordiffuse"), "00FFFFFF")
+            self.assertEqual(origin + int(slider.findtext("top")) + int(slider.findtext("height")) / 2,
+                             int(bar.findtext("top")) + int(bar.findtext("height")) / 2)
+            for axis in ("left", "width"):
+                self.assertEqual(slider.findtext(axis), bar.findtext(axis))
+
+    def test_illustrated_home_keeps_kodi_logo_independent_of_build_brand(self):
+        from unittest.mock import patch
+        import layout_preview
+        import preferences
+
+        with patch.object(variant, "BRAND", "libreelec-cb1-white"):
+            for preview in (layout_preview.backdrop(), preferences.row_demo(True), preferences.row_demo(False)):
+                self.assertIn("kodi-white.png", preview)
+                self.assertNotIn("libreelec-cb1-white.png", preview)
+
     def test_home_restores_the_launch_tab_and_animates_only_real_steps(self):
         home = ET.parse(self.skin / "xml/Home.xml")
         self.assertEqual(home.findtext("defaultcontrol[@always='false']"), "510")

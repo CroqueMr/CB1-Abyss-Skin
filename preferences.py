@@ -401,7 +401,7 @@ def row_demo(scroll):
         # row pulse reveals it again without a blank frame or a second timer.
         transition = demo_motion("fade", 0, 100, step=line-1) if line else ""
         backdrop += img(f"abyss/films/{row[0]}.png", 0, 0, 704, 396, extra=transition)
-    logo = img(variant.BRAND, 35, 162, 154, 44, aspect="keep")
+    logo = img("kodi-white", 35, 162, 154, 44, aspect="keep")
     logo += img("colors/white.png", 35, 219, 185, 5, "BCFFFFFF")
     logo += img("colors/white.png", 35, 231, 120, 4, "67FFFFFF")
     if scroll:

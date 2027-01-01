@@ -87,7 +87,7 @@ def backdrop():
         )
     result += img("row-veil", 0, 0, 712, 401, mask="ed-sample")
     result += img("ed-r18", 0, 0, 712, 401, "D505101E", is_value("dark"), border=18)
-    logo = img(variant.BRAND, 35, 155, 126, 36, aspect="keep")
+    logo = img("kodi-white", 35, 155, 126, 36, aspect="keep")
     for j, width in enumerate((158, 95)):
         logo += img("ed-r2", 36, 206 + j * 11, width, 4, "90FFFFFF", border=2)
     result += group(

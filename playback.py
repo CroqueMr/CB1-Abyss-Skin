@@ -32,7 +32,8 @@ def music(xml):
     canvas += label("[B]$INFO[MusicPlayer.Title][/B]", 892, 310, 888, 98, 55, extra="<scroll>true</scroll>")
     canvas += label("$INFO[MusicPlayer.Artist]", 892, 416, 888, 69, 34)
     canvas += label("$INFO[MusicPlayer.Album]$INFO[MusicPlayer.Year,    ·    ]", 892, 480, 888, 62, 25, "CB1Muted")
-    canvas += control("progress", 897, 591, 882, 6, '<texturebg colordiffuse="44FFFFFF">colors/white.png</texturebg>'
+    track_left, track_y, track_width, track_height = 897, 591, 882, 6
+    canvas += control("progress", track_left, track_y, track_width, track_height, '<texturebg colordiffuse="44FFFFFF">colors/white.png</texturebg>'
                       '<midtexture colordiffuse="CB1Track">colors/white.png</midtexture>'
                       '<lefttexture/><righttexture/><overlaytexture/><info>Player.Progress</info>')
     canvas += label("$INFO[Player.Time]", 897, 603, 250, 48, 21)
@@ -92,14 +93,21 @@ def music(xml):
     place(bar.find("control[@id='202']"), "right", 126)
     place(bar.find("control[@id='202']"), "width", 456)
     ET.SubElement(bar.find("control[@type='label']"), "visible").text = "MusicPlayer.Content(LiveTV)"
-    for slider in osd.findall(".//control[@type='slider']"):
-        if slider.findtext("action") == "seek":
-            for key, value in (("top","-379"), ("left","897"), ("width","882")):
-                slider.find(key).text = value
+    # The progress bar is in the full-screen window. The thumb lives in
+    # a bottom-anchored OSD group and Kodi scales it by the bar texture.
+    seek_group = osd.find(".//control[@type='slider'][action='seek']/..")
+    origin = 1080 - int(seek_group.findtext("bottom")) - int(seek_group.findtext("height"))
+    for slider in seek_group.findall("control[@type='slider'][action='seek']"):
+        if "!Control.HasFocus(87)" in slider.findtext("visible"):
+            slider.find("height").text = "16"
             nib = slider.find("textureslidernib")
-            if "!Control.HasFocus(87)" in slider.findtext("visible"):
-                nib.text = "abyss/nub.png"
-                nib.set("colordiffuse","CB1Track")
+            nib.text = "abyss/nub.png"
+            nib.set("colordiffuse", "CB1Track")
+            slider.find("texturesliderbar").text = nib.text
+        height = int(slider.findtext("height"))
+        slider.find("top").text = str(track_y + (track_height - height) // 2 - origin)
+        slider.find("left").text = str(track_left)
+        slider.find("width").text = str(track_width)
     osd.write(music_osd, encoding="utf-8", xml_declaration=True)
     doc.write(includes, encoding="utf-8", xml_declaration=True)
     seek = xml / "DialogSeekBar.xml"
