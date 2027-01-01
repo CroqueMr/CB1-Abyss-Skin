@@ -156,7 +156,9 @@ def editor_variables():
     import variant
 
     surfaces = "".join(
-        f'<value condition="{variant.palette_active(name)}">abyss/ed-{name}.png</value>'
+        (f'<value condition="{variant.palette_active(name)} + ![{variant.EDGE_VISIBLE}]">abyss/ed-flat-{name}.png</value>'
+         if variant.EDGE_VISIBLE else "")
+        + f'<value condition="{variant.palette_active(name)}">abyss/ed-{name}.png</value>'
         for name in NAMES
     )
     result = f'<variable name="EditorSurface">{surfaces}</variable>'

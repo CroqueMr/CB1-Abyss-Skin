@@ -62,7 +62,8 @@ def glass(x, y, w, h, test="", *, flip=False):
 
 def rail_edge(x, height):
     # This line is painted over the gradient, including at the screen edges.
-    return img("colors/white.png", x, 0, 1, height, "1DA0C1EB")
+    import variant
+    return img("colors/white.png", x, 0, 1, height, "1DA0C1EB", variant.EDGE_VISIBLE)
 
 
 def label(text, x, y, w, h, size=21, color=WHITE, align="left", test="", extra="", shadow="00000000"):
