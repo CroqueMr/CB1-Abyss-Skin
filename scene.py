@@ -18,7 +18,7 @@ SHOW = "String.IsEqual(ListItem.DBType,tvshow) + !String.IsEmpty(ListItem.DBID)"
 LIBRARY_SEASON = f"{SEASON} + Integer.IsGreater(ListItem.TvShowDBID,0)"
 SERIES = f"[[{SHOW}] | [{LIBRARY_SEASON}]]"
 PREVIEW = ("String.IsEqual(Window.Property(Abyss.Preview),episode) + Control.IsVisible(5104) + "
-           "String.IsEqual(Window.Property(Abyss.PreviewSeason),Container(5104).ListItem.Season)")
+           f"[[{LIBRARY_SEASON}] | String.IsEqual(Window.Property(Abyss.PreviewSeason),Container(5104).ListItem.Season)]")
 COMPACT = SET
 DEEP = "String.IsEqual(Window(Home).Property(Abyss.Expanded),1)"
 TRAVEL = "!Skin.HasSetting(Abyss.Reduce)"
@@ -366,6 +366,8 @@ def variables():
             f'<value condition="{SEASON}">$INFO[ListItem.TvShowDBID]</value>'
             '<value>$INFO[ListItem.DBID]</value></variable>'
             '<variable name="AbyssSeasonKey">'
+            # All seasons exposes a blank label, unlike Specials (season zero).
+            f'<value condition="{SEASON} + String.IsEmpty(ListItem.Season)">-1</value>'
             f'<value condition="{SEASON}">$INFO[ListItem.Season]</value>'
             f'<value condition="{SHOW}">$INFO[Container(5106).ListItem.Season]</value>'
             '</variable>')

@@ -6,7 +6,8 @@ from layout import MUTED, btn, control, group, img, label, motion, nav, tag, vis
 from scene import BUTTON_INK, LIBRARY_SEASON, PAPER, PREVIEW, SHOW, TRAVEL, disc, lens
 
 ITEM = "Container(5104).ListItem"
-AVAILABLE = (f"Integer.IsGreater({ITEM}.DBID,0) + !Container(5104).IsUpdating + "
+AVAILABLE = (f"String.IsEqual({ITEM}.DBType,episode) + Integer.IsGreater({ITEM}.DBID,0) + "
+             "!Container(5104).IsUpdating + "
              f"[[{LIBRARY_SEASON}] | String.IsEqual(Container(5106).ListItem.Season,{ITEM}.Season)]")
 DOWN = (f'<ondown condition="{SHOW}">5106</ondown>'
         f'<ondown condition="{LIBRARY_SEASON}">5104</ondown>')

@@ -529,15 +529,18 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                     if output:
                         home.setProperty("Abyss.DetailGlass", str(output))
                         detail = False
-                if xbmc.getInfoLabel("ListItem.DBType") == "tvshow":
-                    show = xbmc.getInfoLabel("ListItem.DBID")
+                kind = xbmc.getInfoLabel("ListItem.DBType")
+                if kind in ("tvshow", "season"):
+                    key = "ListItem.TVShowDBID" if kind == "season" else "ListItem.DBID"
+                    show = xbmc.getInfoLabel(key)
+                    direct = xbmc.getInfoLabel("ListItem.Season") if kind == "season" else None
                     if show.isdigit():
                         from series import Cursor
-                        if cursor is None or cursor.show != show:
-                            cursor = Cursor(show)
+                        if cursor is None or (cursor.show, cursor.direct) != (show, direct):
+                            cursor = Cursor(show, direct)
                         # The dialog may close during the library query.
                         if (xbmcgui.getCurrentWindowDialogId() == VIDEO_INFO and
-                                xbmc.getInfoLabel("ListItem.DBID") == show):
+                                xbmc.getInfoLabel(key) == show):
                             cursor.update(xbmcgui.Window(VIDEO_INFO))
                 if xbmc.getInfoLabel("Window(movieinformation).Property(Abyss.Preview)") == "episode":
                     episode = xbmc.getInfoLabel("Container(5104).ListItem.DBID")

@@ -233,9 +233,9 @@ def details(toggle):
     window = xbmcgui.Window(xbmcgui.getCurrentWindowDialogId())
     kind = xbmc.getInfoLabel("ListItem.DBType")
     path = xbmc.getInfoLabel("ListItem.FileNameAndPath")
-    show = kind == "tvshow"
+    show = kind in ("tvshow", "season")
     if show:
-        series = xbmc.getInfoLabel("ListItem.DBID")
+        series = xbmc.getInfoLabel("ListItem.TVShowDBID" if kind == "season" else "ListItem.DBID")
         if not series.isdigit():
             return
         path = f"videodb://tvshows/titles/{series}/"

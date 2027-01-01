@@ -73,13 +73,41 @@ class Series(unittest.TestCase):
         self.assertNotIn("Container(5104)", scene.jacket(False))
         self.assertIn("Abyss.PreviewSeason", scene.PREVIEW)
 
+    def test_native_all_seasons_uses_episodes_and_preserves_specials(self):
+        tree = ET.fromstring("<vars>" + scene.variables() + "</vars>")
+        cases = tree.find("variable[@name='AbyssSeasonKey']").findall("value")
+        self.assertIn("String.IsEmpty(ListItem.Season)", cases[0].get("condition"))
+        self.assertEqual("-1", cases[0].text)
+        self.assertEqual("$INFO[ListItem.Season]", cases[1].text)
+        self.assertIn("ListItem.DBType,episode", series_view.AVAILABLE)
+        rpc = Mock(return_value={"episodes": [row(3, 0, 1), row(91, 2, 1, position=25)]})
+        kodi, win = Mock(), Mock()
+        labels = {"Container(5104).ListItem.DBType": "season", "Container(5104).ListItem.DBID": "3",
+                  "Container(5104).ListItemAbsolute(0).DBID": "3",
+                  "Container(5104).ListItemAbsolute(1).DBID": "91", "Container(5104).NumItems": "2"}
+        kodi.getInfoLabel.side_effect = labels.get
+        kodi.getCondVisibility.side_effect = lambda value: value == "Control.HasFocus(5300)"
+        with patch.dict(sys.modules, xbmc=kodi, sheets_runtime=Mock(rpc=rpc), xbmcgui=Mock()):
+            cursor = series.Cursor("8", "")
+            cursor.update(win)
+            win.getControl.assert_not_called()
+            series.command("seriesplay", "3")
+            rpc.assert_called_once()
+            labels["Container(5104).ListItem.DBType"] = "episode"
+            cursor.update(win)
+            win.getControl.return_value.selectItem.assert_called_once_with(1)
+            win.reset_mock()
+            series.Cursor("8", "0").update(win)
+            win.getControl.return_value.selectItem.assert_called_once_with(0)
+
     def test_no_playback_on_cancel_or_replaced_item(self):
         episode = dict(row(42, 1, 3, position=48), title="Three")
         rpc = Mock(return_value={"episodedetails": episode})
         kodi, gui = Mock(), Mock()
         kodi.getLocalizedString.side_effect = str
         kodi.getCondVisibility.side_effect = lambda value: value == "Window.IsActive(movieinformation)"
-        kodi.getInfoLabel.return_value = "42"
+        labels = {"Container(5104).ListItem.DBType": "episode", "Container(5104).ListItem.DBID": "42"}
+        kodi.getInfoLabel.side_effect = labels.get
         with patch.dict(sys.modules, xbmc=kodi, xbmcgui=gui, sheets_runtime=Mock(rpc=rpc)):
             series.command("seriesplay", "43")
             rpc.assert_not_called()
@@ -89,7 +117,7 @@ class Series(unittest.TestCase):
             self.assertEqual(rpc.call_count, 1)
 
             def leave(*args):
-                kodi.getInfoLabel.return_value = "43"
+                labels["Container(5104).ListItem.DBID"] = "43"
                 return 0
 
             gui.Dialog.return_value.select.side_effect = leave
