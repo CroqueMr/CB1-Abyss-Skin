@@ -488,7 +488,7 @@ def style(root):
 
 
 def shelf_header():
-    head = library.backdrop() + img(variant.BRAND, 116, 43, 117, 34, aspect="keep")
+    head = library.backdrop() + img("kodi-white", 116, 43, 117, 34, aspect="keep")
     head += img("ChevronRight", 262, 50, 20, 20, "CB1Muted")
     for test, title in (("pictures", 1213), ("videoplaylist", 31065), ("musicplaylist", 31066), ("music", 2), ("favouritesbrowser", 1036)):
         head += label(title, 309, 30, 1200, 60, 25, "CB1Text", test=f"Window.IsActive({test})")
