@@ -2,7 +2,7 @@
 from xml.etree import ElementTree as ET
 
 from layout import (MUTED, WHITE, btn, control, divider, glass, group, header_clock, img,
-                    label, loc, motion, nav, panel, rail_edge, tab_type, tag, visible, window)
+                    label, loc, motion, nav, panel, tab_type, tag, visible, window)
 import variant
 import palettes
 from cinema import SCROLL_SETTING, PROVIDERS, TABS, provider_actions
@@ -331,7 +331,8 @@ def skin(dialog=False):
     body = img("colors/white.png", 0, 0, 1920, 1080, "CB1Base")
     body += img("colors/white.png", 0, 0, 669, 1080, "CB1Bottom")
     body += img("sheet-wash", 0, 0, 669, 1080, "CB1Top", flipx=True)
-    body += rail_edge(668, 1080)
+    # This separates two columns of the same window, even with window rims off.
+    body += img("colors/white.png", 668, 0, 1, 1080, "1DA0C1EB")
     body += btn(21, "", 68, 51, 56, 66, "Back", nav(0, 22, 26, 22), icon="ArrowLeft")
     body += label("[B]$LOCALIZE[31705][/B]", 123, 48, 510, 72, 34)
     body += divider(67, 146, 553) + divider(67, 929, 553)
