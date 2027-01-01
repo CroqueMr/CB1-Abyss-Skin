@@ -32,12 +32,13 @@ def locate(cid, field, target):
 
 
 class Cursor:
-    def __init__(self, show):
+    def __init__(self, show, direct=None):
         from sheets_runtime import rpc
 
         rows = rpc("VideoLibrary.GetEpisodes", tvshowid=int(show),
                    properties=["season", "episode", "playcount", "resume", "lastplayed"])
         self.show = show
+        self.direct = direct
         self.initial, self.saved = suggestions(rows.get("episodes", []))
         self.season = ""
         self.last = None
@@ -46,6 +47,17 @@ class Cursor:
         import xbmc
 
         label = xbmc.getInfoLabel
+        # A native season folder only has the episode rail. The virtual
+        # All seasons folder starts at the same resume as the show itself.
+        if self.direct is not None:
+            if self.initial and label("Container(5104).ListItem.DBType") == "episode":
+                if xbmc.getCondVisibility("Container(5104).IsUpdating"):
+                    return
+                target = self.saved.get(self.direct or self.initial)
+                self.initial = ""
+                if target and xbmc.getCondVisibility("Control.HasFocus(5300)"):
+                    win.getControl(5104).selectItem(locate(5104, "DBID", target))
+            return
         season = label("Container(5106).ListItem.Season")
         item = label("Container(5104).ListItem.DBID")
         if not season or self.last == (season, item):
@@ -83,6 +95,8 @@ def command(action, episode):
 
     def current():
         label = xbmc.getInfoLabel
+        if label("Container(5104).ListItem.DBType") != "episode":
+            return False
         if (label("ListItem.DBType") == "tvshow" and
                 label("Container(5106).ListItem.Season") != label("Container(5104).ListItem.Season")):
             return False
