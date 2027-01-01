@@ -178,7 +178,15 @@ def build(base, dest):
     editor_defs, editor_use = customise.editor_fonts()
     defs_font += editor_defs
     use_fonts += editor_use
-    font.write_text(font.read_text(encoding="utf-8").replace("</fontset>", use_fonts + "</fontset>"), encoding="utf-8")
+    # Explicit Arial also covers mixed-language titles in a Latin interface.
+    tree = ET.parse(font, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
+    for group in tree.findall("fontset"):
+        if group.get("id") == "Arial":
+            for face in ("AbyssCJKFonts", "EditorCJK"):
+                ET.SubElement(group, "include").text = face
+        else:
+            group.extend(ET.fromstring(f"<includes>{use_fonts}</includes>"))
+    tree.write(font, encoding="utf-8", xml_declaration=True)
     for lang in ("en_gb", "fr_fr", "fr_ca", *ROW_STRINGS):
         po = dest / "language" / ("resource.language." + lang) / "strings.po"
         if not po.exists():
