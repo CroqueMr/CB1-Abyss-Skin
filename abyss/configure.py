@@ -31,6 +31,10 @@ def setflag(key, value):
 
 
 BORDER_LABELS = {0: 106, 2: 107, 1: 44376}
+APP_NAMES = {"kodi": "Kodi", "studio": "CB1 Studio", "media": "Movie / Music"}
+APP_KEYS = {scope + field: "cb1." + scope + setting
+            for scope in ("studio", "media")
+            for field, setting in (("Palette", "palette"), ("Borders", "windowborders"))}
 
 
 def sound(key, fallback):
@@ -91,6 +95,7 @@ def options(read):
         "audio": sound("audiooutput.guisoundmode", 0),
         "palette": current_theme(),
         "borders": sound("cb1.windowborders", None),
+        **{key: sound(setting, -1) for key, setting in APP_KEYS.items()},
         "pack": sound("lookandfeel.soundskin", ""),
     }
 
@@ -263,6 +268,7 @@ class Editor(xbmcgui.WindowXMLDialog):
             self.setProperty("welcome", "1")
         self.page = CHAPTERS[0]
         self.section = "Home"
+        self.appearance = "kodi"
         self.positions = [0] * len(CHAPTERS)
         self.choice = None
         self.column = 0
@@ -309,13 +315,19 @@ class Editor(xbmcgui.WindowXMLDialog):
         elif self.page == 3:
             palette = d["palette"]
             yield ("palette", get(31751), "Palette", "Slate" if palette == "Vert" else palette)
-            if d["borders"] in BORDER_LABELS:
-                yield ("borders", get(44374), "Monitor", get(BORDER_LABELS[d["borders"]]))
             yield ("name", get(31815), "Users", "", "", d["name"])
             yield ("audio", get(31861), "AudioWaveform", get(31862 if d["audio"] == 1 else SOUNDS[d["audio"]]))
             if xbmc.getCondVisibility("System.HasAddon(resource.uisounds.ink)"):
                 yield ("pack", get(31816), "AudioWaveform", PACKS.get(d["pack"], d["pack"]))
         else:
+            if d["borders"] in BORDER_LABELS:
+                app = self.appearance
+                local = app == "kodi"
+                colour = d["palette"] if local else THEMES.get(d[app + "Palette"], get(44384))
+                edge = d["borders"] if local else d[app + "Borders"]
+                yield ("target", get(44383), "Monitor", APP_NAMES[app])
+                yield ("appTheme", get(44385), "Palette", colour)
+                yield ("appBorders", get(44374), "LayoutGrid", get(BORDER_LABELS.get(edge,44384)))
             yield ("weeks", get(31818), "Clock3", label_age(d["weeks"], get))
             yield ("background", get(31817), "Monitor", "", "", d["background"])
             if not self.welcome:
@@ -462,7 +474,21 @@ class Editor(xbmcgui.WindowXMLDialog):
             mode = "6"
         self.put("column", self.column)
         self.put("palette", palette)
-        self.put("borders", key if self.choice and src == "borders" else d.get("borders"))
+        if src in ("target", "appTheme", "appBorders"):
+            mode = "paint"
+            app = key if src == "target" and self.choice and key in APP_NAMES else self.appearance
+            tint = d.get(app + "Palette", -1)
+            edge = d.get(app + "Borders", -1)
+            if self.choice and key != "back":
+                if src == "appTheme":
+                    tint = key
+                if src == "appBorders":
+                    edge = key
+            palette = THEMES.get(tint, d["palette"])
+            self.put("palette", palette)
+            self.put("borders", edge if edge != -1 else d["borders"])
+        else:
+            self.put("borders", d["borders"])
         self.put("library", self.names[p])
         if self.properties.get("preview") != mode:
             self.put("tour", 0)
@@ -517,8 +543,8 @@ class Editor(xbmcgui.WindowXMLDialog):
             status = f"{len(enabled)} / {len(catalog)}"
         elif src == "palette":
             status = palette
-        elif src == "borders":
-            status = get(BORDER_LABELS[key if self.choice else d["borders"]])
+        elif src in ("target", "appTheme", "appBorders"):
+            status = APP_NAMES[app]
         elif src == "background":
             status = get(31864 if d["background"] else 31865)
         elif src == "weeks":
@@ -552,7 +578,7 @@ class Editor(xbmcgui.WindowXMLDialog):
             hint = 67
         heading = self.pending_title if self.choice else title
         self.put("summary", heading)
-        self.put("hint", get(44375 if src == "borders" else 31800 + hint))
+        self.put("hint", get(44375 if src == "appBorders" else 44387 if src in ("target", "appTheme") else 31800 + hint))
         self.put("status", "" if status == heading else status)
         movable = self.page in (1, 2) and key not in ("scope", "empty") and not self.choice
         locked = movable and self.page == 1 and pos == 0
@@ -583,7 +609,17 @@ class Editor(xbmcgui.WindowXMLDialog):
 
     def accept(self, value):
         k, d = self.origin, self.data
-        if k in ("main", "home"):
+        if k == "target":
+            self.appearance = value
+        elif k in ("appTheme", "appBorders"):
+            if self.appearance == "kodi":
+                if k == "appTheme":
+                    d["palette"] = THEMES[value]
+                else:
+                    d["borders"] = value
+            else:
+                d[self.appearance + ("Palette" if k == "appTheme" else "Borders")] = value
+        elif k in ("main", "home"):
             d["main"] = value
             d["tabs"] = pages_of(d["tabs"], value)
             if k == "home":
@@ -652,8 +688,17 @@ class Editor(xbmcgui.WindowXMLDialog):
             if k == "Resume":
                 choices.insert(0, ("toggle", get(31847)))
             self.pick(k, title, choices, d["weeks"])
-        elif k == "borders":
-            self.pick(k, title, [(mode, get(text)) for mode, text in BORDER_LABELS.items()], d[k])
+        elif k == "target":
+            self.pick(k, title, APP_NAMES.items(), self.appearance)
+        elif k in ("appTheme", "appBorders"):
+            colour = k == "appTheme"
+            choices = list(THEMES.items()) if colour else [(v, get(text)) for v, text in BORDER_LABELS.items()]
+            if self.appearance == "kodi":
+                selected = next((v for v, label in THEMES.items() if label == d["palette"]), 1) if colour else d["borders"]
+            else:
+                choices.insert(0, (-1, get(44384)))
+                selected = d[self.appearance + ("Palette" if colour else "Borders")]
+            self.pick(k, title, choices, selected)
         elif k == "palette":
             self.pick(k, title, [(name, name) for name in THEMES.values()], d[k])
         elif k in ("background", "name"):
@@ -776,6 +821,9 @@ def open_editor(read, save, store, root, *, welcome=False):
             # Both Kodi colour settings trigger a full reload on their own.
             if not palette_changed:
                 xbmc.executebuiltin("ReloadSkin()", True)
+    for key, setting_id in APP_KEYS.items():
+        if d[key] != old[key]:
+            rpc("Settings.SetSettingValue", setting=setting_id, value=d[key])
     if d["borders"] != old["borders"]:
         rpc("Settings.SetSettingValue", setting="cb1.windowborders", value=d["borders"])
     if palette_changed:
@@ -784,6 +832,10 @@ def open_editor(read, save, store, root, *, welcome=False):
 
 
 def reset(store):
+    if sound("cb1.windowborders", None) is not None:
+        for app_id in APP_KEYS.values():
+            rpc("Settings.SetSettingValue", setting=app_id, value=-1)
+        rpc("Settings.SetSettingValue", setting="cb1.windowborders", value=0)
     for p in PAGES:
         for key in ("Artwork", "View"):
             store(setting(p, key), "")
