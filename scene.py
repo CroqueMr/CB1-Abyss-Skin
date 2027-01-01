@@ -15,15 +15,11 @@ MOVIE = "String.IsEqual(ListItem.DBType,movie)"
 EPISODE = "String.IsEqual(ListItem.DBType,episode)"
 SEASON = "String.IsEqual(ListItem.DBType,season)"
 SHOW = "String.IsEqual(ListItem.DBType,tvshow) + !String.IsEmpty(ListItem.DBID)"
-PICKED = f"[{SHOW}] + !String.IsEmpty(Window.Property(Abyss.Season))"
 LIBRARY_SEASON = f"{SEASON} + Integer.IsGreater(ListItem.TvShowDBID,0)"
-SEASONS_OPEN = f"[{SHOW}] + !String.IsEqual(Window.Property(Abyss.Tab),episodes)"
-EPISODES_OPEN = f"[{SHOW} + String.IsEqual(Window.Property(Abyss.Tab),episodes)] | [{LIBRARY_SEASON}]"
+SERIES = f"[[{SHOW}] | [{LIBRARY_SEASON}]]"
 PREVIEW = ("String.IsEqual(Window.Property(Abyss.Preview),episode) + Control.IsVisible(5104) + "
-           "Integer.IsGreater(Container(5104).NumItems,0)")
-SEASON_PREVIEW = f"[{SEASONS_OPEN}] + String.IsEqual(Window.Property(Abyss.Preview),season)"
-COMPACT = f"[{SHOW}] | [{LIBRARY_SEASON}] | {SET}"
-NO_BROWSE = f"[[{LIBRARY_SEASON}] | String.IsEqual(Window.Property(Abyss.Preview),season)] + ![{PREVIEW}]"
+           "String.IsEqual(Window.Property(Abyss.PreviewSeason),Container(5104).ListItem.Season)")
+COMPACT = SET
 DEEP = "String.IsEqual(Window(Home).Property(Abyss.Expanded),1)"
 TRAVEL = "!Skin.HasSetting(Abyss.Reduce)"
 X, Y, W, H = 100, 164, 304, 456
@@ -75,39 +71,13 @@ def backdrop():
     shade += img("colors/white.png", 0, 844, 1920, 236, BLACK)
     shade += img("colors/white.png", 0, 0, 1920, 1080, "43010711")
     match = travel("zoom", SCROLL_ZOOM, 100, f"{HOME} + {DEEP}", center="0,1080")
-    return group(fade(128, 0, 132, 33) + group(match + bg) + shade)
-
-
-RAIL_X, RAIL_Y, INSET = 94, 800, 8
-
-
-def rail_geometry(seasons):
-    # width, height, pitch, visible slots
-    return (102, 153, 158, 7) if seasons else (262, 147, 282, 6)
-
-
-def lift(seasons):
-    width, height, step, count = rail_geometry(seasons)
-    # Season art lives inside the series jacket. Episode stills are in
-    # window coordinates. Use the same inset and pitch as the list below.
-    dx, dy = (X, Y) if seasons else (0, 0)
-    end = f"{X-dx},{Y-dy},{W},{H if seasons else STILL}"
-    slot = "Container(5106).Position" if seasons else "Container(5104).Position"
-    animations = ""
-    for index in range(count):
-        match = f"String.IsEqual({slot},{index})"
-        if seasons:
-            saved = f"String.IsEqual(Window.Property(Abyss.SeasonSlot),{index})"
-            match = f"[[Control.IsVisible(5106) + {match}] | [!Control.IsVisible(5106) + {saved}]]"
-        condition = f"{TRAVEL} + {match}"
-        start = f"{RAIL_X+INSET+step*index-dx},{RAIL_Y+INSET-dy},{width},{height}"
-        animations += (f'<animation type="Visible" condition="{condition}">'
-                       + effect("zoom", start, end, 185, ease="quadratic")
-                       + effect("fade", 0, 100, 65) + "</animation>")
-        animations += (f'<animation type="Hidden" condition="{condition}">'
-                       + effect("zoom", end, start, 145, ease="quadratic")
-                       + effect("fade", 100, 0, 95, 50) + "</animation>")
-    return animations
+    # Keep the new composition local to the series dialog. The other
+    # callers use the original crop and match their home shelf on return.
+    show = first(art("ListItem", "fanart", "tvshow.fanart", "landscape", "thumb", "poster"),
+                 lambda t, c: img(t, 0, 0, 2592, 1458, test=c, aspect="scale"))
+    show += img("detail-gradient", -32, -32, 1984, 1144) + img("floor", 0, 0, 1920, 940)
+    show += img("colors/white.png", 0, 939, 1920, 141, "FF080A0E")
+    return group(fade(128, 0, 132, 33) + group(group(match + bg) + shade, "!" + SERIES) + group(show, SERIES))
 
 
 def tile_face(height):
@@ -132,15 +102,20 @@ def jacket(wide):
                else ("season.poster", "poster", "tvshow.poster", "thumb", "tvshow.fanart", "fanart"))
     def photo(t, c):
         return img(t, 0, 0, W, height, test=c, aspect="scale", mask=ratio)
-    cover = img(ratio, 0, 0, W, height, "FF192123", "!" + SET)
-    cover += first(art("ListItem", *sources), photo,
-                   lambda c: img("$INFO[ListItem.Icon]", (W-254)//2, (height-192)//2, 254, 192,
-                                 test=f"!{SET} + {c}", aspect="keep"))
-    if not wide:
-        season = lift(seasons=True)
-        season += img("$VAR[AbyssSeasonPoster]", 0, 0, W, H, aspect="scale", mask="jacket",
-                      extra="<fadetime>100</fadetime>")
-        cover += group(season, f"[{SEASON_PREVIEW}] | [{PICKED}] | [{PREVIEW}]", w=W, h=H)
+    # The grid already supplies the starting pixels. An opaque placeholder
+    # here flashes through while Kodi resolves the first season texture.
+    cover = img(ratio, 0, 0, W, height, "FF192123", f"!{SET} + !{SERIES}")
+    regular = first(art("ListItem", *sources), photo,
+                    lambda c: img("$INFO[ListItem.Icon]", (W-254)//2, (height-192)//2, 254, 192,
+                                  test=f"!{SET} + {c}", aspect="keep"))
+    if wide:
+        cover += regular
+    else:
+        # One texture owns the jacket. Browsing episodes never remounts it.
+        cover += group(regular, "!" + SERIES)
+        cover += control("image", 0, 0, W, H, visible(SERIES) +
+                         '<texture background="true" diffuse="abyss/jacket.png">$VAR[AbyssSeasonPoster]</texture>'
+                         '<aspectratio>scale</aspectratio><fadetime>110</fadetime>')
     # Animate each aspect ratio independently. The landscape must be the same
     # tile as in the home rail, including its logo and resume bar.
     destination = f"{X},{Y},{W},{height}"
@@ -178,14 +153,6 @@ def jacket(wide):
 
 
 def artwork():
-    source = "Container(5104).ListItem"
-    keys = art(source, "thumb", "landscape")
-    available = " | ".join(f"!String.IsEmpty({key})" for key in keys)
-    show_still = f"[{PREVIEW}] + [{available}]"
-    still = first(keys,
-                  lambda t, c: img(t, 0, 0, W, STILL, aspect="scale", mask="still",
-                                   test=c, extra="<fadetime>100</fadetime>"))
-    change = lift(seasons=False)
     reveal = f'<animation effect="fade" time="105" condition="{TRAVEL}">VisibleChange</animation>'
     # Kodi's set container is also used for cast. Never take art from an actor.
     film_fallback = f"[{HAS_FILMS}] + String.IsEmpty(ListItem.Art(poster))"
@@ -194,9 +161,8 @@ def artwork():
     film += group(first(art(FILM, "landscape", "thumb", "fanart"),
                         lambda t, c: img(t, 0, 0, W, STILL, test=c, aspect="scale", mask="still")),
                   f"String.IsEmpty({FILM}.Art(poster))", w=W, h=STILL)
-    return (group(reveal + jacket(False) + jacket(True), f"![{show_still}] + ![{film_fallback}]")
-            + group(film, film_fallback, X, Y, W, H)
-            + group(change + still, show_still, X, Y, W, STILL))
+    return (group(reveal + jacket(False) + jacket(True), f"![{film_fallback}]")
+            + group(film, film_fallback, X, Y, W, H))
 
 
 def title():
@@ -217,7 +183,11 @@ def title():
     # the generic fade last for callers that have no matching source tile.
     animation += fade(125, 23, 100)
     offset = f'<animation effect="slide" end="187,0" time="0" condition="{COMPACT}">Conditional</animation>'
-    return group(offset + group(animation + logo, x=453, y=193, w=474, h=114))
+    series = first(art("ListItem", "clearlogo", "tvshow.clearlogo"),
+                   lambda t, c: img(t, 453, 164, 420, 99, test=c, aspect="keep"),
+                   lambda c: label("[B]$VAR[AbyssShowTitle][/B]", 453, 164, 835, 99, 46, test=c))
+    return (group(offset + group(animation + logo, x=453, y=193, w=474, h=114), "!" + SERIES)
+            + group(appear(82, 5) + series, SERIES))
 
 
 def facts(item, description):
@@ -228,26 +198,19 @@ def facts(item, description):
 
 
 def summary():
-    typical = f"!{EPISODE} + !{SEASON} + ![{PICKED}] + ![{SEASON_PREVIEW}]"
+    typical = f"!{EPISODE} + !{SEASON}"
     regular = ("$INFO[ListItem.Year]$INFO[ListItem.Duration,    ·    ]"
                "$INFO[ListItem.MPAA,    ]")
     data = group(facts("ListItem", regular), typical)
     data += group(facts("ListItem", "[B]$INFO[ListItem.Title][/B]$INFO[ListItem.Duration,     ]"), SEASON)
     data += group(facts("ListItem", "[B]S$INFO[ListItem.Season]  E$INFO[ListItem.Episode][/B]"
                         "$INFO[ListItem.Duration,     ]"), EPISODE)
-    data += label("[B]$INFO[Window.Property(Abyss.SeasonName)][/B]", 640, 365, 980, 56, 30, test=PICKED)
-    data += label("[B]$INFO[Container(5106).ListItem.Label][/B]", 640, 365, 980, 56, 30, test=SEASON_PREVIEW)
     text = label("[B]$INFO[ListItem.Title][/B]", 640, 532, 1104, 45, 27, test=EPISODE)
     text += label("$INFO[ListItem.Genre]", 640, 533, 1104, 40, 21, MUTED, test="!" + EPISODE)
     data += text
-    source = "Container(5104).ListItem"
-    preview = label(f"[B]$INFO[{source}.Label][/B]$INFO[{source}.Duration,      ]", 640, 532, 1090, 45, 25)
-    preview += facts(source, f"[B]S$INFO[{source}.Season]  E$INFO[{source}.Episode][/B]"
-                     f"$INFO[{source}.Year,    ]")
     film = facts(FILM, f"$INFO[{FILM}.Year]$INFO[{FILM}.Duration,    ·    ]")
     film += label(f"[B]$INFO[{FILM}.Label][/B]", 640, 532, 1090, 45, 25)
-    return (group(data, f"![{PREVIEW}] + ![{HAS_FILMS}]")
-            + group(preview, PREVIEW) + group(film, HAS_FILMS))
+    return group(data, f"![{HAS_FILMS}]") + group(film, HAS_FILMS)
 
 
 def story(compact):
@@ -336,102 +299,31 @@ def header():
     return body + group(fade(62, 0, 70, 77) + tools)
 
 
-def rail(cid, url, condition, parent, seasons=False):
-    links = nav(cid, cid, parent, 0)
-    if seasons:
-        # Keep the season cursor alive while its episodes are displayed.
-        links += ('<onfocus>SetProperty(Abyss.Preview,season)</onfocus>'
-                  '<onclick>SetProperty(Abyss.SeasonSlot,$INFO[Container(5106).Position])</onclick>'
-                  '<onclick>SetProperty(Abyss.SeasonArt,$ESCINFO[Container(5106).ListItem.Art(poster)])</onclick>'
-                  '<onclick>SetProperty(Abyss.SeasonName,$ESCINFO[Container(5106).ListItem.Label])</onclick>'
-                  '<onclick>SetProperty(Abyss.Season,$INFO[Container(5106).ListItem.Season])</onclick>'
-                  '<onclick>SetProperty(Abyss.Tab,episodes)</onclick>'
-                  '<onclick>SetProperty(Abyss.OpenEpisodes,1)</onclick>'
-                  '<onclick>SetFocus(5101)</onclick>')
-    if cid == 5104:
-        links += '<onfocus>SetProperty(Abyss.Preview,episode)</onfocus>'
-        links += f'<onback condition="{PICKED}">5107</onback>'
-    cards = links + "<orientation>horizontal</orientation>" + motion(260)
-    w, h, step, count = rail_geometry(seasons)
-    sources = ("poster", "tvshow.poster", "thumb") if seasons else (
-        "thumb", "landscape", "season.poster", "tvshow.poster", "fanart")
-    # Keep the entire focus stroke inside the item, including at the list edges.
-    width = step * count
-    inset = INSET
-    art_tile = img("poster", inset, inset, w, h, "FF172226") if seasons else ""
-    art_tile += first(art("ListItem", *sources) + ["ListItem.Icon"],
-                      lambda t, c: img(t, inset, inset, w, h, aspect="scale",
-                                       mask="poster" if seasons else "tile", test=c))
+def lower():
+    # List 50 doubles as Kodi's cast list. Only enable it for movie sets.
+    ink = "$VAR[AbyssTabInk5102]"
+    tab = tab_type(btn(5102, 342, 0, 0, 172, 47, "", nav(0, 0, 5122, 50), HAS_FILMS,
+                       size=21, extra="<onclick>SetFocus(50)</onclick>", align="center", color=ink, focus=ink))
+    tab += img("colors/white.png", 10, 46, 152, 2, "CB1Accent")
+    body = group(group(tab, HAS_FILMS, 972, 0, 172, 58), SET, 100, 734, 1720, 60, 5100)
+    cards = nav(50, 50, 5100, 0) + "<orientation>horizontal</orientation>" + motion(260)
+    tile = first(art("ListItem", "thumb", "landscape", "season.poster", "tvshow.poster", "fanart") + ["ListItem.Icon"],
+                 lambda t, c: img(t, 8, 8, 262, 147, aspect="scale", mask="tile", test=c))
     for focus in (False, True):
         kind = "focusedlayout" if focus else "itemlayout"
-        item = art_tile
+        item = tile
         if focus:
-            item += img("season-ring" if seasons else "episode-ring", 0, 0, w + 2*inset, h + 2*inset,
-                        "CB1Accent", f"Control.HasFocus({cid})")
-        item += label("$INFO[ListItem.Label]", inset, h+16, step-20, 29, 20 if seasons else 18,
-                      "CB1Accent" if focus else "CB1Text", extra="<scroll>true</scroll>" if focus else "")
-        if seasons:
-            item += label("$INFO[ListItem.Property(TotalEpisodes),, $LOCALIZE[20360]]",
-                          inset, h+45, step-20, 25, 16, "CB1Muted")
-        cards += f'<{kind} width="{step}" height="226">{item}</{kind}>'
-    # Kodi reserves list 50 for credits. Keep its data and page movement, but
-    # only pass clicks to Kodi for sets, whose items are actual films.
-    if cid == 50:
-        cards += "<enable>String.IsEqual(ListItem.DBType,set)</enable>"
-        return control("panel", 632, 800, width, 226, visible(condition) + cards, cid)
-    sort = "" if seasons else ' sortby="episode" sortorder="ascending"'
-    cards += f'<content target="videos" browse="never" limit="0"{sort}>{url}</content>'
-    cards += f'<animation effect="fade" time="100" condition="{TRAVEL}">VisibleChange</animation>'
-    return control("list", RAIL_X, RAIL_Y, width, 226, visible(condition) + cards, cid)
-
-
-def lower():
-    episodes = f"[{SHOW}] | [{LIBRARY_SEASON}]"
-    tabs = ""
-    for cid, title, test, opened, target, other, x in (
-            (5107, 31740, SHOW, SEASONS_OPEN, 5106, 5101, 0),
-            (5101, 20360, episodes, EPISODES_OPEN, 5104, 5107, 192),
-            (5102, 342, HAS_FILMS, SET, 50, 0, 1144-172)):
-        # Moving the cursor only changes the highlight. Down always returns
-        # to the open rail. Only OK can switch it or clear the episode.
-        go = f'<onclick condition="[{opened}]">SetFocus({target})</onclick>'
-        links = nav(other, other, 5122, 0)
-        if other:
-            alternate = 5104 if target == 5106 else 5106
-            pending = "OpenSeasons" if target == 5106 else "OpenEpisodes"
-            links += f'<onunfocus>ClearProperty(Abyss.{pending})</onunfocus>'
-            links += (f'<ondown condition="[{opened}]">{target}</ondown>'
-                      f'<ondown condition="![{opened}]">{alternate}</ondown>')
-            actions = (("SetProperty(Abyss.Tab,seasons)", "ClearProperty(Abyss.Season)",
-                        "SetProperty(Abyss.Preview,season)", "SetProperty(Abyss.OpenSeasons,1)")
-                       if target == 5106 else
-                       ("SetProperty(Abyss.Tab,episodes)", "SetProperty(Abyss.OpenEpisodes,1)"))
-            go += "".join(f'<onclick condition="![{opened}]">{action}</onclick>' for action in actions)
-        else:
-            links += "<ondown>50</ondown>"
-        if cid == 5101:
-            links += f'<onback condition="{PICKED}">5107</onback>'
-        ink = f"$VAR[AbyssTabInk{cid}]"
-        tab = tab_type(btn(cid, title, 0, 0, 172, 47, "", links, test,
-                  size=21, extra=go, align="center", color=ink, focus=ink))
-        tab += img("colors/white.png", 10, 46, 152, 2, "CB1Accent", opened)
-        tab += img("colors/white.png", 10, 46, 152, 2, "CB1Track", f"Control.HasFocus({cid}) + ![{opened}]")
-        if cid == 5101:
-            tab += f'<animation effect="slide" end="-192,0" time="0" condition="{SEASON}">Conditional</animation>'
-        tabs += group(tab, test, x, 0, 172, 58)
-    body = group(tabs, x=100, y=734, w=1720, h=60, cid=5100)
-    body += rail(50, None, SET, 5100)
-    body += rail(5106, "videodb://tvshows/titles/$INFO[ListItem.DBID]/", SEASONS_OPEN, 5107, True)
-    body += rail(5104, "videodb://tvshows/titles/$VAR[AbyssSeriesKey]/$VAR[AbyssSeasonKey]/",
-                 EPISODES_OPEN, 5101)
-    return body
+            item += img("episode-ring", 0, 0, 278, 163, "CB1Accent", "Control.HasFocus(50)")
+        item += label("$INFO[ListItem.Label]", 8, 163, 262, 29, 18, "CB1Accent" if focus else "CB1Text",
+                      extra="<scroll>true</scroll>" if focus else "")
+        cards += f'<{kind} width="282" height="226">{item}</{kind}>'
+    return body + control("panel", 632, 800, 1692, 226, visible(SET) + cards + tag("enable", SET), 50)
 
 
 def details_actions():
     yield "SetProperty(Abyss.Kind,$INFO[ListItem.DBType],movieinformation)"
     yield "SetProperty(Abyss.Media,$INFO[ListItem.DBID],movieinformation)"
-    for name in ("More", "Tab", "Star", "Season", "SeasonName", "SeasonArt", "SeasonSlot", "Preview",
-                 "OpenEpisodes", "OpenSeasons"):
+    for name in ("More", "Star", "Preview", "PreviewSeason", "OpenEpisodes"):
         yield f"ClearProperty(Abyss.{name},movieinformation)"
     yield "RunScript(skin.abyss,details)"
 
@@ -447,15 +339,16 @@ def variables():
         for caller, key in ((HOME, "Glass"), ("Window.IsVisible(1126)", "ShowsGlass"), ("true", "LibraryGlass")):
             ribbon += f'<value condition="{page} + {caller}">$INFO[Window(Home).Property(Abyss.{key}){suffix}]</value>'
     ribbon += "</variable>"
-    tabs = "".join(f'<variable name="AbyssTabInk{cid}"><value condition="{test}">CB1Accent</value>'
-                   f'<value condition="Control.HasFocus({cid})">CB1Text</value><value>CB1Muted</value></variable>'
-                   for cid, test in ((5107, SEASONS_OPEN), (5101, EPISODES_OPEN), (5102, "true")))
+    tabs = '<variable name="AbyssTabInk5102"><value>CB1Accent</value></variable>'
     poster = ('<variable name="AbyssSeasonPoster">'
-              f'<value condition="{SEASON_PREVIEW}">$INFO[Container(5106).ListItem.Art(poster)]</value>'
-              f'<value condition="[{PICKED}] + !String.IsEmpty(Window.Property(Abyss.SeasonArt))">'
-              '$INFO[Window.Property(Abyss.SeasonArt)]</value>'
-              f'<value condition="{PREVIEW}">$INFO[Container(5104).ListItem.Art(season.poster)]</value>'
-              '</variable>')
+              f'<value condition="[{SHOW}] + !String.IsEmpty(Container(5106).ListItem.Art(poster))">'
+              '$INFO[Container(5106).ListItem.Art(poster)]</value>'
+              '<value condition="!String.IsEmpty(ListItem.Art(poster))">$INFO[ListItem.Art(poster)]</value>'
+              '<value condition="!String.IsEmpty(ListItem.Art(tvshow.poster))">$INFO[ListItem.Art(tvshow.poster)]</value>'
+              '<value>$INFO[ListItem.Icon]</value></variable>'
+              '<variable name="AbyssShowTitle">'
+              f'<value condition="{SEASON}">$INFO[ListItem.TVShowTitle]</value>'
+              '<value>$INFO[ListItem.Title]</value></variable>')
     episode = "Container(5104).ListItem"
     director = "[CR][CR][B][COLOR CB1Tool]$LOCALIZE[31739][/COLOR][/B]    "
     cast = "[CR][B][COLOR CB1Tool]$LOCALIZE[31732][/COLOR][/B]    "
@@ -465,7 +358,6 @@ def variables():
             '!String.IsEmpty(Window(Home).Property(Abyss.EpisodeCast))">$INFO[Window(Home).Property(Abyss.EpisodeCast)]</value>'
             '<value>$INFO[ListItem.Cast(comma)]</value></variable>'
             '<variable name="AbyssDetailText">'
-            f'<value condition="{PREVIEW}">$INFO[{episode}.Plot]$VAR[AbyssEpisodeCast,{cast}]</value>'
             '<value condition="String.IsEqual(ListItem.DBType,episode) | String.IsEqual(ListItem.DBType,movie)">'
             f'$VAR[VideoInfoPlotVar]$INFO[ListItem.Director(comma),{director}]$INFO[ListItem.Cast(comma),{cast}]</value>'
             f'<value condition="[{HAS_FILMS}] + !String.IsEmpty({FILM}.Plot)">$INFO[{FILM}.Plot]</value>'
@@ -475,5 +367,5 @@ def variables():
             '<value>$INFO[ListItem.DBID]</value></variable>'
             '<variable name="AbyssSeasonKey">'
             f'<value condition="{SEASON}">$INFO[ListItem.Season]</value>'
-            f'<value condition="{PICKED}">$INFO[Window.Property(Abyss.Season)]</value>'
-            '<value>-1</value></variable>')
+            f'<value condition="{SHOW}">$INFO[Container(5106).ListItem.Season]</value>'
+            '</variable>')

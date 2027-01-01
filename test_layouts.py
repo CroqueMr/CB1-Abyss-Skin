@@ -171,15 +171,6 @@ class Layouts(TestCase):
             self.assertEqual({a.get("time") for a in zoom}, {"238", "312", "0"})
 
     def test_detail_journeys_match_the_rendered_rails(self):
-        for seasons, count, first, last in (
-                (True, 7, "2,644,102,153", "950,644,102,153"),
-                (False, 6, "102,808,262,147", "1512,808,262,147")):
-            root = ET.fromstring("<slot>" + scene.lift(seasons) + "</slot>")
-            opening = root.findall("animation[@type='Visible']/effect[@type='zoom']")
-            closing = root.findall("animation[@type='Hidden']/effect[@type='zoom']")
-            self.assertEqual(len(opening), count)
-            self.assertEqual([opening[0].get("start"), opening[-1].get("start")], [first, last])
-            self.assertEqual([e.get("start") for e in opening], [e.get("end") for e in closing])
         for wide in (False, True):
             root = ET.fromstring(scene.jacket(wide))
             positions = {a.get("start") for a in root.findall(".//animation[@type='WindowOpen']/effect[@type='zoom']")}

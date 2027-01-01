@@ -3,6 +3,7 @@
 from xml.etree import ElementTree as ET
 
 import scene
+import series_view
 import feature_view
 import variant
 from abyss.header_metrics import LUEUR_GAIN, SHOW_TOOLS, VIDEO_TOOLS
@@ -325,14 +326,12 @@ def details(base):
     ET.SubElement(root, "defaultcontrol", always="true").text = "170"
     for action in scene.details_actions():
         node = ET.SubElement(root, "onload")
-        if action.startswith("SetFocus(5000"):
-            node.set("condition","!"+feature_view.FEATURE)
         node.text = action
-    ET.SubElement(root, "onload", condition=scene.LIBRARY_SEASON).text = "SetFocus(5101)"
+    ET.SubElement(root, "onload", condition=scene.SERIES).text = "SetFocus(5300)"
     body = scene.backdrop() + scene.header() + scene.title()
     for action in root.findall("onload"):
         if (action.text or "").startswith("SetFocus(5000"):
-            action.set("condition","!"+feature_view.FEATURE)
+            action.set("condition", "!" + feature_view.FEATURE + " + !" + scene.SERIES)
     ET.SubElement(root,"onload",condition=feature_view.FEATURE).text="SetFocus(5200)"
     ET.SubElement(root,"onload",condition="ListItem.IsResumable").text="SetProperty(Ink.resume,yes)"
     people=[f"cast{i}{k}" for i in range(5) for k in ("name","role","thumbnail")]
@@ -340,24 +339,15 @@ def details(base):
         ET.SubElement(root,"onunload").text=f"ClearProperty(Ink.{prop})"
     copy = scene.summary() + scene.story(True) + scene.story(False)
 
-    # The first command is still Kodi's DB-aware play or browse action.
-    actions = visible(f"![{scene.NO_BROWSE}]") + nav(5002, 5001, 170, 5100) + "<orientation>horizontal</orientation>"
-    # Prefer the visible season/episode rail. The original content commands
-    # remain the fallback for plugins, collections and libraries without rows.
-    for cid in (5106, 5104):
-        available = f"Control.IsVisible({cid}) + Integer.IsGreater(Container({cid}).NumItems,0)"
-        actions += f'<onclick condition="{available}">SetFocus({cid})</onclick>'
-    actions += f'<onclick condition="{scene.PREVIEW}">Action(Play)</onclick>'
+    # Keep Kodi's original play/browse command for items outside the series library.
+    actions = nav(5002, 5001, 170, 5100) + "<orientation>horizontal</orientation>"
     # A selected Kodi list item can retain focusedlayout after focus leaves its container.
     chips = []
     for focus in (False, True):
         chip = img("tab-active", 0, 0, 198, 48, scene.PAPER, border="24,0,24,0") if focus else scene.lens(5000,198)
         ink = scene.BUTTON_INK if focus else scene.PAPER
         chip += img("Play", 22, 12, 24, 24, ink)
-        chip += label("[B]$INFO[ListItem.Label][/B]", 50, 0, 131, 48, 20, ink, "center",
-                      test=f"![{scene.PREVIEW}]")
-        chip += label("[B]$LOCALIZE[208][/B]", 50, 0, 131, 48, 20, ink, "center",
-                      test=scene.PREVIEW)
+        chip += label("[B]$INFO[ListItem.Label][/B]", 50, 0, 131, 48, 20, ink, "center")
         chips.append(chip)
     idle, active = chips
     selected = group(idle, "!Control.HasFocus(5000)", w=198, h=48)
@@ -365,16 +355,17 @@ def details(base):
     actions += f'<itemlayout width="198" height="48">{idle}</itemlayout>'
     actions += f'<focusedlayout width="198" height="48">{selected}</focusedlayout>'
     copy += control("list", 640, 451, 198, 48, actions + ET.tostring(primary, encoding="unicode"), 5000)
-    buttons = f'<animation effect="slide" end="-210,0" time="0" condition="{scene.NO_BROWSE}">Conditional</animation>'
-    buttons += scene.disc(5001, "Heart", 850, 451, 48, "RunScript(skin.abyss,favourite)",
+    buttons = scene.disc(5001, "Heart", 850, 451, 48, "RunScript(skin.abyss,favourite)",
                           nav(5000, 5002, 170, 5100))
     buttons += img("Check", 882, 449, 20, 20, scene.PAPER, "String.IsEqual(Window.Property(Abyss.Star),yes)")
     buttons += scene.disc(5002, "Ellipsis", 910, 451, 48, ["SetProperty(Abyss.More,1)", "SetFocus(5010)"],
                           nav(5001, 5000, 170, 5100), extra="<onfocus>ClearProperty(Abyss.More)</onfocus>")
     copy += group(buttons)
-    body += group(scene.appear(44, 7) + group(copy, "!" + feature_view.FEATURE)
+    body += group(scene.appear(44, 7) + group(copy, "!" + feature_view.FEATURE + " + !" + scene.SERIES)
+                  + group(series_view.description() + series_view.actions(), scene.SERIES)
                   + group(feature_view.summary(), feature_view.FEATURE))
-    body += group(scene.appear(72, 10) + feature_view.cast() + scene.lower())
+    body += group(scene.appear(72, 10) + feature_view.cast() + scene.lower()
+                  + group(series_view.seasons() + series_view.episodes(), scene.SERIES))
     body += scene.artwork()
     # Native metadata and all additional Kodi actions share one secondary sheet.
     close = "<onback>5002</onback>"
@@ -397,6 +388,22 @@ def details(base):
         ET.SubElement(entry, "icon").text = "abyss/" + icon + ".png"
         ET.SubElement(entry, "onclick").text = f"RunScript(skin.abyss,{view},$INFO[ListItem.{key}])"
         commands.insert(0, entry)
+    episode = series_view.ITEM
+    saved = "String.IsEqual(Window.Property(Abyss.Star),yes)"
+    played = f"Integer.IsGreater({episode}.PlayCount,0)"
+    for title, icon, test, action in (
+            (14076, "Heart", "!" + saved, "favourite"),
+            (14077, "Heart", saved, "favourite"),
+            (16103, "Check", "!" + played, "serieswatched"),
+            (16104, "Check", played, "serieswatched"),
+            (207, "ListVideo", "true", "seriesplot")):
+        entry = ET.Element("item")
+        ET.SubElement(entry, "visible").text = f"{scene.SERIES} + {series_view.AVAILABLE} + {test}"
+        ET.SubElement(entry, "label").text = f"$LOCALIZE[{title}]"
+        ET.SubElement(entry, "icon").text = "abyss/" + icon + ".png"
+        target = "" if action == "favourite" else f",$INFO[{episode}.DBID]"
+        ET.SubElement(entry, "onclick").text = f"RunScript(skin.abyss,{action}{target})"
+        commands.insert(0, entry)
     extra += ET.tostring(commands, encoding="unicode")
     menu = img("colors/white.png", 0, 0, 1920, 1080, "AD030809")
     menu += glass(340, 193, 1240, 694)
@@ -405,9 +412,7 @@ def details(base):
     menu += control("list", 394, 308, 548, 549, extra, 5010)
     menu += ET.tostring(meta, encoding="unicode")
     body += group(menu, "String.IsEqual(Window.Property(Abyss.More),1)")
-    down = (f'<ondown condition="{scene.SEASONS_OPEN}">5107</ondown>'
-            f'<ondown condition="{scene.EPISODES_OPEN}">5101</ondown>'
-            '<ondown condition="Control.IsVisible(5102)">5102</ondown>'
+    down = ('<ondown condition="Control.IsVisible(5102)">5102</ondown>'
             '<ondown condition="Control.IsVisible(5125)">5125</ondown>')
     body = body.replace("<ondown>5100</ondown>", down)
     body = body.replace("<ondown>5000</ondown>",
@@ -415,10 +420,14 @@ def details(base):
                         '<ondown condition="!Control.IsVisible(5000)">5001</ondown>')
     view=ET.fromstring(group(body))
     for parent in view.iter():
+        if parent.get("id") in ("170", "171"):
+            ET.SubElement(parent, "onback", condition=scene.SERIES).text = "5300"
         for rule in list(parent.findall("onback"))+list(parent.findall("ondown")):
             if rule.text=="5002" and rule.tag=="onback":
+                parent.insert(0,ET.fromstring(f'<onback condition="{scene.SERIES}">5302</onback>'))
                 parent.insert(0,ET.fromstring(f'<onback condition="{feature_view.FEATURE}">5252</onback>'))
             if rule.text=="5000" and rule.tag=="ondown" and parent.get("id") in ("170","171"):
+                parent.insert(0,ET.fromstring(f'<ondown condition="{scene.SERIES}">5300</ondown>'))
                 parent.insert(0,ET.fromstring(f'<ondown condition="{feature_view.FEATURE}">5200</ondown>'))
     controls.insert(8,view)
     return ET.tostring(root, encoding="unicode")

@@ -54,5 +54,6 @@ MATRIX = tuple((1-SATURATION)*v + (SATURATION if i == j else 0)
                for i in range(3) for j, v in enumerate((.213, .715, .072, 0)))
 
 # The movie actions use the same height, backdrop sampling and highlight as Home.
+SERIES_ACTIONS = {5300: (454, 566, 292), 5301: (760, 566, 48), 5302: (822, 566, 48)}
 SERIES_TOOLS = {5000: (640, 451, 198), 5001: (850, 451, 48), 5002: (910, 451, 48)}
 FILM_TOOLS = {5200:(453,558,192),5201:(657,558,200),5251:(869,558,48),5252:(929,558,48)}

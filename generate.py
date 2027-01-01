@@ -22,6 +22,7 @@ import favourites
 import media
 import playback
 import scene
+import series_view
 import windows
 import sheets
 import surfaces
@@ -293,17 +294,15 @@ def build(base, dest):
         ET.SubElement(timer, "onstart").text = action
     # The episode provider is asynchronous. Do not select an empty container
     # or steal focus back after the user has left the episodes tab.
-    for tab, rail, name in ((5101, 5104, "Episodes"), (5107, 5106, "Seasons")):
-        timer = ET.SubElement(timers, "timer")
-        ET.SubElement(timer, "name").text = f"AbyssOpen{name}"
-        start = (f"Window.IsActive(movieinformation) + Control.HasFocus({tab}) + "
-                 f"String.IsEqual(Window(movieinformation).Property(Abyss.Open{name}),1) + "
-                 f"Control.IsVisible({rail}) + !Container({rail}).IsUpdating + Integer.IsGreater(Container({rail}).NumItems,0)")
-        ET.SubElement(timer, "start").text = start
-        ET.SubElement(timer, "stop").text = f"![{start}]"
-        ET.SubElement(timer, "onstart").text = f"ClearProperty(Abyss.Open{name},movieinformation)"
-        # A plain SetFocus restores the season list's original selection and scroll offset.
-        ET.SubElement(timer, "onstart").text = "SetFocus(5104,0,absolute)" if rail == 5104 else "SetFocus(5106)"
+    timer = ET.SubElement(timers, "timer")
+    ET.SubElement(timer, "name").text = "AbyssOpenEpisodes"
+    start = ("Window.IsActive(movieinformation) + Control.HasFocus(5106) + "
+             "String.IsEqual(Window(movieinformation).Property(Abyss.OpenEpisodes),1) + "
+             "Control.IsVisible(5104) + " + series_view.AVAILABLE)
+    ET.SubElement(timer, "start").text = start
+    ET.SubElement(timer, "stop").text = f"![{start}]"
+    ET.SubElement(timer, "onstart").text = "ClearProperty(Abyss.OpenEpisodes,movieinformation)"
+    ET.SubElement(timer, "onstart").text = "SetFocus(5104)"
     timer = ET.SubElement(timers, "timer")
     ET.SubElement(timer, "name").text = "AbyssRestoreTab"
     # MyVideoNav shares a window across tabs. Even a hidden ribbon can report
@@ -324,7 +323,7 @@ def build(base, dest):
     write(xml, "Timers", ET.tostring(timers, encoding="unicode"))
     file = xml / "Includes.xml"
     includes = "".join(f'<include name="Abyss{key}">{body}</include>' for key, body in defs.items())
-    includes += cinema.header_variables() + cinema.background_variable() + rails.history(playlists) + "".join(cinema.neighbors(p) for p in PAGES) + library.title_variable() + scene.variables()
+    includes += cinema.header_variables() + cinema.background_variable() + rails.history(playlists) + "".join(cinema.neighbors(p) for p in PAGES) + library.title_variable() + scene.variables() + series_view.variables()
     includes += defs_font + palettes.header_colors() + palettes.category_focus() + customise.editor_variables()
     includes += favourites.variables() + media.variables()
     includes += layout.plot_variables(len(cinema.ROWS)) + seek_includes

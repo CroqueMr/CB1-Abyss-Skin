@@ -14,7 +14,7 @@ import xbmcgui
 import xbmcvfs
 
 from excerpt import advance, episode_cast, publish
-from header_metrics import (dock_left, DOCK_WIDTH, FILM_TOOLS, SERIES_TOOLS, CLOCK_12H, CLOCK_24H, CLOCK_RIGHT, FILTER_ALPHA, HAS_MERIDIEM, LUEUR_GAIN, MATRIX,
+from header_metrics import (dock_left, DOCK_WIDTH, FILM_TOOLS, SERIES_ACTIONS, SERIES_TOOLS, CLOCK_12H, CLOCK_24H, CLOCK_RIGHT, FILTER_ALPHA, HAS_MERIDIEM, LUEUR_GAIN, MATRIX,
                             PROFILE_GAP, PROFILE_MAX, PROFILE_MIN, PROFILE_PADDING, SHOW_TOOLS,
                             SCROLL_ZOOM, VIDEO_TOOLS, home_glass_parts)
 
@@ -312,7 +312,7 @@ def render(picture, profile_width, widths, offset, clock_width, path):
             wash,shadow=shine(offset)
             base.paste((0,0,0,255),(x-18,0,x+offset+18,97),shadow)
             base.alpha_composite(surface(blur(x,18,offset,58),wash),(x,18))
-        for cid,(x,y,width) in {**FILM_TOOLS,**SERIES_TOOLS}.items():
+        for cid,(x,y,width) in {**FILM_TOOLS,**SERIES_TOOLS,**SERIES_ACTIONS}.items():
             button(x,y,width).save(f"{path}.{cid}.png",compress_level=1)
         base.save(path, compress_level=1)
         return
@@ -472,6 +472,7 @@ def detail_origin(home, window):
 
 def follow(home, library, monitor, frames, first_genre, tab_order):
     previous = picture = video = drawer = layout = current_row = detail = None
+    cursor = None
     warm = []
     profile_width = profile_size()
     clock_format = None
@@ -528,6 +529,16 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                     if output:
                         home.setProperty("Abyss.DetailGlass", str(output))
                         detail = False
+                if xbmc.getInfoLabel("ListItem.DBType") == "tvshow":
+                    show = xbmc.getInfoLabel("ListItem.DBID")
+                    if show.isdigit():
+                        from series import Cursor
+                        if cursor is None or cursor.show != show:
+                            cursor = Cursor(show)
+                        # The dialog may close during the library query.
+                        if (xbmcgui.getCurrentWindowDialogId() == VIDEO_INFO and
+                                xbmc.getInfoLabel("ListItem.DBID") == show):
+                            cursor.update(xbmcgui.Window(VIDEO_INFO))
                 if xbmc.getInfoLabel("Window(movieinformation).Property(Abyss.Preview)") == "episode":
                     episode = xbmc.getInfoLabel("Container(5104).ListItem.DBID")
                     if episode.isdigit() and home.getProperty("Abyss.EpisodeCastId") != episode:
@@ -542,6 +553,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                 if output:
                     home.setProperty("Abyss.DrawerArt", str(output))
             continue
+        cursor = None
         if detail is not None:
             home.clearProperty("Abyss.DetailGlass")
             detail = None

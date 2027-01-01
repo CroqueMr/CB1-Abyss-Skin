@@ -293,6 +293,9 @@ if __name__ == "__main__" and xbmc.getSkinDir() == "skin.abyss":
             play(sys.argv[1]=="resume")
         else:
             inspect(sys.argv[1])
+    elif len(sys.argv) == 3 and sys.argv[1] in ("seriesplay", "seriesplot", "serieswatched"):
+        from series import command
+        command(*sys.argv[1:])
     elif sys.argv[1:] in (["details"], ["favourite"]):
         details(sys.argv[1] == "favourite")
     elif sys.argv[1:] in (["configure"], ["configure", "welcome"]):
