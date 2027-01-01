@@ -1,6 +1,6 @@
 # CB1 Abyss Skin
 
-[**Download the Kodi Vanilla ZIP · v0.6.0**](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/download/v0.6.0/skin.abyss.classic-0.6.0.zip) · [Release notes](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/tag/v0.6.0) · [SHA-256](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/download/v0.6.0/SHA256SUMS)
+[**Download the Kodi Vanilla ZIP · v1.0.0**](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/download/v1.0.0/skin.abyss.classic-1.0.0.zip) · [Release notes](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/tag/v1.0.0) · [SHA-256](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/download/v1.0.0/SHA256SUMS)
 
 Abyss gives your Kodi library a cinematic home screen, animated rows and a choice of five colour themes. It works with a standard Kodi installation and keeps your playback settings.
 
@@ -10,15 +10,28 @@ Abyss gives your Kodi library a cinematic home screen, animated rows and a choic
 
 ## Install on Kodi
 
-1. Download **[skin.abyss.classic-0.6.0.zip](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/download/v0.6.0/skin.abyss.classic-0.6.0.zip)** and leave it zipped.
+1. Download **[skin.abyss.classic-1.0.0.zip](https://github.com/CroqueMr/CB1-Abyss-Skin/releases/download/v1.0.0/skin.abyss.classic-1.0.0.zip)** and leave it zipped.
 2. Open **Add-ons → Add-on browser → Install from zip file** and choose the ZIP. If Kodi prompts you, enable **Unknown sources** for the installation and turn it off afterwards.
 3. Accept the switch to **CB1 Abyss Skin** and confirm that you want to keep it.
 
 Tested on **Kodi 21.3 Omega** and **Kodi 22 RC2 Piers** in stock LibreELEC virtual machines. The skin uses Kodi’s Python and Pillow modules. To switch back, choose **Settings → Interface → Skin → Skin → Estuary**.
 
+## New in 1.0
+
+- Pick a starting tab, hide Home or rearrange your tabs and rows. Choose five or six landscape tiles or seven portrait posters on a row.
+- Open an album, choose a track and browse while the music plays. The **Now playing** pill sits beside your tabs. Select it to return to the player. Press **Up** on the pill to pause, resume or stop.
+- For video, turn on **Configure skin → Advanced features → Continue playback in background** to use the same controls while browsing. Leaving full screen normally pauses the video.
+
+![Background playback on Home with 1917](docs/screens/classic-pill.webp)
+
+<p>
+  <img src="docs/screens/classic-album.webp" width="49%" alt="Album and track list">
+  <img src="docs/screens/classic-player.webp" width="49%" alt="Music player and queue">
+</p>
+
 ## Carousel or Scroller
 
-Open the top-left menu and choose **Configure skin → Home rows**. Carousel keeps the artwork large as you move between rows. Scroller makes room for a second row. Try both in the animated preview and change your choice at any time.
+Open the top-left menu and choose **Configure skin → Layout**. Carousel keeps the artwork large as you move between rows. Scroller makes room for a second row. Try both in the animated preview and change your choice at any time.
 
 ![Carousel and Scroller playing side by side in Kodi’s Home rows settings](docs/screens/abyss-rows.gif)
 
@@ -95,7 +108,7 @@ Open **Configure skin** to arrange the tabs and rows, change the layout or previ
 
 ## Build and verify
 
-To reproduce the downloadable ZIP, check out [v0.6.0](https://github.com/CroqueMr/CB1-Abyss-Skin/tree/v0.6.0). The default branch also supplies shared skin sources to LibreELEC × CB1. The released ZIP is built from the standalone tag.
+To reproduce the downloadable ZIP, check out [v1.0.0](https://github.com/CroqueMr/CB1-Abyss-Skin/tree/v1.0.0). The default branch also supplies shared skin sources to LibreELEC × CB1. The released ZIP is built from the standalone tag.
 
 Use Python 3.11 or later. Download the [pinned Kodi Piers source](https://codeload.github.com/xbmc/xbmc/tar.gz/d686683a55d50e576dd282f53fb2bf9914931b38) as piers.tar.gz. The builder checks its SHA-256 before extraction.
 

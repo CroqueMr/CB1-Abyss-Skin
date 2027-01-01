@@ -245,6 +245,29 @@ class Classic(unittest.TestCase):
                 return {c.get("id") for c in ET.parse(root / f"xml/{name}.xml").iter("control") if c.get("id")}
             self.assertFalse(controls(self.base) - controls(self.skin), name)
 
+    def test_native_video_actions(self):
+        source = ET.parse(self.base / "xml/VideoOSD.xml")
+        output = ET.parse(self.skin / "xml/VideoOSD.xml")
+        for cid in (600, 601, 603, 606, 607, 608, 804, *range(70040, 70049)):
+            def commands(doc):
+                item = doc.find(f".//control[@id='{cid}']")
+                return [(e.tag, e.text, e.attrib) for e in item
+                        if e.tag in ("onclick", "enable", "visible")]
+            self.assertTrue(commands(source))
+            self.assertEqual(commands(source), commands(output), cid)
+        self.assertEqual(output.findtext(".//control[@id='602']/onclick"), "PlayerControl(Play)")
+        self.assertEqual(output.findtext(".//control[@id='87']/onright"), "StepForward")
+        self.assertEqual(output.findtext(".//control[@type='progress']/info"), "Player.Progress")
+        self.assertEqual(output.findtext(".//control[@id='70044']/onclick"), "ActivateWindow(videobookmarks)")
+        for marker in ("Omniphony", "Quick Switch", "CB1.", "PlayerInfo", "SignalAnalyzer"):
+            self.assertNotIn(marker.lower(), ET.tostring(output.getroot(), encoding="unicode").lower())
+
+    def test_supported_gui_and_dock(self):
+        manifest = ET.parse(self.skin / "addon.xml")
+        self.assertEqual(manifest.find("./requires/import[@addon='xbmc.gui']").get("version"), "5.17.0")
+        self.assertIn("Abyss.Parked", self.xml)
+        self.assertIn("Abyss.Dock", self.xml)
+
     def test_installable(self):
         archive = package(self.skin, self.root)
         with ZipFile(archive) as z:

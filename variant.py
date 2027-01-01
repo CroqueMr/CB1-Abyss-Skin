@@ -50,8 +50,12 @@ def seek(timers):
 
 
 def video(base, dest, write):
-    # Stock Kodi owns all transport, PVR, audio and seek controls.
-    pass
+    from video_osd import osd
+    xml = dest / "xml"
+    seekbar = ET.parse(xml / "DialogSeekBar.xml")
+    ET.SubElement(seekbar.getroot(), "visible").text = "!Window.IsActive(videoosd) | VideoPlayer.Content(livetv)"
+    seekbar.write(xml / "DialogSeekBar.xml", encoding="utf-8", xml_declaration=True)
+    write(xml, "VideoOSD", osd(base / "xml"))
 
 
 def system(xml, write):
@@ -61,7 +65,7 @@ def system(xml, write):
 
 def prepare(dest):
     include(dest, "glass.py", {"palette_backdrop": (
-        'theme = xbmc.getInfoLabel("Skin.CurrentColourTheme").removesuffix(".xml")\n'
+        'theme = xbmc.getInfoLabel("Skin.CurrentColourTheme").rsplit(".xml", 1)[0]\n'
         'return page_backdrop("Vert" if theme == "Slate" else theme, kind)\n')})
     include(dest, "sections.py", dict.fromkeys(
         ("library_hooks", "list_ready", "initial_action", "system_info"), ""))
@@ -82,6 +86,11 @@ def prepare(dest):
 
 
 def finish(dest):
+    # Classic only uses the common Omega/Piers GUI controls.
+    manifest = dest / "addon.xml"
+    doc = ET.parse(manifest)
+    doc.find("./requires/import[@addon='xbmc.gui']").set("version", "5.17.0")
+    doc.write(manifest, encoding="utf-8", xml_declaration=True)
     path = dest / "xml/Includes.xml"
     edge = '<variable name="AbyssLueurTexture">'
     for name in PALETTES:

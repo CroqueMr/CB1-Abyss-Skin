@@ -56,7 +56,7 @@ def sources():
             if path.startswith("favourites://"):
                 # FileNameAndPath serializes a URL with an empty filename as
                 # host/. Kodi compares the stored favourites://host byte-for-byte.
-                yield path.removesuffix("/"), label, icon
+                yield (path[:-1] if path.endswith("/") else path), label, icon
 
 
 def details(kind, key):
