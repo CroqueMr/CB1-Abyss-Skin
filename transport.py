@@ -297,8 +297,8 @@ def pill(base, down, ribbon, tab):
                   mask="circle-mask", extra="<fadetime>146</fadetime>").replace('align="left"', 'align="center"')
     # Keep the sleeve outside the strip clip during its journey from the player.
     # Its control transition stays within the inset, like the video mask.
-    album = group(effect("Album") + group(_glide(controls, -1, artwork=True) + sleeve),
-                  f"{AUDIO} + !{NO_ALBUM}")
+    album = group(effect("Album") + group(_glide(controls, -1, artwork=True) + sleeve, x=-7, y=-25),
+                  f"{AUDIO} + !{NO_ALBUM}", x=7, y=25, w=44, h=44)
     face += _track(group(_glide(controls, -1) + title)
                    + group(_glide(controls, -1, artwork=True) + artwork))
     # The left control crosses the bottom right corner of the inset.

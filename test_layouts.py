@@ -275,6 +275,14 @@ class Layouts(TestCase):
             self.assertIn("Player.Time", ET.tostring(root, encoding="unicode"))
             self.assertEqual(".sides.png" in ET.tostring(root, encoding="unicode"), active != 0)
 
+    def test_album_transition_uses_the_sleeve_as_its_destination(self):
+        for base in set(cinema.HEADER_IDS.values()):
+            doc = ET.fromstring("<slot>" + transport.pill(base, 510, 0, 0) + "</slot>")
+            frame, = doc.findall(".//include[@content='AbyssPlayingAlbum']/..")
+            self.assertEqual([frame.findtext(k) for k in ("left", "top", "width", "height")],
+                             ["7", "25", "44", "44"])
+            self.assertEqual([frame.findtext("control/" + k) for k in ("left", "top")], ["-7", "-25"])
+
     def test_video_pill_remote_path_and_stop_restore_the_active_tab(self):
         for base in set(cinema.HEADER_IDS.values()):
             doc = ET.fromstring("<slot>" + transport.pill(base, 510, 0, 0) + "</slot>")

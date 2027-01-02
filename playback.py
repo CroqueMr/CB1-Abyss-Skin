@@ -70,7 +70,11 @@ def music(xml):
     info.find("height").text = "1080"
     for old in info.findall("control"):
         ET.SubElement(old, "visible").text = "MusicPlayer.Content(LiveTV)"
-    ET.SubElement(info, "include").text = "AbyssRecord"
+    # The native metadata drawer slides off the left before the destination
+    # window opens. Keep it for radio and present the album on a steady layer.
+    record = ET.SubElement(view.find("controls"), "control", type="group")
+    ET.SubElement(record, "visible").text = standard
+    ET.SubElement(record, "include").text = "AbyssRecord"
     view.write(visualisation, encoding="utf-8", xml_declaration=True)
 
     music_osd = xml / "MusicOSD.xml"
