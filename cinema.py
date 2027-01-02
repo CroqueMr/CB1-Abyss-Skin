@@ -614,7 +614,9 @@ def tile(focused, cid, count=5, favourites=False, shape="", height=None):
             out = group(out, "!" + shortcut("ListItem"), w=w, h=h)
         out += shortcut_art(w,h,mask,shape=="square")
     if focused and shape:
-        out += img("demo-ring",-7,-7,w+14,h+14,WHITE, f"{SCROLLER} + Control.HasFocus({cid})",border=26)
+        inset = rails.FOCUS_INSET
+        out += img("demo-ring", -inset, -inset, w + 2*inset, h + 2*inset, WHITE,
+                   f"{SCROLLER} + Control.HasFocus({cid})", border=26)
     if not focused:
         out+=img(mask,0,0,w,h,"33000000",border=14 if shape=="square" else 0)
     out+=label("[B]$INFO[ListItem.Label][/B]",0,h+6,w,43,18,WHITE if focused else "D9FFFFFF",
@@ -628,8 +630,8 @@ def edges(cid, count=5):
     w, h, step = FORMATS[count]
     # Use the same native-size ring as the layout preview. Preserve the
     # whole corner in the nine-slice so it cannot stretch into a bevel.
-    inset = 7
-    return "".join(img("demo-ring", 107 + step*i - inset, 20 - inset, w + 2*inset, h + 2*inset, WHITE,
+    inset = rails.FOCUS_INSET
+    return "".join(img("demo-ring", 107 + step*i - inset, rails.TILE_TOP - inset, w + 2*inset, h + 2*inset, WHITE,
                        f"{SCROLLER} + Control.HasFocus({cid}) + Container({cid}).Position({i+1})",
                        extra=f"<include>AbyssEdgeEntry{count}_{i}</include>", border=26) for i in range(slots(count)))
 

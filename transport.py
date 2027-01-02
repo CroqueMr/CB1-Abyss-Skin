@@ -4,7 +4,7 @@
 from xml.etree import ElementTree as ET
 
 from layout import control, group, img, label, nav
-from abyss.header_metrics import DOCK_SHIFT, DOCK_WIDTH, DOCK_STEP, dock_left
+from abyss.header_metrics import DOCK_SHIFT, DOCK_WIDTH, DOCK_STEP, DOCK_END_INSET, dock_left
 
 VIDEO = "Player.HasVideo + !Player.IsRemote + !VideoPlayer.Content(LiveTV)"
 AUDIO = "[Player.HasAudio + !Player.IsRemote + !MusicPlayer.Content(LiveTV) + !Skin.HasSetting(Abyss.HideMusicPill)]"
@@ -147,17 +147,20 @@ def caption(focused):
     # Native truncation measures the actual font, including CJK and fallback.
     rail = "40101824" if focused else "68FFFFFF"
     text = ""
+    right = DOCK_WIDTH - DOCK_END_INSET
+    beat_center = right - 8
+    clock_width = 60
     plain = f"[[Player.HasVideo + {NO_IMAGE}] | [Player.HasAudio + {NO_ALBUM}]]"
     for x, condition in ((96, LIVE), (61, f"Player.HasAudio + !{NO_ALBUM}"),
                          (70, f"Player.HasVideo + {POSTER}"), (20, plain)):
-        title = label("[B]$VAR[AbyssPlayingTitle][/B]", x, 23, 219-x, 25, 17, ink,
+        title = label("[B]$VAR[AbyssPlayingTitle][/B]", x, 23, beat_center - 15 - x, 25, 17, ink,
                  extra="<scroll>false</scroll><wrapmultiline>false</wrapmultiline>", shadow=shadow)
-        title += control("progress", x+1, 57, 178-x, 4,
+        title += control("progress", x+1, 57, right - clock_width - 4 - x, 4,
                     f'<texturebg colordiffuse="{rail}">colors/white.png</texturebg>'
                     f'<midtexture colordiffuse="{ink}">colors/white.png</midtexture>'
                     '<lefttexture/><righttexture/><overlaytexture/><info>Player.Progress</info>')
         text += group(title, condition)
-    text += label("$INFO[Player.Time]", 182, 47, 60, 23, 15, ink, "right",
+    text += label("$INFO[Player.Time]", right - clock_width, 47, clock_width, 23, 15, ink, "right",
                   extra="<scroll>false</scroll>", shadow=shadow)
     # Five centred bars from 1A. The native pulse is decorative and does
     # not read the audio stream. Pause replaces it with two static strokes.
@@ -165,7 +168,7 @@ def caption(focused):
     for i, size in enumerate((3, 5, 8, 5, 3)):
         low = 2 * .88 * (2.5 + .19 * size)
         high = 2 * .88 * (2.5 + .99 * size)
-        x = 234 + (i-2) * 4.7 * .88
+        x = beat_center + (i-2) * 4.7 * .88
         duration = round(3142 / (8 + .55 * i))
         pulse = ('<animation type="Conditional" condition="!Player.Paused" pulse="true">'
                  f'<effect type="zoom" start="100,{low/high*100:.1f}" end="100,100" '
@@ -174,7 +177,7 @@ def caption(focused):
         bars += img("round", f"{x-1.08:.2f}", f"{35-high/2:.2f}", 2.16, f"{high:.2f}", ink,
                     border="0,1,0,1", extra=pulse)
     return (text + group(bars, "!Player.Paused") +
-            group("".join(img("ed-r2", x, 28, 4, 14, ink, border=2) for x in (228, 236)), "Player.Paused"))
+            group("".join(img("ed-r2", x, 28, 4, 14, ink, border=2) for x in (beat_center - 6, beat_center + 2)), "Player.Paused"))
 
 
 def _glide(away, direction, *, artwork=False):

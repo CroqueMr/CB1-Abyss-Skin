@@ -124,6 +124,22 @@ class Layouts(TestCase):
                 self.assertEqual(int(image.findtext("width")), w+14)
                 self.assertEqual(int(image.findtext("height")), h+14)
 
+    def test_mixed_focus_ring_fits_the_list_without_moving_the_artwork(self):
+        for count, (_, height, _) in cinema.FORMATS.items():
+            for free in (False, True):
+                with self.subTest(count=count, free=free):
+                    xml = rails.mixed_layout(count, cinema.tile, free)
+                    row = ET.fromstring("<row>" + xml + "</row>")
+                    top = int(row.findtext("top"))
+                    bottom = top + int(row.findtext("height"))
+                    for cell, normal in zip(row.find("focusedlayout"), row.find("itemlayout")):
+                        self.assertEqual(cell.findtext("top"), normal.findtext("top"))
+                        ring = cell.find(".//control[texture='abyss/demo-ring.png']")
+                        y = top + int(cell.findtext("top")) + int(ring.findtext("top"))
+                        self.assertGreaterEqual(y, top)
+                        self.assertEqual(y + int(ring.findtext("height")), 20 + height + 7)
+                        self.assertLessEqual(y + int(ring.findtext("height")), bottom)
+
     def test_shortcut_backdrop_precedes_thumbnail_for_home_and_favourites(self):
         import variant
         var = ET.fromstring("<vars>"+cinema.background_variable()+"</vars>")[0]
@@ -219,9 +235,14 @@ class Layouts(TestCase):
             self.assertEqual(group.findtext("visible"), transport._shown(base))
             # Only one of the light and dark states is visible at a time.
             bars = root.findall(".//control[@type='progress']")
-            self.assertEqual(sorted(int(b.findtext("width")) for b in bars), [82,82,108,108,117,117,158,158])
+            self.assertEqual(sorted(int(b.findtext("width")) for b in bars), [77,77,103,103,112,112,153,153])
+            clocks = [c for c in root.iter("control") if c.findtext("label") == "$INFO[Player.Time]"]
+            self.assertEqual(len(clocks), 2)
+            for clock in clocks:
+                self.assertEqual(int(clock.findtext("left")) + int(clock.findtext("width")), 237)
             for bar in bars:
                 self.assertEqual(bar.findtext("info"), "Player.Progress")
+                self.assertEqual(int(bar.findtext("left")) + int(bar.findtext("width")), 174)
             labels = [el for el in root.findall(".//control[@type='label']")
                       if "AbyssPlayingTitle" in el.findtext("label", "")]
             self.assertEqual(len(labels), 8)

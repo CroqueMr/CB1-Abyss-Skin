@@ -2,7 +2,7 @@
 """Build a self-contained, illustrated Kodi preview. No player or library actions."""
 
 import variant
-from abyss.header_metrics import FLAT_ALPHA, flat_tint
+from abyss.header_metrics import DOCK_END_INSET, DOCK_WIDTH, FLAT_ALPHA, flat_tint
 from abyss.views import mixed_height, FORMATS, POSTERS, ROWS, slots
 from layout import MUTED, WHITE, group, img, label
 from palettes import FLAT_GREY, NAMES, colors, flat, swatches
@@ -429,6 +429,7 @@ def playback():
                   f"{on} + {video}", 302, 22, 320, 40)
     body += group(preview_tabs() + appear(0, -106, 0), f"{on} + {music}", 302, 22, 320, 40)
     body += group(preview_tabs(), off, 196, 22, 320, 40)
+    right = 204 - round(204 * DOCK_END_INSET / DOCK_WIDTH)
     shell = preview_bar(0,0,204,"flatBar","B23D5060")
     artwork = art("flight", 14, 4, 22, 32).replace("demo-mask-22x32", "round-mask")
     cover = img("abyss/films/orbit.png", 5, 5, 30, 30, aspect="scale", mask="circle-mask")
@@ -439,17 +440,18 @@ def playback():
     pictures += travel("fade", 100, 0, 2630, 175)
     details = ""
     for test, x in ((live, 66), (poster, 43), (plain, 16), (album, 44)):
-        text = label("[B]$LOCALIZE[31864][/B]", x, 1, 171-x, 22, 15, WHITE)
-        text += img(PLAIN, x, 27, 147-x, 3, "60FFFFFF")
-        text += img(PLAIN, x, 27, round((147-x)*.46), 3, WHITE)
+        text = label("[B]$LOCALIZE[31864][/B]", x, 1, right-22-x, 22, 15, WHITE)
+        text += img(PLAIN, x, 27, right-46-x, 3, "60FFFFFF")
+        text += img(PLAIN, x, 27, round((right-46-x)*.46), 3, WHITE)
         details += group(text + appear(0, 0, 0), test)
-    details += label("37:11", 148, 18, 45, 20, 15, WHITE, "right", video)
-    details += label("1:19", 148, 18, 45, 20, 15, WHITE, "right", music)
+    details += label("37:11", right-45, 18, 45, 20, 15, WHITE, "right", video)
+    details += label("1:19", right-45, 18, 45, 20, 15, WHITE, "right", music)
     for i, size in enumerate((5, 10, 14, 10, 5)):
+        center = right - 9 + (i-2)*3
         beat = (f'<animation type="Conditional" condition="{MOTION} + {on}" pulse="true">'
                 f'<effect type="zoom" start="100,38" end="100,100" time="{310+i*38}" '
-                f'center="{178+i*3},{12}" tween="sine" easing="inout"/></animation>')
-        details += img(PLAIN, 177+i*3, 12-size//2, 2, size, WHITE, extra=beat)
+                f'center="{center},12" tween="sine" easing="inout"/></animation>')
+        details += img(PLAIN, center-1, 12-size//2, 2, size, WHITE, extra=beat)
     details += travel("slide", "0,0", "0,-42", 2630, 320)
     details += travel("fade", 100, 0, 2700, 175)
     controls = img("round", 65, 6, 28, 28) + img("round", 111, 6, 28, 28, "25FFFFFF")

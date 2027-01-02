@@ -6,6 +6,9 @@ from abyss.views import slots, POSTERS, EXTRA, WINDOWS, FORMATS, WEEKS, setting,
 from layout import group, tag
 from abyss.views import mixed_height, tile_width
 
+TILE_TOP = 20
+FOCUS_INSET = 7
+
 
 def rail_mode(page):
     key = setting(page, "View")
@@ -154,8 +157,11 @@ def mixed_layout(n, tile, free=False):
     # The smallest slot bounds the cache. Kodi uses the measured advances
     # when positioning, scrolling, hit testing and stopping at the tail.
     step = tile_width(h,"poster") + 16
-    out = (tag("left",107-step) + tag("top",20) + tag("width",1726+2*step) +
-           tag("height",h+53) + tag("endmovement",16) +
+    # Mixed rows draw the ring inside Kodi's fixed-list clip. Extend the
+    # clip upwards and offset both layouts equally to keep the tile baseline.
+    extent = h + 53 + FOCUS_INSET
+    out = (tag("left",107-step) + tag("top", TILE_TOP - FOCUS_INSET) + tag("width",1726+2*step) +
+           tag("height",extent) + tag("endmovement",16) +
            tag("itemwidth",f"$VAR[AbyssStep$PARAM[shape]{n}]"))
     for role in ("itemlayout", "focusedlayout"):
         cells = ""
@@ -163,8 +169,8 @@ def mixed_layout(n, tile, free=False):
             actual = mixed_height(h, shape, free)
             width = tile_width(actual, shape)
             body = tile(role=="focusedlayout", "$PARAM[rail]", n, True, shape, actual)
-            cells += group(body, mixed_test("$PARAM[shape]",shape), y=h-actual, w=width,h=actual+53)
-        out += f'<{role} width="{step}" height="{h+53}">{cells}</{role}>'
+            cells += group(body, mixed_test("$PARAM[shape]",shape), y=FOCUS_INSET + h - actual, w=width,h=actual+53)
+        out += f'<{role} width="{step}" height="{extent}">{cells}</{role}>'
     return out
 
 
@@ -179,7 +185,7 @@ def list_layout(defs, page, cid, body, edges, favourites=False, row=None):
                 "".join(
                     (
                         tag("left", 107 - step),
-                        tag("top", 20),
+                        tag("top", TILE_TOP),
                         tag("width", 1920 + 2 * (step - 107)),
                         tag("height", h + 53),
                         tag("endmovement", slots(n) - 1),
