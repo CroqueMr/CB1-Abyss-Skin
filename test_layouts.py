@@ -276,12 +276,17 @@ class Layouts(TestCase):
             self.assertEqual(play.findtext("onleft"), str(base+1))
             self.assertEqual(stop.findtext("onright"), str(base+3))
             self.assertFalse(doc.findall(".//effect[@type='rotatex']"))
-            self.assertEqual(len(doc.findall(".//clipchildren")), 2)
+            self.assertEqual(len(doc.findall(".//clipchildren")), 3)
             slides = [a for a in doc.iter("animation") if a.find("effect[@type='slide'][@time='320']") is not None]
-            self.assertEqual([a.find("effect").get("end") for a in slides], ["0,-60","0,60","0,-60"])
-            controls = slides[:2]
-            self.assertEqual(len(controls), 2)
-            front, back = (a.get("condition") for a in controls)
+            self.assertEqual([a.find("effect").get("end") for a in slides], ["0,-60","0,-60","0,60"])
+            cover = doc.find(".//effect[@type='slide'][@time='175']")
+            self.assertEqual(cover.get("end"), "0,-6")
+            moving = next(node for node in doc.iter("control")
+                          if node.find("control[@type='videowindow']") is not None)
+            self.assertFalse(moving.findall(".//texture"))
+            # Draw the control face after the clipped video frame and its mask.
+            self.assertEqual(slides[0].get("condition"), slides[1].get("condition"))
+            front, back = slides[0].get("condition"), slides[-1].get("condition")
             self.assertEqual(back, "!" + front)
             for i in (6, 7):
                 self.assertIn(f"Control.HasFocus({base+i})", front)

@@ -432,9 +432,12 @@ def playback():
     shell = preview_bar(0,0,204,"flatBar","B23D5060")
     artwork = art("flight", 14, 4, 22, 32).replace("demo-mask-22x32", "round-mask")
     cover = img("abyss/films/orbit.png", 5, 5, 30, 30, aspect="scale", mask="circle-mask")
-    details = group(artwork, poster)
-    details += group(cover.replace('align="left"', 'align="center"'), album)
-    details += group(art("flight", 5, 5, 53, 30).replace("demo-mask","dock-mask"), live)
+    pictures = group(artwork, poster)
+    pictures += group(cover.replace('align="left"', 'align="center"'), album)
+    pictures += group(art("flight", 5, 5, 53, 30).replace("demo-mask","dock-mask"), live)
+    pictures += travel("slide", "0,0", "0,-4", 2630, 175)
+    pictures += travel("fade", 100, 0, 2630, 175)
+    details = ""
     for test, x in ((live, 66), (poster, 43), (plain, 16), (album, 44)):
         text = label("[B]$LOCALIZE[31864][/B]", x, 1, 171-x, 22, 15, WHITE)
         text += img(PLAIN, x, 27, 147-x, 3, "60FFFFFF")
@@ -456,7 +459,7 @@ def playback():
     controls += travel("slide", "0,42", "0,0", 2630, 320)
     controls += travel("fade", 0, 100, 2705, 175)
     shell += group("<clipchildren>true</clipchildren>" + group(details, w=204, h=40)
-                   + group(controls, MOTION, w=204, h=40), w=204, h=40)
+                   + group(pictures, w=204, h=40) + group(controls, MOTION, w=204, h=40), w=204, h=40)
     shell += img("ChevronUp",94,-14,16,16,WHITE,extra=travel("fade",100,0,2620,155))
     shell += img("ChevronDown",94,38,16,16,WHITE,MOTION,extra=travel("fade",0,100,2794,155))
     reveal = travel("fade", 0, 100, 1040, 170)
@@ -464,7 +467,7 @@ def playback():
     body += group(shell + appear(125,0,-8), f"{on} + {music}", 84, 22, 204, 40)
     frame = art("flight", 0, 0, 712, 401, True)
     moving = frame + travel("zoom", "0,0,712,401", "89,27,53,30", 760, 540)
-    moving += travel("fade", 100, 0, 1290, 75)
+    moving += travel("fade", 100, 0, 1225, 75)
     body += group(moving, f"{on} + {live} + {MOTION}", w=712, h=401)
     body += group(frame + travel("fade", 100, 0, 820, 310), f"{video} + [{off} | !{live}] + {MOTION}")
     return body

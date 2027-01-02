@@ -177,11 +177,14 @@ def caption(focused):
             group("".join(img("ed-r2", x, 28, 4, 14, ink, border=2) for x in (228, 236)), "Player.Paused"))
 
 
-def _glide(away, direction):
+def _glide(away, direction, *, artwork=False):
     """Both faces translate along the same vertical axis on a reversible timeline."""
+    # A round cover touches the left arc after seven pixels of travel.
+    # Dissolve it inside the inset while the lettering keeps moving.
+    distance, duration, delay = (6, 175, 0) if artwork else (60, 320, 70)
     return (f'<animation type="Conditional" condition="{away} + !Skin.HasSetting(Abyss.Reduce)">'
-            f'<effect type="slide" start="0,0" end="0,{direction*60}" time="320" tween="sine" easing="inout"/>'
-            '<effect type="fade" start="100" end="0" delay="70" time="175" '
+            f'<effect type="slide" start="0,0" end="0,{direction*distance}" time="{duration}" tween="sine" easing="inout"/>'
+            f'<effect type="fade" start="100" end="0" delay="{delay}" time="175" '
             'tween="sine" easing="inout"/></animation>'
             f'<animation effect="fade" start="100" end="0" time="0" '
             f'condition="{away} + Skin.HasSetting(Abyss.Reduce)">Conditional</animation>')
@@ -273,21 +276,28 @@ def pill(base, down, ribbon, tab):
                              ("$INFO[VideoPlayer.Cover]", "String.IsEmpty(VideoPlayer.Art(poster)) + String.IsEmpty(VideoPlayer.Art(tvshow.poster))")):
         photo += img(texture, 24, 25, 32, 44, test=visible, aspect="scale",
                      mask="round-mask").replace('align="left"', 'align="center"')
-    title += group(photo, f"Player.HasVideo + {POSTER}")
+    artwork = group(photo, f"Player.HasVideo + {POSTER}")
     cover = ("!String.IsEmpty(MusicPlayer.Cover) + "
              "!String.EndsWith(MusicPlayer.Cover,DefaultAlbumCover.png)")
     sleeve = img("round", 7, 25, 44, 44, "FF172536")
     sleeve += img("Disc3", 15, 33, 28, 28, "E8FFFFFF")
     sleeve += img("$INFO[MusicPlayer.Cover]", 7, 25, 44, 44, test=cover, aspect="scale",
                   mask="circle-mask", extra="<fadetime>146</fadetime>").replace('align="left"', 'align="center"')
-    title += group(sleeve, f"{AUDIO} + !{NO_ALBUM}")
-    face += _track(group(_glide(controls, -1) + title) + group(_glide("!" + controls, 1) + commands))
+    artwork += group(sleeve, f"{AUDIO} + !{NO_ALBUM}")
+    face += _track(group(_glide(controls, -1) + title)
+                   + group(_glide(controls, -1, artwork=True) + artwork))
+    # The left control crosses the bottom right corner of the inset.
+    actions = _track(group(_glide("!" + controls, 1) + commands))
     # The thumbnail is the only viewport. The rounded inset is a small
     # overlay pulled from the same cached glass as the pill.
     corners = (img(f"$VAR[AbyssRibbon{ribbon},,.corners.png]", 8, 25, 78, 44)
                + img("playing-corners", 8, 25, 78, 44, "FFF5F5F7", active, extra=highlight))
-    # Clear the corner mask as soon as the video leaves the inset. The empty
-    # group still serves as the completion signal for the fullscreen action.
+    # The mask belongs to the aperture, not the moving video. Hide it
+    # after the video clears the clip to expose the underlying flat tint.
+    corners += (f'<animation effect="fade" condition="{controls} + !Skin.HasSetting(Abyss.Reduce)" '
+                'start="100" end="0" delay="218" time="22">Conditional</animation>'
+                f'<animation effect="fade" condition="{controls} + Skin.HasSetting(Abyss.Reduce)" '
+                'start="100" end="0" time="0">Conditional</animation>')
     gate = group('<animation effect="fade" time="460" start="100" end="0">Hidden</animation>' +
                  '<animation effect="fade" condition="Window.Previous(fullscreenvideo)" '
                  'delay="512" time="48">WindowOpen</animation>' + group(corners, LIVE + " + !" + expand),
@@ -300,5 +310,5 @@ def pill(base, down, ribbon, tab):
                    '<effect type="fade" start="100" end="0" delay="25" time="168" tween="sine" easing="inout"/>'
                    '</animation>')
     window = group("<clipchildren>true</clipchildren>" + effect("Viewport") +
-                   group(_glide(controls, -1) + video + gate, x=-8, y=-25), x=8, y=25, w=78, h=44)
-    return body + group(effect("Anchor") + exit_motion + face + window, _shown(base), cid=base+33)
+                   group(group(_glide(controls, -1) + video) + gate, x=-8, y=-25), x=8, y=25, w=78, h=44)
+    return body + group(effect("Anchor") + exit_motion + face + window + actions, _shown(base), cid=base+33)
