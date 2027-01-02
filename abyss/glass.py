@@ -296,11 +296,16 @@ def render(picture, profile_width, widths, offset, clock_width, path, *, series=
     bar_color, button_color = finishes
     page = picture if isinstance(picture, tuple) else None
     strip = None
-    if page and not (bar_color and button_color):
+    translucent_dock = widths and bar_color and bar_color[:2] != "FF"
+    sample = not (bar_color and button_color) or translucent_dock
+    if page and sample:
         strip = page_strip(page)
-    elif not page and picture is not None and not (bar_color and button_color):
+    elif not page and picture is not None and sample:
         height = 125 if widths else 675
         with Image.open(picture) as src:
+            if bar_color and button_color:
+                # Both surfaces are Flat. Only the tiny corner mask needs colour.
+                src.draft("RGB", (480, 270))
             w, h = src.size
             view_w, view_h = SHOW_ART if series else (1920, 1080)
             unit = min(w / view_w, h / view_h)
@@ -405,7 +410,7 @@ def render(picture, profile_width, widths, offset, clock_width, path, *, series=
     left = (1921-widest)//2
     # All docked pages share the same blur pass, regardless of tab count.
     start = min(dock_left(w, i) for i, w in enumerate(widths))
-    band = blur(start, 18, left + widest - start, 58)
+    band = None if bar_color else blur(start, 18, left + widest - start, 58)
     for index, width in enumerate(widths):
         x = (1921-width)//2
         canvas = base.copy()
@@ -425,6 +430,13 @@ def render(picture, profile_width, widths, offset, clock_width, path, *, series=
                  surface(area, shine(DOCK_WIDTH)[0]))
         glass.save(f"{ribbon}.dock.png", compress_level=1)
         inset = glass.crop((8, 7, 86, 51))
+        if translucent_dock and strip is not None:
+            # The opaque video occupies the entire rectangle. Reconstruct
+            # the Flat surface behind its corners before applying the mask.
+            back = strip.crop((film + 8, 25, film + 86, 69))
+            if not page:
+                back = back.point(lambda value: value * 0xE6 / 255)  # Home artwork tint
+            inset = Image.alpha_composite(back.convert("RGBA"), inset)
         inset.putalpha(playing_corners())
         inset.save(f"{ribbon}.corners.png", compress_level=1)
 

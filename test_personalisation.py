@@ -10,6 +10,30 @@ from abyss import inset, views
 
 
 class PersonalisationTests(unittest.TestCase):
+    def test_translucent_video_corners_match_the_bar_over_the_page(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from PIL import Image
+        from abyss import header_metrics
+
+        with patch.dict(sys.modules, xbmc=Mock(), xbmcgui=Mock(), xbmcvfs=Mock(),
+                        excerpt=Mock(), header_metrics=header_metrics):
+            from abyss import glass
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "bar.png"
+            backdrop = Path(temp) / "back.jpg"
+            for value, buttons in ((220, "CC112233"), (70, None)):
+                with self.subTest(value=value):
+                    Image.new("RGB", (480, 270), (value,) * 3).save(backdrop)
+                    glass.render(backdrop, 0, (620,), 0, 96, path, finishes=("7A112233", buttons))
+                    with Image.open(str(path) + ".corners.png") as corners:
+                        # The aperture must hide the square video, never expose
+                        # a solid slab of the Flat colour or cover the movie.
+                        self.assertEqual(corners.getpixel((40, 23))[3], 0)
+                        red, _, _, alpha = corners.getpixel((3, 3))
+                        self.assertEqual(alpha, 255)
+                        self.assertAlmostEqual(red, (0x11 * 122 + value * 0.9 * 133) / 255, delta=2)
+
     def test_preview_has_no_separate_command_row(self):
         import layout_preview
         import xml.etree.ElementTree as ET
