@@ -157,8 +157,10 @@ def header_surface(x, y, width, fallback="", *, tint=None):
     texture = "header-icon" if width == 48 else "header-clock"
     if tint is None:
         tint = "$VAR[AbyssGlassLeft]" if width == 48 and x < 960 else "$VAR[AbyssGlassRight]"
-    return (img("tab-active", x, y, width, 48, tint, fallback, border="24,0,24,0")
-            + img(texture, x-15, y-15, width+30, 80, test=fallback, border="39,0,39,0"))
+    flat = "Skin.HasSetting(Abyss.FlatButtons)"
+    return group(img("tab-active", x, y, width, 48, "$VAR[AbyssFlat]", flat, border="24,0,24,0")
+                 + img("tab-active", x, y, width, 48, tint, "!" + flat, border="24,0,24,0")
+                 + img(texture, x-15, y-15, width+30, 80, test="!" + flat, border="39,0,39,0"), fallback)
 
 
 PROFILE_VISIBLE = ("String.IsEqual(Skin.String(Abyss.ProfileName),yes) | "
@@ -181,8 +183,10 @@ def profile_backdrop(clock_x, y, fallback=""):
                    f'abyss/{texture}.png</texturenofocus></control>')
         return control("grouplist", left, y-margin, width, height,
                        "<orientation>horizontal</orientation><align>right</align>" + measure)
-    return group(layer("tab-active", 48, 0, 24, "$VAR[AbyssGlassRight]")
-                 + layer("header-clock", 80, 15, 39, "FFFFFFFF"), fallback)
+    flat = "Skin.HasSetting(Abyss.FlatButtons)"
+    return group(group(layer("tab-active", 48, 0, 24, "$VAR[AbyssFlat]"), flat)
+                 + group(layer("tab-active", 48, 0, 24, "$VAR[AbyssGlassRight]")
+                         + layer("header-clock", 80, 15, 39, "FFFFFFFF"), "!" + flat), fallback)
 
 
 def clock_face(width, right, y, fallback, profile, decorate=None):

@@ -160,9 +160,9 @@ class Classic(unittest.TestCase):
         self.assertIn("!String.IsEmpty(Window(Home).Property(Abyss.NavReady))", shadows.findtext("visible"))
         self.assertIn("!String.IsEqual(Window(Home).Property(Abyss.NavReady),native)", shadows.findtext("visible"))
         previous = home.findall(".//control[@id='8100']/onleft")
-        self.assertEqual(previous[-1].text, "8126")
+        self.assertEqual(previous[-1].text, "8131")
         self.assertIsNone(previous[-1].get("condition"))
-        self.assertEqual(previous[7].get("condition"), "String.IsEqual(Skin.String(Abyss.TabOrder16),Files)")
+        self.assertEqual(previous[7].get("condition"), "String.IsEqual(Skin.String(Abyss.TabOrder21),Files)")
         self.assertEqual(previous[7].text, "8117")
         page = doc.find("variable[@name='AbyssTabPage0']")
         self.assertEqual(page.findtext("value[@condition='Control.HasFocus(8117)']"),

@@ -88,6 +88,10 @@ class PreviewTests(unittest.TestCase):
             with self.subTest(locale=locale):
                 self.assertEqual(strings.keys(), translations["en_gb"].keys())
                 self.assertTrue(all(t.strip() for t in strings.values()))
+                for preset, label in views.ART_LABELS.items():
+                    self.assertIn(str(views.columns(preset)), strings[label])
+                for msg in range(31918,31924):
+                    self.assertTrue(strings[msg].strip())
                 for age in views.WEEKS:
                     if age > 1:
                         self.assertIn(str(age), views.label_age(age, strings.get))
@@ -153,6 +157,126 @@ class PreviewTests(unittest.TestCase):
             spec.loader.exec_module(module)
         self.module = module
         self.dialog = module.Editor()
+
+    def test_surface_choice_is_independent_and_backwards_compatible(self):
+        for bar in ("glass", "theme", "grey"):
+            for buttons in ("glass", "theme", "grey"):
+                active = set()
+                for key, value in (("Bar", bar), ("Buttons", buttons)):
+                    if value != "glass":
+                        active.add(f"Skin.HasSetting(Abyss.Flat{key})")
+                    if value == "grey":
+                        active.add(f"Skin.HasSetting(Abyss.Grey{key})")
+                self.module.xbmc.getCondVisibility.side_effect = active.__contains__
+                self.assertEqual(self.module.finish("Bar"), bar)
+                self.assertEqual(self.module.finish("Buttons"), buttons)
+        self.module.xbmc.getCondVisibility.side_effect = {"Skin.HasSetting(Abyss.GreyBar)"}.__contains__
+        self.assertEqual(self.module.finish("Bar"), "glass")
+
+    def test_grey_is_neutral_translucent_and_localised(self):
+        import palettes
+        from layout_preview import finish
+        alpha, r, g, b = bytes.fromhex(palettes.FLAT_GREY)
+        self.assertEqual(r, g)
+        self.assertEqual(g, b)
+        self.assertTrue(0 < alpha < 255)
+        self.assertIn(palettes.FLAT_GREY, finish())
+        self.assertIn(palettes.FLAT_GREY, palettes.header_colors())
+        for lang, values in customise.catalog().items():
+            self.assertNotEqual(values[31889], values[31890], lang)
+            self.assertTrue(all(values[n].startswith("Flat") for n in (31889, 31890)), lang)
+
+    def test_pill_switches_keep_both_formats_independently(self):
+        for video, music in ((True,True),(False,True),(True,False),(False,False)):
+            data = dict(background=video, mini="poster", musicPill=music, musicArt="none")
+            editor = SimpleNamespace(data=data,page=5,choice=None)
+            keys = [r[0] for r in self.module.Editor.items(editor)]
+            self.assertIn("background",keys)
+            self.assertIn("musicPill",keys)
+            self.assertEqual(video, "mini" in keys)
+            self.assertEqual(music, "musicArt" in keys)
+            self.assertEqual(("poster","none"),(data["mini"],data["musicArt"]))
+
+    def test_profile_defaults_and_explicit_choices(self):
+        module = self.module
+        module.xbmc.getCondVisibility.return_value = False
+        module.xbmc.getInfoLabel.return_value = ""
+        read = lambda zone: [["Home", "Home", True]] if zone == "Tab" else []
+        d = module.options(read)
+        self.assertEqual((d["background"], d["mini"], d["flatBar"], d["flatButtons"]),
+                         (True, "video", "glass", "glass"))
+        self.assertEqual((d["view"]["Home"], d["art"]["Home"], d["rowArt"]), ("Carousel", "5", {}))
+        self.assertEqual((True, "album"), (d["musicPill"], d["musicArt"]))
+        values = {"Abyss.Thumbnail": "none", "Abyss.Artwork": "6",
+                  "Abyss.RowArt": views.pack({"Resume": "7", "Movies": "99"})}
+        module.xbmc.getInfoLabel.side_effect = lambda v: values.get(v[12:-1], "")
+        module.xbmc.getCondVisibility.side_effect = lambda v: v in (
+            "Skin.HasSetting(Abyss.PauseOnExit)", "Skin.HasSetting(Abyss.FlatButtons)")
+        d = module.options(read)
+        self.assertEqual((d["background"], d["mini"], d["flatBar"], d["flatButtons"]),
+                         (False, "none", "glass", "theme"))
+        self.assertEqual((d["art"]["Home"], d["rowArt"]), ("6", {"Resume": "7"}))
+        self.assertEqual((True, "album"), (d["musicPill"], d["musicArt"]))
+        module.xbmc.getCondVisibility.side_effect = lambda v: v in (
+            "Skin.HasSetting(Abyss.HideMusicPill)", "Skin.HasSetting(Abyss.NoAlbum)")
+        d = module.options(read)
+        self.assertEqual((False, "none"), (d["musicPill"], d["musicArt"]))
+        self.assertEqual((True, "none"), (d["background"], d["mini"]))
+
+    @patch.dict(sys.modules, {"excerpt": excerpt})
+    def test_five_folders_reorder_and_reuse_a_slot(self):
+        dlg = self.dialog
+        dlg.data = {"folders": {}, "tabs": [["Home", "Home", True]]}
+        dlg.page, dlg.positions, dlg.choice = 1, {1: 1}, None
+        dlg.names, dlg.ribbon = {}, SimpleNamespace(widths={})
+        dlg.render = Mock()
+        dialog = Mock()
+        self.module.xbmcgui.Dialog = lambda: dialog
+        for i, key in enumerate(views.FOLDERS):
+            self.assertEqual(list(dlg.items())[-1][0], "addFolder")
+            dialog.browseSingle.return_value = f"/media/Cin%C3%A9ma%20{i}/"
+            self.assertTrue(dlg.folder(key))
+        self.assertNotIn("addFolder", [k for k,*_ in dlg.items()])
+        self.assertEqual(dlg.names["Folder1"], "Cinéma 0")
+        dialog.input.return_value = "New name"
+        self.assertTrue(dlg.folder("Folder1", rename=True))
+        self.assertEqual(dlg.data["tabs"][1][1], "New name")
+        dlg.data["tabs"].reverse()
+        dlg.origin = "Folder3"
+        dlg.accept("toggle")
+        self.assertFalse(dlg.data["tabs"][2][-1])
+        dlg.accept("remove")
+        self.assertNotIn("Folder3", dlg.data["folders"])
+        self.assertEqual(list(dlg.items())[-1][0], "addFolder")
+        self.assertEqual(len(dlg.data["folders"]), 4)
+        dialog.browseSingle.return_value = ""
+        self.assertFalse(dlg.folder("Folder3"))
+        self.assertEqual(len(dlg.data["folders"]), 4)
+        dialog.browseSingle.return_value = "/media/Fifth/"
+        dlg.entries = list(dlg.items())
+        dlg.position = lambda: len(dlg.entries) - 1
+        dlg.activate()
+        self.assertEqual(dlg.data["folders"]["Folder3"][0], "Fifth")
+        self.assertEqual(len(dlg.data["folders"]), 5)
+
+    def test_row_format_follows_genre_after_reordering(self):
+        rows = [["g23", "", False], ["g42", "", True], ["Movies", "", True]]
+        d = {"rows":{"Home": rows}, "art":{"Home":"5"}, "rowArt":{"g23":"7", "g42":"6"}}
+        values = {}
+        with patch.dict(sys.modules, {"genres": SimpleNamespace(SLOTS=3)}):
+            self.module.save_rows(d, values.__setitem__)
+            self.assertEqual(values["Abyss.RailGenre0"], "6")
+            self.assertEqual(values["Abyss.RailGenre1"], "")
+            self.assertEqual(values["Abyss.Stride"], "5")
+            rows[0][2] = True
+            self.module.save_rows(d, values.__setitem__)
+            self.assertEqual(values["Abyss.RailGenre0"], "7")
+            self.assertEqual(values["Abyss.RailGenre1"], "6")
+            self.assertEqual(values["Abyss.Stride"], "7")
+            d["rowArt"].clear()
+            self.module.save_rows(d, values.__setitem__)
+            self.assertEqual(values["Abyss.RailGenre0"], "")
+            self.assertEqual(values["Abyss.Stride"], "")
 
     def test_ink_sounds_enabled_only_on_explicit_selection(self):
         pack = "resource.uisounds.ink"
@@ -292,15 +416,15 @@ class PreviewTests(unittest.TestCase):
 
     def test_strips_move_only_on_new_targets_and_preserve_end_caps(self):
         dlg = self.dialog
-        controls = {cid: Mock() for cid in [*range(81, 86), *range(210, 213), *range(310, 313)]}
+        controls = {cid: Mock() for cid in [*range(81, 87), *range(210, 213), *range(310, 313)]}
         dlg.setProperty = Mock()
         dlg.names = {"TV": "TV"}
         dlg.getControl = controls.__getitem__
         self.module.xbmc.getCondVisibility.return_value = False
-        measure = iter([121.4, 268.5, 252.5, 118.3, 193.4])
+        measure = iter([121.4, 268.5, 252.5, 118.3, 193.4, 125.0])
         with patch.object(self.module, "text_metrics", return_value=(lambda s: next(measure), len)):
             bar = self.module.Ribbon(dlg)
-        self.assertEqual([x for x, _ in bar.chapters], [0, 171, 490, 792, 961])
+        self.assertEqual([x for x, _ in bar.chapters], [0, 171, 490, 792, 961, 1204])
         for page, (_, width) in zip(views.CHAPTERS, bar.chapters):
             controls[81 + page].setWidth.assert_called_once_with(width)
         bar.pill(210, 50, 180, 36)
@@ -362,7 +486,7 @@ class PreviewTests(unittest.TestCase):
             self.assertTrue(highlights)
             for visible in focus.findall('./control[@type="group"]/visible'):
                 self.assertIn(f"Control.HasFocus({cid})", visible.text)
-        for cid in range(81, 86):
+        for cid in range(81, 87):
             self.assertEqual(tree.findtext(f'.//control[@id="{cid}"]/height'), "49")
 
     def test_choice_rebuild_restores_focus_after_selection(self):

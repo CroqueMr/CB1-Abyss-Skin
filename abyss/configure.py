@@ -10,6 +10,8 @@ from weakref import proxy
 import xbmc
 import xbmcgui
 from sheets_runtime import THEMES, apply_theme, current_theme, rpc
+from views import row_style, shape_for, type_rules, tile_width, kinds, SIZES, SHAPES
+from views import ART_LABELS, FOLDERS, FORMATS, chapter_id, default_art, folders, unpack, pack
 from views import ART, CHAPTERS, EXTRA, MODES, PAGES, ROWS, WEEKS, base_mode, label_age, pages_of, setting
 
 
@@ -54,6 +56,15 @@ def activate_sounds(pack):
             sound("lookandfeel.soundskin", "") == pack)
 
 
+FINISHES = {"glass": "Glass", "theme": 31889, "grey": 31890}
+
+
+def finish(part):
+    if not has("Abyss.Flat" + part):
+        return "glass"
+    return "grey" if has("Abyss.Grey" + part) else "theme"
+
+
 def options(read):
     mode = {p: text(setting(p, "View")) or base_mode(p) for p in PAGES}
     for p in PAGES:
@@ -62,15 +73,19 @@ def options(read):
     mode["Home"] = "Scroller" if has("Abyss.Scroller") else "Carousel"
     if mode["Favourites"] in MODES[:2]:
         mode["Favourites"] = "List" if has("Abyss.FavouriteLines") else "Grid"
-    art = {p: text(setting(p, "Artwork")) or "6" for p in PAGES}
+    art = {p: text(setting(p, "Artwork")) or default_art(p) for p in PAGES}
     for p in PAGES:
         if art[p] not in ART:
-            art[p] = "6"
+            art[p] = default_art(p)
     tabs = read("Tab")
     main = text("Abyss.Start") or "Home"
     if main not in PAGES[:4]:
         main = "Home"
     rows = {"Home": read("Row")}
+    custom = {}
+    if text("Abyss.UserRows"):
+        from shelves import decode
+        custom = decode(text("Abyss.UserRows"))
     for p, names in EXTRA.items():
         data = {k: [k, get(title), not has(setting(p, "Row" + k))] for k, title in names}
         keys = [text(setting(p, "RowOrder" + str(i))) for i in range(len(data))]
@@ -91,7 +106,20 @@ def options(read):
         "rows": rows,
         "name": name,
         "weeks": weeks,
-        "background": has("Abyss.Background"),
+        "background": not has("Abyss.PauseOnExit"),
+        "musicPill": not has("Abyss.HideMusicPill"),
+        "musicArt": "none" if has("Abyss.NoAlbum") else "album",
+        "mini": text("Abyss.Thumbnail") if text("Abyss.Thumbnail") in ("poster", "none") else "video",
+        "flatBar": finish("Bar"),
+        "flatButtons": finish("Buttons"),
+        "folders": folders(text("Abyss.Folders")),
+        "userRows": custom,
+        "typeArt": type_rules(text("Abyss.TypeArt")),
+        "sizes": {k:v for k,v in unpack(text("Abyss.Sizes")).items() if v in ART},
+        "hidden": set(unpack(text("Abyss.Hidden"))),
+        "exclude": {k:v for k,v in unpack(text("Abyss.Exclude")).items()
+                    if isinstance(v,list) and all(isinstance(s,str) and s for s in v)},
+        "rowArt": {k: v for k,v in unpack(text("Abyss.RowArt")).items() if v in ART},
         "audio": sound("audiooutput.guisoundmode", 0),
         "palette": current_theme(),
         "borders": sound("cb1.windowborders", None),
@@ -100,6 +128,8 @@ def options(read):
     }
 
 
+MINI = {"video": 31875, "poster": 31876, "none": 31877}
+MUSIC_ART = {"album": 31921, "none": 31877}
 SOUNDS = (34123, 34121, 34122)
 PACKS = {"resource.uisounds.ink": "Ink", "resource.uisounds.kodi": "Kodi"}
 ICONS = {
@@ -159,8 +189,10 @@ def preview_tabs(shown, names, profile, widths):
     """Match the mockup's 13.5px type, 13px insets and centred 3px glass rim."""
     tabs = {}
     for key in shown:
-        title = names[key]
-        tabs[key] = (title, "", widths[key])
+        if key == "addFolder":
+            tabs[key] = ("", "abyss/Folder.png", 44)
+        else:
+            tabs[key] = (names[key], "", widths[key])
     limit = 282 if profile else 496
     # Compact only the actual overflow. The clock and the optional account
     # always retain their own space, even with long translated labels.
@@ -168,7 +200,9 @@ def preview_tabs(shown, names, profile, widths):
         width = tabs[key][2]
         if width <= 190 and sum(t[2] for t in tabs.values()) <= limit:
             break
-        if key in PREVIEW_ICONS and width > 44:
+        if key in FOLDERS:
+            tabs[key] = ("", "abyss/Folder.png", 44)
+        elif key in PREVIEW_ICONS and width > 44:
             tabs[key] = ("", f"abyss/{PREVIEW_ICONS[key]}.png", 44)
     return tabs
 
@@ -186,7 +220,7 @@ class Ribbon:
         self.chapters = []
         left = 0.0
         for i in CHAPTERS:
-            right = left + main(get(31800 + i)) + 32
+            right = left + main(get(chapter_id(i))) + 32
             span = round(right) - round(left)
             window.getControl(81 + i).setWidth(span)
             self.chapters.append((round(left), span))
@@ -271,6 +305,7 @@ class Editor(xbmcgui.WindowXMLDialog):
         self.appearance = "kodi"
         self.positions = [0] * len(CHAPTERS)
         self.choice = None
+        self.submenu = None
         self.column = 0
         self.rows = self.getControl(90)
         self.sections = self.getControl(91)
@@ -284,7 +319,7 @@ class Editor(xbmcgui.WindowXMLDialog):
         yield ("home", get(31806), "ed-sidebar", "", "", self.shown("Home"))
         for p in PAGES:
             mode = d["view"][p]
-            art = get(31811 + ART.index(d["art"][p])) if mode in MODES[2:] else ""
+            art = get(ART_LABELS[d["art"][p]]) if mode in MODES[2:] else ""
             yield (p, self.names[p], ICONS[p], get(31807 + MODES.index(mode)), art)
 
     def shown(self, p):
@@ -300,8 +335,7 @@ class Editor(xbmcgui.WindowXMLDialog):
         d = self.data
         if self.choice:
             yield ("back", self.pending_title, "ArrowLeft")
-            for value, name in self.choice:
-                yield (value, name)
+            yield from self.choice
         elif self.page == 0:
             yield from self.layout()
         elif self.page in (1, 2):
@@ -310,15 +344,28 @@ class Editor(xbmcgui.WindowXMLDialog):
                     yield ("empty", get(31819), "Rows3")
                     return
                 yield ("scope", get(31845), "Rows3", self.names[self.section])
+                if self.section == "Home":
+                    yield ("types", get(31898), "Images")
             for k, name, on in self.current():
                 yield (k, name, "", "", "", on)
+            if self.page == 1 and len(d["folders"]) < len(FOLDERS):
+                yield ("addFolder", get(31878), "Folder", f'{len(d["folders"])} / {len(FOLDERS)}')
         elif self.page == 3:
             palette = d["palette"]
             yield ("palette", get(31751), "Palette", "Slate" if palette == "Vert" else palette)
             yield ("name", get(31815), "Users", "", "", d["name"])
+            yield ("flatBar", get(31872), "ed-sidebar", get(FINISHES[d["flatBar"]]))
+            yield ("flatButtons", get(31873), "LayoutGrid", get(FINISHES[d["flatButtons"]]))
             yield ("audio", get(31861), "AudioWaveform", get(31862 if d["audio"] == 1 else SOUNDS[d["audio"]]))
             if xbmc.getCondVisibility("System.HasAddon(resource.uisounds.ink)"):
                 yield ("pack", get(31816), "AudioWaveform", PACKS.get(d["pack"], d["pack"]))
+        elif self.page == 5:
+            yield ("background", get(31817), "Monitor", "", "", d["background"])
+            if d["background"]:
+                yield ("mini", get(31918), "Images", get(MINI[d["mini"]]))
+            yield ("musicPill", get(31919), "AudioWaveform", "", "", d["musicPill"])
+            if d["musicPill"]:
+                yield ("musicArt", get(31920), "Disc3", get(MUSIC_ART[d["musicArt"]]))
         else:
             if d["borders"] in BORDER_LABELS:
                 app = self.appearance
@@ -328,15 +375,15 @@ class Editor(xbmcgui.WindowXMLDialog):
                 yield ("target", get(44383), "Monitor", APP_NAMES[app])
                 yield ("appTheme", get(44385), "Palette", colour)
                 yield ("appBorders", get(44374), "LayoutGrid", get(BORDER_LABELS.get(edge,44384)))
+            yield ("custom", get(31899), "ListPlus", str(len(d["userRows"])))
             yield ("weeks", get(31818), "Clock3", label_age(d["weeks"], get))
-            yield ("background", get(31817), "Monitor", "", "", d["background"])
             if not self.welcome:
                 yield ("reset", get(31711), "RotateCcw")
 
     def fill(self, item, idx):
         k, title, icon, value, art, toggle = (*self.entries[idx], "", "", "", None)[:6]
         item.setLabel(title)
-        moving = not self.choice and self.page in (1, 2) and k not in ("scope", "empty")
+        moving = not self.choice and self.page in (1, 2) and k not in ("scope", "types", "empty", "addFolder")
         fixed = moving and self.page == 1 and idx == 0
         props = {
             "symbol": "abyss/" + icon + ".png" if icon else "",
@@ -347,12 +394,21 @@ class Editor(xbmcgui.WindowXMLDialog):
             "fixed": fixed,
             "picked": bool(self.choice and k == self.selected),
             "toggle": ("on" if toggle else "off") if isinstance(toggle, bool) and not fixed else "",
-            "Up": moving and idx > 1,
-            "Down": moving and not fixed and idx + 1 < len(self.entries),
-            "age": label_age(self.data["weeks"], get) if moving and k == "Resume" else "",
+            "Up": moving and idx > 1 + int(self.page == 2 and self.section == "Home"),
+            "Down": moving and not fixed and idx + 1 < len(self.entries) and self.entries[idx+1][0] != "addFolder",
+            "age": self.row_note(k) if moving else "",
         }
         for name, val in props.items():
             item.setProperty(name, ("1" if val else "") if isinstance(val, bool) else val)
+
+    def row_note(self, key):
+        if self.page == 1:
+            return get(31888) if key in FOLDERS else ""
+        if self.section == "Home" and row_style(self.data,key)[1]:
+            return get(31894 if len(kinds(key))==1 else 31907)
+        if self.section == "Home" and key in self.data["rowArt"]:
+            return get(ART_LABELS[self.data["rowArt"][key]])
+        return label_age(self.data["weeks"], get) if key == "Resume" else ""
 
     def position(self):
         if self.getFocusId() == 91:
@@ -395,6 +451,7 @@ class Editor(xbmcgui.WindowXMLDialog):
 
     def show_page(self, page, enter=True):
         self.page = page
+        self.submenu = None
         self.column = 0
         self.choice = None
         if self.section not in self.scopes():
@@ -455,20 +512,32 @@ class Editor(xbmcgui.WindowXMLDialog):
             if src in ("main", "home", "scope"):
                 p = key
                 view, art = d["view"][p], d["art"][p]
-            elif src in PAGES:
+            elif self.page == 0 and src in PAGES:
                 if self.column:
                     art = key
                 else:
                     view = key
             elif src == "palette":
                 palette = key
+        row_preview = src in ("custom","types","_shelf")
+        if row_preview:
+            p = "Home"
         mode = {"Carousel": art, "Scroller": "scroll" + art, "Grid": "grid", "List": "list"}[view]
         tour = self.page == 0 and src in PAGES and view in MODES[2:]
-        if self.page == 2:
-            mode = "rows" + art
+        if self.page == 2 or row_preview:
+            mode = "rows"
+            if row_preview:
+                from shelves import apply_choice
+                stage,src,arg,_ = self.submenu.stack[-1] if self.submenu else ("", "*" if key=="types" else "", "", "")
+                if stage=="manage" and key in d["userRows"]:
+                    src=key
+                if stage in ("layout","type") and key!="back":
+                    d = {**d, "typeArt":deepcopy(d["typeArt"]), "sizes":d["sizes"].copy(),
+                         "rowArt":d["rowArt"].copy()}
+                    apply_choice(d,stage,src,arg,key)
         elif self.page == 3:
-            mode = "paint"
-        elif src == "background":
+            mode = "finish" if src in ("flatBar", "flatButtons") else "paint"
+        elif self.page == 5:
             mode = "play"
         elif self.page == 1 or src == "home":
             mode = "6"
@@ -495,16 +564,24 @@ class Editor(xbmcgui.WindowXMLDialog):
         self.put("preview", mode)
         self.put("tour", int(tour))
         self.put("playDemo", int(mode == "play"))
-        self.put("playing", int(d["background"]))
-        self.put("dark", int(mode in ("grid", "list") or self.page == 2))
+        music = src in ("musicPill", "musicArt")
+        self.put("musicDemo", int(music))
+        self.put("playing", int(d["musicPill" if music else "background"]))
+        option, choices = ("musicArt", MUSIC_ART) if music else ("mini", MINI)
+        self.put("mini", key if src == option and key in choices else d[option])
+        for surface in ("flatBar", "flatButtons"):
+            self.put(surface, key if src == surface and key in FINISHES else d[surface])
+        self.put("dark", int(mode in ("grid", "list","rows")))
         self.put("scroll", int(mode.startswith("scroll")))
-        self.put("tall", int(mode in ("7", "scroll7")))
-        self.put("wide", int(mode in ("5", "6")))
+        self.put("tall", int(mode in ("7", "8", "scroll7", "scroll8")))
+        self.put("wide", int(mode in ("5", "6", "17")))
         self.put("name", int(d["name"]))
 
         tabs = [k for k, n, on in d["tabs"] if on]
         if self.choice and src in ("home", "main") and key != "back":
             tabs = [p] + [t for t in tabs if t != p and not (src == "home" and t == "Home")]
+        if self.page == 1 and src == "addFolder":
+            tabs.append(src)
         count = min(len(tabs), 3 if d["name"] else 5)
         selected = src if self.page == 1 else p
         # When hiding a tab keep the viewport centred at their
@@ -522,20 +599,50 @@ class Editor(xbmcgui.WindowXMLDialog):
         if self.page == 0 and src in PAGES:
             status = get(31807 + MODES.index(view))
         elif self.page == 1:
-            status = f"{len(tabs)} / {len(d['tabs'])}"
-        elif self.page == 2:
+            status = (f"{len(d['folders'])} / {len(FOLDERS)}" if src == "addFolder"
+                      else f"{len(tabs)} / {len(d['tabs'])}")
+        elif self.page == 2 or row_preview:
             catalog = d["rows"][p] if self.scopes() else []
-            enabled = [(k, n) for k, n, on in catalog if on]
+            enabled = [(k, n) for k, n, on in catalog if on or (row_preview and k==src)]
+            if row_preview and src=="*":
+                enabled = [("*",get(31898)),("Movies",get(342)),("Shows",get(20343))]
+            elif row_preview and not src:
+                enabled = [(k,r["name"]) for k,r in d["userRows"].items()] or [("*",get(31899))]
             selected = next((i for i, (k, n) in enumerate(enabled) if k == src), None)
             at = selected if selected is not None else sum(1 for k, n, on in catalog[: max(0, pos - 1)] if on)
-            length = 2 if art == "7" else 3
-            start = max(0, min(len(enabled) - length, at - (length == 3)))
-            visible = dict(enabled[start : start + length])
+            shapes = {k:row_style(d,k) if p=="Home" else (art,"") for k,_ in enabled}
+            sizes = {k:v[0] for k,v in shapes.items()}
+            start = max(0, min(len(enabled) - 3, at - 1))
+            length = 2 if any(sizes[k] in ("7","8") for k, _ in enabled[start:start+3]) else 3
+            start = max(0, min(len(enabled) - length, at - 1))
+            visible = dict(enabled[start:start+length])
             self.put("empty", int(not bool(enabled)))
             for k, slot in self.bind("line", visible, src).items():
                 tag = "line" + str(slot)
                 self.put(tag, visible[k])
-                strip_id = self.art_id[p][k] % len(self.strips)
+                above = [sizes[n] for n in list(visible)[:list(visible).index(k)]]
+                self.put(tag + "Size", sizes[k])
+                self.put(tag + "Wide", above.count("5"))
+                self.put(tag + "Tall", above.count("7"))
+                self.put(tag + "Dense", above.count("17"))
+                self.put(tag + "Eight", above.count("8"))
+                size,mask = shapes[k]
+                self.put(tag+"Mix", int(bool(mask)))
+                if mask:
+                    height = {"5":68,"6":56,"7":122}[size]
+                    entries = d["userRows"].get(k,{}).get("items",[])
+                    sequence = [item[0] if item[0] in ("movie","show","episode") else "other" for item in entries]
+                    if not sequence or len(set(sequence))==1:
+                        sequence = list(kinds(k))
+                    x = 0
+                    for i in range(10):
+                        cell = tag+"Cell"+str(i)
+                        shape = shape_for(mask,sequence[i%len(sequence)])
+                        width = tile_width(height,shape)
+                        self.put(cell,shape if x+width <= 639 else "")
+                        self.ribbon.move(700+10*slot+i,x,211)
+                        x += width+8
+                strip_id = self.art_id[p].get(k,0) % len(self.strips)
                 if self.artwork.get(slot) != strip_id:
                     self.artwork[slot] = strip_id
                     for i, scene in enumerate(self.strips[strip_id]):
@@ -547,6 +654,14 @@ class Editor(xbmcgui.WindowXMLDialog):
             status = APP_NAMES[app]
         elif src == "background":
             status = get(31864 if d["background"] else 31865)
+        elif src == "musicPill":
+            status = ""
+        elif src == "musicArt":
+            status = get(MUSIC_ART.get(key, MUSIC_ART[d["musicArt"]]))
+        elif src == "mini":
+            status = get(MINI.get(key, MINI[d["mini"]]))
+        elif src in ("flatBar", "flatButtons"):
+            status = get(FINISHES.get(key, FINISHES[d[src]]))
         elif src == "weeks":
             status = label_age(key if isinstance(key, int) else d["weeks"], get)
         elif src == "pack":
@@ -561,7 +676,12 @@ class Editor(xbmcgui.WindowXMLDialog):
             "home": 32,
             "name": 40,
             "pack": 43,
-            "background": 41,
+            "background": 83,
+            "mini": 84,
+            "musicPill": 122,
+            "musicArt": 123,
+            "flatBar": 85,
+            "flatButtons": 85,
             "audio": 42,
             "reset": 51,
             "weeks": 39,
@@ -571,18 +691,44 @@ class Editor(xbmcgui.WindowXMLDialog):
         if self.page == 0 and src in PAGES:
             hint = 44 if self.column else {"Grid": 35, "List": 36, "Carousel": 33, "Scroller": 34}[view]
         elif self.page == 1:
-            hint = 48 if pos == 0 else 37
+            hint = 86 if src in FOLDERS or src == "addFolder" else 48 if pos == 0 else 37
+        elif self.page == 2 and self.section == "Home" and src not in ("empty", "scope"):
+            hint = 87
         elif self.page == 2 and src == "Resume":
             hint = 39
         elif self.page == 2 and not self.scopes():
             hint = 67
+        if row_preview:
+            hint = 108 if src=="*" else 110 if src and row_style(d,src)[1] else 109
+            if not src:
+                status = str(len(d["userRows"]))
+            if src and src in shapes:
+                size,mask = shapes[src]
+                status = get(SIZES[size]) if mask else get(ART_LABELS[size])
+            if stage == "layout" or (stage == "row" and key == "layout"):
+                hint = 110 if row_style(d,src)[1] else 115
+            elif stage == "type" or (stage == "row" and key.startswith("type.")):
+                hint = 108
+            elif stage == "folders" or (stage == "row" and key == "folders"):
+                hint, status = 117, str(len(d["exclude"].get(src,[])))
+            elif stage == "row" and key == "seen":
+                hint, status = 116, ""
+            elif stage == "age" or (stage == "row" and key == "age"):
+                hint = 39
+            if stage == "type" and key in SHAPES:
+                status = get(SHAPES[key])
+            elif stage == "row" and key.startswith("type."):
+                rule = d["typeArt"].get(src,{}).get(key.split(".")[1],"inherit")
+                status = get(SHAPES[rule])
+            elif stage == "age":
+                status = label_age(key,get) if key in WEEKS else ""
         heading = self.pending_title if self.choice else title
         self.put("summary", heading)
         self.put("hint", get(44375 if src == "appBorders" else 44387 if src in ("target", "appTheme") else 31800 + hint))
         self.put("status", "" if status == heading else status)
-        movable = self.page in (1, 2) and key not in ("scope", "empty") and not self.choice
+        movable = self.page in (1, 2) and key not in ("scope", "types", "empty", "addFolder") and not self.choice
         locked = movable and self.page == 1 and pos == 0
-        self.put("ok", "" if locked or key == "empty" else get(31847 if movable and key != "Resume" else 31825))
+        self.put("ok", "" if locked or key == "empty" else get(31847 if movable and key != "Resume" and key not in FOLDERS and self.page != 2 else 31825))
         self.put(
             "arrows",
             get(31826)
@@ -592,15 +738,18 @@ class Editor(xbmcgui.WindowXMLDialog):
             else "",
         )
 
-    def pick(self, key, title, choices, current):
+    def pick(self, key, title, choices, current, focus=""):
         self.origin = key
         self.pending_title = title
         self.choice = list(choices)
         self.selected = current
-        self.render(next((i + 1 for i, (k, n) in enumerate(self.choice) if k == current), 1))
+        self.render(next((i + 1 for i, v in enumerate(self.choice) if v[0] == (focus or current)), 1))
 
     def back(self, *, leave=False):
         if self.choice and not leave:
+            if self.origin=="_shelf":
+                self.submenu.pop()
+                return
             self.choice = None
             self.render(self.positions[self.page])
         elif self.data == self.original or xbmcgui.Dialog().yesno(get(31705), get(31719)):
@@ -624,6 +773,24 @@ class Editor(xbmcgui.WindowXMLDialog):
             d["tabs"] = pages_of(d["tabs"], value)
             if k == "home":
                 next(row for row in d["tabs"] if row[0] == "Home")[2] = False
+        elif self.page == 2 and self.section == "Home" and k != "scope":
+            if value == "toggle":
+                if not self.toggle(k):
+                    return
+            elif value == "inherit":
+                d["rowArt"].pop(k, None)
+            elif value in ART:
+                d["rowArt"][k] = value
+            else:
+                d["weeks"] = value
+        elif k in FOLDERS:
+            if value == "remove":
+                del d["folders"][k]
+                d["tabs"] = [t for t in d["tabs"] if t[0] != k]
+            elif value == "toggle":
+                self.toggle(k)
+            elif not self.folder(k, rename=value == "rename"):
+                return
         elif k in PAGES:
             d["art" if self.column else "view"][k] = value
         elif k == "scope":
@@ -638,6 +805,44 @@ class Editor(xbmcgui.WindowXMLDialog):
         self.choice = None
         self.render(self.positions[self.page])
 
+    def toggle(self, key):
+        row = next(r for r in self.current() if r[0] == key)
+        if key.startswith("g") and not row[2]:
+            from genres import SLOTS
+            if sum(k.startswith("g") and on for k, _, on in self.current()) >= SLOTS:
+                xbmcgui.Dialog().notification(get(31705), get(31742))
+                return False
+        row[2] = not row[2]
+        return True
+
+    def folder(self, key, *, rename=False):
+        from urllib.parse import unquote
+        data = self.data
+        label, path = data["folders"].get(key, ("", ""))
+        if not rename:
+            selected = xbmcgui.Dialog().browseSingle(0, get(31878), "video", "", False, False, path)
+            if not selected or selected == path:
+                return False
+            path = selected
+            label = unquote(path.rstrip("/\\").split("/")[-1].split("\\")[-1])
+            if "@" in label or not label:
+                label = get(31888)
+        if rename:
+            label = xbmcgui.Dialog().input(get(31880), label).strip()
+            if not label:
+                return False
+        label = " ".join(label.replace("[", "(").replace("]", ")").replace("$", "").split())[:64]
+        if not label:
+            return False
+        if key not in data["folders"]:
+            data["tabs"].append([key, label, True])
+        else:
+            next(row for row in data["tabs"] if row[0] == key)[1] = label
+        data["folders"][key] = [label, path]
+        self.names[key] = label
+        self.ribbon.widths[key] = max(42, round(text_metrics()[1](label)) + 26)
+        return True
+
     def activate(self):
         pos = self.position()
         if not 0 <= pos < len(self.entries):
@@ -647,22 +852,31 @@ class Editor(xbmcgui.WindowXMLDialog):
         if self.choice:
             if k == "back":
                 self.back()
+            elif self.origin=="_shelf":
+                self.submenu.choose(k)
             else:
                 self.accept(k)
         elif k == "empty":
             return
+        elif k == "addFolder":
+            slot = next((f for f in FOLDERS if f not in d["folders"]), None)
+            if slot and self.folder(slot):
+                self.render(pos)
+        elif k in FOLDERS:
+            self.pick(k, title, [("toggle", get(31847)), ("rename", get(31880)),
+                                 ("change", get(31879)), ("remove", get(31881))], "toggle")
+        elif k=="custom" or (self.page==2 and self.section=="Home" and k!="scope"):
+            from shelves import ShelfMenu
+            self.submenu = ShelfMenu(self)
+            if k=="custom":
+                self.submenu.open("manage")
+            else:
+                self.submenu.open("row","*" if k=="types" else k)
         elif self.page in (1, 2) and k not in ("scope", "Resume"):
             if self.page == 1 and not pos:
                 return
-            row = self.current()[pos - (self.page == 2)]
-            if k.startswith("g") and not row[2]:
-                from genres import SLOTS
-
-                if sum(t.startswith("g") and on for t, n, on in self.current()) >= SLOTS:
-                    xbmcgui.Dialog().notification(get(31705), get(31742))
-                    return
-            row[2] = not row[2]
-            self.render(pos, reload=False)
+            if self.toggle(k):
+                self.render(pos, reload=False)
         elif k == "scope":
             self.pick(k, title, [(p, self.names[p]) for p in self.scopes()], self.section)
         elif k == "home" and d["main"] != "Home":
@@ -674,7 +888,7 @@ class Editor(xbmcgui.WindowXMLDialog):
         elif k in PAGES:
             if self.column:
                 self.pick(
-                    k, title + " · " + get(31814), [(a, get(31811 + i)) for i, a in enumerate(ART)], d["art"][k]
+                    k, title + " · " + get(31814), [(a, get(label)) for a,label in ART_LABELS.items()], d["art"][k]
                 )
             else:
                 self.pick(
@@ -701,9 +915,14 @@ class Editor(xbmcgui.WindowXMLDialog):
             self.pick(k, title, choices, selected)
         elif k == "palette":
             self.pick(k, title, [(name, name) for name in THEMES.values()], d[k])
-        elif k in ("background", "name"):
+        elif k in ("flatBar", "flatButtons"):
+            self.pick(k, title, [(mode, get(name)) for mode, name in FINISHES.items()], d[k])
+        elif k in ("mini", "musicArt"):
+            choices = MINI if k == "mini" else MUSIC_ART
+            self.pick(k, title, [(key, get(label)) for key,label in choices.items()], d[k])
+        elif k in ("background", "musicPill", "name"):
             d[k] = not d[k]
-            self.render(pos, reload=False)
+            self.render(pos, reload=k != "name")
         elif k == "audio":
             self.pick(k, title, [(i, get(t)) for i, t in enumerate(SOUNDS)], d[k])
         elif k == "pack":
@@ -713,7 +932,7 @@ class Editor(xbmcgui.WindowXMLDialog):
             self.close()
 
     def onClick(self, cid):
-        if 81 <= cid <= 85:
+        if 81 <= cid < 81 + len(CHAPTERS):
             if self.page != cid - 81 or self.choice:
                 self.show_page(cid - 81)
             else:
@@ -723,16 +942,20 @@ class Editor(xbmcgui.WindowXMLDialog):
         elif cid == 93:
             self.back(leave=self.welcome)
         elif cid == 94:
-            if self.choice:
+            if self.choice and self.origin!="_shelf":
                 self.activate()
                 return
+            if self.choice:
+                stage,k,arg,_ = self.submenu.stack[-1]
+                if stage in ("layout","type","age") and self.entries[self.position()][0]!="back":
+                    self.activate()
             self.commit = True
             self.close()
 
     def onFocus(self, cid):
         if not hasattr(self, "entries"):
             return
-        if 81 <= cid <= 85 and self.page != cid - 81:
+        if 81 <= cid < 81 + len(CHAPTERS) and self.page != cid - 81:
             self.show_page(cid - 81, enter=False)
         elif cid in (90, 91):
             self.preview()
@@ -750,9 +973,9 @@ class Editor(xbmcgui.WindowXMLDialog):
             if not 0 <= pos < len(self.entries):
                 return
             if code in (1, 2) and not self.choice:
-                if self.page in (1, 2) and self.entries[pos][0] != "empty":
+                if self.page in (1, 2) and self.entries[pos][0] not in ("empty", "scope", "types", "addFolder"):
                     rows = self.current()
-                    start = pos - int(self.page == 2)
+                    start = pos - (1 + int(self.section == "Home") if self.page==2 else 0)
                     end = start + (-1 if code == 1 else 1)
                     if min(start, end) >= int(self.page == 1) and max(start, end) < len(rows):
                         rows[start], rows[end] = rows[end], rows[start]
@@ -763,6 +986,45 @@ class Editor(xbmcgui.WindowXMLDialog):
                 elif self.page == 0 and len(self.entries[pos]) == 5:
                     self.column = code - 1
             self.preview()
+
+
+def save_rows(d, store):
+    # XML conditionally instantiates only one native list for each provider.
+    # Pin a genre preference to its stable name, never to its temporary slot.
+    rows = d["rows"]["Home"]
+    overrides = d["rowArt"]
+    store("Abyss.RowArt", pack(overrides))
+    from urllib.parse import quote
+    for field in ("sizes","typeArt","userRows","exclude"):
+        store("Abyss."+field[0].upper()+field[1:],pack(d.get(field,{})))
+    hidden = d.get("hidden",set())
+    store("Abyss.Hidden",pack(dict.fromkeys(sorted(hidden),1)))
+    base = d["art"]["Home"]
+    visible = set()
+    index = 0
+    for key, _, enabled in rows:
+        kind = key
+        if key.startswith("g"):
+            if not enabled:
+                continue
+            kind = f"Genre{index}"
+            index += 1
+        value,mask = row_style(d,key)
+        store("Abyss.Rail" + kind, value if value!=base or key in overrides else "")
+        if kind.startswith("Genre"):
+            store("Abyss.User" + kind,"1" if key.startswith("g:") else "")
+        store("Abyss.Mix" + kind,mask)
+        store("Abyss.Seen" + kind,"1" if key in hidden else "")
+        store("Abyss.Skip" + kind,"|".join(quote(path,safe="") for path in d.get("exclude",{}).get(key,[])))
+        if enabled:
+            visible.add(value or base)
+    from genres import SLOTS
+    for i in range(index, SLOTS):
+        for field in ("Rail","Mix","Seen","Skip","User"):
+            store(f"Abyss.{field}Genre{i}", "")
+    visible.add(base)
+    stride = max(visible, key=lambda n: FORMATS[int(n)][1], default=base)
+    store("Abyss.Stride", stride if len(visible)>1 or stride != base else "")
 
 
 def open_editor(read, save, store, root, *, welcome=False):
@@ -797,7 +1059,7 @@ def open_editor(read, save, store, root, *, welcome=False):
         zones["Row"] = d["rows"]["Home"]
     if any(d[k] != old[k] for k in d if k != "palette"):
         for p in PAGES:
-            store(setting(p, "Artwork"), d["art"][p] if d["art"][p] != "6" else "")
+            store(setting(p, "Artwork"), d["art"][p] if d["art"][p] != default_art(p) else "")
             if p != "Home":
                 store(setting(p, "View"), d["view"][p] if d["view"][p] != "Grid" else "")
                 for i, (k, n, on) in enumerate(d["rows"][p]):
@@ -805,7 +1067,20 @@ def open_editor(read, save, store, root, *, welcome=False):
                     setflag(setting(p, "Row" + k), not on)
         setflag("Abyss.Scroller", d["view"]["Home"] == "Scroller")
         setflag("Abyss.FavouriteLines", d["view"]["Favourites"] == "List")
-        setflag("Abyss.Background", d["background"])
+        setflag("Abyss.PauseOnExit", not d["background"])
+        setflag("Abyss.HideMusicPill", not d["musicPill"])
+        setflag("Abyss.NoAlbum", d["musicArt"] == "none")
+        for part in ("Bar", "Buttons"):
+            mode = d["flat" + part]
+            setflag("Abyss.Grey" + part, mode == "grey")
+            setflag("Abyss.Flat" + part, mode != "glass")
+        store("Abyss.Thumbnail", "" if d["mini"] == "video" else d["mini"])
+        if d["mini"] != old["mini"] or d["background"] != old["background"]:
+            xbmcgui.Window(10000).setProperty("Abyss.InsetChanged", "1")
+        if d["folders"] != old["folders"]:
+            store("Abyss.Folders", pack(d["folders"]))
+        if any(d[k] != old[k] for k in ("rowArt","typeArt","sizes","userRows","hidden","exclude","rows","art")):
+            save_rows(d, store)
         if d["name"] != old["name"]:
             store("Abyss.ProfileName", "yes" if d["name"] else "no")
         store("Abyss.Weeks", str(d["weeks"]) if d["weeks"] != 12 else "")
@@ -813,7 +1088,9 @@ def open_editor(read, save, store, root, *, welcome=False):
         if old["audio"] != d["audio"]:
             rpc("Settings.SetSettingValue", setting="audiooutput.guisoundmode", value=d["audio"])
         save(zones, refresh_now=False)
-        if any(d[k] != old[k] for k in ("name", "view", "art", "main", "weeks", "rows", "tabs")):
+        if any(d[k] != old[k] for k in ("flatBar", "flatButtons")):
+            xbmcgui.Window(10000).setProperty("Abyss.FinishChanged", "1")
+        if any(d[k] != old[k] for k in ("name", "view", "art", "main", "weeks", "rows", "tabs", "folders","rowArt","typeArt","sizes","userRows","hidden","exclude")):
             home = xbmcgui.Window(10000)
             home.setProperty("Abyss.RefreshGenres", "1")
             home.setProperty("Abyss.Reflow", "1")
@@ -845,5 +1122,14 @@ def reset(store):
             setflag(setting(p, "Row" + name), False)
     for key in ("Abyss.Start", "Abyss.Weeks", "Abyss.ProfileName"):
         store(key, "")
-    for key in ("Abyss.FavouriteLines", "Abyss.Background"):
+    from genres import SLOTS
+    for key in ("RowArt","Stride","Thumbnail","Folders","UserRows","Sizes","TypeArt","Hidden","Exclude"):
+        store("Abyss." + key, "")
+    for key in (*("Genre" + str(i) for i in range(SLOTS)), "Movies", "Resume", "Episodes", "Shows",
+                "TV", "DVR", "Music", "Favourites"):
+        for field in ("Rail","Mix","Seen","Skip","User"):
+            store("Abyss."+field+key, "")
+    for key in ("Abyss.FavouriteLines", "Abyss.Background", "Abyss.PauseOnExit",
+                "Abyss.HideMusicPill", "Abyss.NoAlbum",
+                "Abyss.FlatBar", "Abyss.FlatButtons", "Abyss.GreyBar", "Abyss.GreyButtons"):
         setflag(key, False)

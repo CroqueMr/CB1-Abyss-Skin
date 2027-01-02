@@ -38,6 +38,10 @@ def target(url):
     db = re.fullmatch(r"videodb://(movies|tvshows)/titles/([0-9]{1,9})/?(?:\?.*)?", path, re.I)
     if db:
         return ("movie" if db[1].lower() == "movies" else "show"), int(db[2])
+    if name == "playmedia":
+        episode = re.fullmatch(r"videodb://tvshows/titles/\d+/-?\d+/(\d{1,9})/?(?:\?.*)?",path,re.I)
+        if episode:
+            return "episode",int(episode[1])
     if name == "activatewindow" and path:
         return "folder", ""
     return "other", path
@@ -71,7 +75,18 @@ def details(kind, key):
                 if movie.get("file") == key:
                     kind, key = "movie", movie["movieid"]
                     break
-    fields = ["art", "year", "plot", "playcount"]
+            if kind == "other":
+                result = rpc("VideoLibrary.GetEpisodes", properties=["file"],
+                             filter={"field": "filename", "operator": "is", "value": name})
+                for episode in result.get("episodes", []):
+                    if episode.get("file") == key:
+                        kind, key = "episode", episode["episodeid"]
+                        break
+    if kind == "episode":
+        result = rpc("VideoLibrary.GetEpisodeDetails", episodeid=key,
+                     properties=["art", "plot", "file", "playcount", "streamdetails", "resume", "runtime", "episode"])
+        return kind, result.get("episodedetails", {})
+    fields = ["art", "year", "plot", "playcount", "file"]
     if kind == "movie":
         result = rpc("VideoLibrary.GetMovieDetails", movieid=key,
                      properties=fields + ["streamdetails", "runtime", "resume"])
@@ -93,8 +108,14 @@ def entry(path, title, icon):
     # Keep display data separate. A VideoInfoTag would add a second set of
     # play/resume actions for the shortcut itself to Kodi's context menu.
     item = xbmcgui.ListItem(title, offscreen=True)
+    # Keep episodes in the TV filter, while giving shelves a precise type.
+    episode = kind == "episode"
+    if episode:
+        kind = "show"
+        item.setProperty("episode", "1")
     art = info.get("art", {}).copy()
     if info:
+        item.setProperty("librarypath",info.get("file",""))
         art["thumb"] = thumbnail(art)
         item.setArt(art)
         resume = info.get("resume") or {}
@@ -129,7 +150,7 @@ def entry(path, title, icon):
         elif not art.get("poster"):
             item.setArt({"poster": icon})
     item.setProperty("kind", kind)
-    item.setProperty("typeLabel", xbmc.getLocalizedString(LABELS[kind]))
+    item.setProperty("typeLabel", xbmc.getLocalizedString(20360 if episode else LABELS[kind]))
     item.setProperty("node.visible", "String.IsEmpty(Window(1129).Property(Abyss.Kind)) | "
                      f"String.IsEqual(Window(1129).Property(Abyss.Kind),{kind})")
     return kind, item
@@ -183,8 +204,10 @@ def listing(handle):
     args = parse_qs(sys.argv[2].lstrip("?") if len(sys.argv)>2 else "")
     category = args.get("row", [""])[0]
     for path, label, icon in sources():
-        if category and category != "All" and target(path)[0] not in ("other", category):
-            continue
+        if category and category != "All":
+            source = target(path)[0]
+            if source not in ("other", category) and not (source == "episode" and category == "show"):
+                continue
         kind, item = entry(path, label, icon)
         if category and category not in ("All", kind):
             continue
@@ -213,7 +236,10 @@ def listing(handle):
 
 
 if __name__ == "__main__":
-    if sys.argv[0].rstrip("/").endswith("/next"):
+    if sys.argv[0].rstrip("/").endswith("/shelf"):
+        import shelves
+        shelves.listing(int(sys.argv[1]), "g:" + parse_qs(sys.argv[2].lstrip("?")).get("id",[""])[0])
+    elif sys.argv[0].rstrip("/").endswith("/next"):
         import episodes
 
         episodes.listing(int(sys.argv[1]))

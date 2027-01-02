@@ -52,6 +52,16 @@ class FavouriteItems(unittest.TestCase):
         self.assertEqual(self.items.details("other", movie["file"]), ("movie", {"label": "1917"}))
         self.assertEqual(self.items.rpc.call_args.kwargs["movieid"], 7)
 
+    def test_episode_is_not_a_square_shortcut(self):
+        path = "/media/library/S01E02.mkv"
+        self.items.rpc.side_effect = [{"movies":[]},{"episodes":[{"file":path,"episodeid":2}]},
+                                      {"episodedetails":{"file":path,"episode":2}}]
+        kind, entry = self.items.entry(shortcut('PlayMedia("'+path+'")'),"Episode 2","")
+        self.assertEqual("show",kind)
+        entry.setProperty.assert_any_call("episode","1")
+        entry.setProperty.assert_any_call("librarypath",path)
+        self.assertEqual(("episode",2),self.items.target(shortcut('PlayMedia("videodb://tvshows/titles/3/1/2")')))
+
     def test_native_paths_preserve_order_and_drop_only_the_gui_slash(self):
         paths = [shortcut('RunAddon(addon.%d)' % i) for i in range(65)]
         self.items.xbmc.getInfoLabel.return_value = str(len(paths))

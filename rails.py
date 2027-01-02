@@ -2,8 +2,9 @@
 """Build different artwork layouts from the same native fixed list."""
 
 from xml.etree import ElementTree as ET
-from abyss.views import EXTRA, WINDOWS, FORMATS, WEEKS, setting
+from abyss.views import slots, POSTERS, EXTRA, WINDOWS, FORMATS, WEEKS, setting, default_art
 from layout import group, tag
+from abyss.views import tile_width
 
 
 def rail_mode(page):
@@ -19,13 +20,36 @@ def scroller(page):
     )
 
 
-def art_test(page, n):
+def art_test(page, n, row=None):
+    if page == "Home" and row:
+        key = f"Skin.String(Abyss.Rail{row})"
+        return f"[String.IsEqual({key},{n}) | [String.IsEmpty({key}) + {art_test(page,n)}]]"
     key = setting(page, "Artwork")
+    test = lambda v: f"String.IsEqual(Skin.String({key}),{v})"
+    if str(n) != default_art(page):
+        return test(n)
+    return "[" + " + ".join("!" + test(v) for v in FORMATS if v != n) + "]"
 
-    def test(value):
-        return f"String.IsEqual(Skin.String({key}),{value})"
 
-    return test(n) if n != 6 else f"!{test(5)} + !{test(7)}"
+def portrait_view(page):
+    return "[" + " | ".join(viewport(page,n) for n in POSTERS) + "]"
+
+
+def current_art(page, n):
+    if page != "Home":
+        return art_test(page, n)
+    columns = "Window(Home).Property(Abyss.Columns)"
+    return (f"[String.IsEqual({columns},{n}) | "
+            f"[String.IsEmpty({columns}) + {art_test(page,n)}]]")
+
+
+def viewport(page, n):
+    if page != "Home":
+        return art_test(page,n)
+    # A mixed grouplist has one native index per provider. Give every slot
+    # the tallest requested stride so even a short row can scroll on its own.
+    value = "Skin.String(Abyss.Stride)"
+    return f"[String.IsEqual({value},{n}) | [String.IsEmpty({value}) + {art_test(page,n)}]]"
 
 
 def providers(page):
@@ -88,16 +112,58 @@ def layouts(defs, n, tile, favourites=False):
 
 def geometry(defs, page, entries, mode):
     # Only the selected geometry is expanded by Kodi. All the film/episode
-    # providers and their focus IDs are shared across the three formats.
+    # providers and their focus IDs are shared across all presets.
     out = ""
     for n, (w, h, step) in FORMATS.items():
         name = f"{page}{n}{mode}"
         defs[name] = entries(n, w, h, step)
-        out += f'<include condition="{art_test(page, n)}">Abyss{name}</include>'
+        out += f'<include condition="{viewport(page, n)}">Abyss{name}</include>'
     return out
 
 
-def list_layout(defs, page, cid, body, edges, favourites=False):
+def mixed_test(row, shape):
+    # The same expression selects both the painted control and the native step.
+    key = f"Skin.String(Abyss.Mix{row})"
+    video = {t: f"[String.IsEqual(ListItem.DBType,{db}) | String.IsEqual(ListItem.Property(kind),{t})]"
+             for t, db in (("movie","movie"), ("show","tvshow"), ("episode","episode"))}
+    episode = "String.IsEqual(ListItem.Property(episode),1)"
+    video["episode"] = f"[{video['episode']} | {episode}]"
+    video["show"] = f"[{video['show']} + !{episode}]"
+    tests = dict(video, other="![" + " | ".join(video.values()) + "]")
+    if shape == "square":
+        return f"[{tests['other']} + String.Contains({key},q)]"
+    portrait = "[" + " | ".join(f"[{cond} + String.Contains({key},{kind[0]})]"
+                                for kind, cond in tests.items()) + "]"
+    return portrait if shape == "poster" else f"![{portrait} | {mixed_test(row,'square')}]"
+
+
+def steps(row, n):
+    h = FORMATS[n][1]
+    result = f'<variable name="AbyssStep{row}{n}">'
+    for shape in ("poster", "square"):
+        result += f'<value condition="{mixed_test(row,shape)}">{tile_width(h,shape)+16}</value>'
+    return result + f'<value>{tile_width(h,"card")+16}</value></variable>'
+
+
+def mixed_layout(n, tile):
+    h = FORMATS[n][1]
+    # The smallest slot bounds the cache. Kodi uses the measured advances
+    # when positioning, scrolling, hit testing and stopping at the tail.
+    step = tile_width(h,"poster") + 16
+    out = (tag("left",107-step) + tag("top",20) + tag("width",1726+2*step) +
+           tag("height",h+53) + tag("endmovement",16) +
+           tag("itemwidth",f"$VAR[AbyssStep$PARAM[shape]{n}]"))
+    for role in ("itemlayout", "focusedlayout"):
+        cells = ""
+        for shape in ("poster","card","square"):
+            width = tile_width(h,shape)
+            body = tile(role=="focusedlayout", "$PARAM[rail]", n, True, shape)
+            cells += group(body, mixed_test("$PARAM[shape]",shape), w=width,h=h+53)
+        out += f'<{role} width="{step}" height="{h+53}">{cells}</{role}>'
+    return out
+
+
+def list_layout(defs, page, cid, body, edges, favourites=False, row=None):
     # Define a template per page instead of duplicating every provider three times.
     out = ""
     kind = "Favourite" if favourites else ""
@@ -111,14 +177,28 @@ def list_layout(defs, page, cid, body, edges, favourites=False):
                         tag("top", 20),
                         tag("width", 1920 + 2 * (step - 107)),
                         tag("height", h + 53),
-                        tag("endmovement", n - 1),
+                        tag("endmovement", slots(n) - 1),
                     )
                 )
                 + f'<include content="Abyss{kind}Artwork{n}"><param name="rail" value="$PARAM[rail]"/></include>'
             )
-        out += f'<include condition="{art_test(page, n)}" content="Abyss{prefix}"><param name="rail" value="{cid}"/></include>'
+        when = art_test(page,n,row)
+        if row:
+            normal = f"String.IsEmpty(Skin.String(Abyss.Mix{row}))"
+            out += (f'<include condition="{when} + !{normal}" content="AbyssMixed{n}">'
+                    f'<param name="shape" value="{row}"/><param name="rail" value="{cid}"/></include>')
+            when += " + " + normal
+        if row and row.startswith("Genre"):
+            user = f"String.IsEqual(Skin.String(Abyss.User{row}),1)"
+            out += f'<include condition="{when} + {user}" content="Abyss{prefix}"><param name="rail" value="{cid}"/></include>'
+            prefix = "List" + str(n)
+            when += " + !" + user
+        out += f'<include condition="{when}" content="Abyss{prefix}"><param name="rail" value="{cid}"/></include>'
+    if row:
+        out += tag("hidewatched", f"$INFO[Skin.String(Abyss.Seen{row})]")
+        out += tag("excludepaths", f"$INFO[Skin.String(Abyss.Skip{row})]")
     return f'<control type="fixedlist" id="{cid}">{out}{body}</control>' + "".join(
-        group(edges(cid, n), art_test(page, n)) for n in FORMATS
+        group(edges(cid, n), art_test(page, n, row) + (" + " + normal if row else "")) for n in FORMATS
     )
 
 

@@ -4,10 +4,11 @@
 # Expanded shelves move the image towards the upper right. Its bottom
 # left stays pinned, so neither the screen nor the glass samples a gap.
 SCROLL_ZOOM = 105
-DOCK_SHIFT = 64
+DOCK_SHIFT = 96
 DOCK_WIDTH = 256
 DOCK_GAP = 16
 DOCK_STEP = 8
+FOLDER_HEADERS = (9300, 9340, 9380, 9420, 9460)
 CLOCK_RIGHT = 1874
 CLOCK_12H = 138
 CLOCK_24H = 96

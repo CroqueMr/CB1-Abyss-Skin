@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 from abyss.genres import SLOTS, _combine
-from abyss.views import FORMATS, WINDOWS, WEEKS, setting
+from abyss.views import tile_width, FORMATS, POSTERS, slots, FOLDERS, WINDOWS, WEEKS, setting
 import rails
 import transport
 import variant
-from abyss.header_metrics import SCROLL_ZOOM, home_glass_parts
+from abyss.header_metrics import FOLDER_HEADERS, SCROLL_ZOOM, home_glass_parts
 from layout import (BOXES, MUTED, WHITE, btn, control, divider, group, header_button,
                     header_clock, img, label,
                     loc, motion, nav, panel, synopsis, tab_type, tag, visible, window)
@@ -32,7 +32,7 @@ TABS = [
     ("Radio", 19021, "RadioChannels"), ("Clips", 31723, "Videos,videodb://musicvideos/titles/,return"),
     ("Pictures", 31724, "Pictures,root,return"), ("Games", 15016, "Games,root,return"), ("Addons", 24001, "AddonBrowser"),
     ("Programs", 10001, "Programs,addons://sources/executable/,return"), ("Weather", 8, "Weather"),
-]
+] + [(key, f"$INFO[Window(Home).Property(Abyss.{key})]", "") for key in FOLDERS]
 STANDARD_ROWS = [
     ("Resume", 31700, _combine(["special://skin/playlists/inprogress_movies.xsp",
                                 "special://skin/playlists/abyss_resume_episodes.xsp"]), "videos"),
@@ -55,6 +55,8 @@ def enabled(section, index):
     name = (TABS if section == "Tab" else ROWS)[index][0]
     if section == "Row" and index >= len(STANDARD_ROWS):
         return f"!String.IsEmpty(Window(Home).Property(Abyss.{name}))"
+    if name in FOLDERS:
+        return f"!String.IsEmpty(Window(Home).Property(Abyss.{name})) + !Skin.HasSetting(Abyss.Tab{name})"
     return f"!Skin.HasSetting(Abyss.{section}{name})"
 
 
@@ -106,6 +108,8 @@ def home_destinations(xml):
 
 HEADER_IDS = {0: 8100, 1: 8100, 2: 8600, 3: 8100, 4: 8100, 5: 8100, 6: 8100, 7: 8700, 8: 8800,
               9: 8100, 10: 8600, 11: 8900, 12: 8100, 13: 8100, 14: 8500, 15: 8100, 16: 8100}
+FOLDER_TABS = {i: name for i, (name, _, _) in enumerate(TABS) if name in FOLDERS}
+HEADER_IDS.update(zip(FOLDER_TABS, FOLDER_HEADERS, strict=True))
 
 
 def enter(mode, delay, duration, x=0, y=0, *, fade=None, when="", easing="cubic"):
@@ -149,12 +153,12 @@ def tile_entry(index, when="", count=5):
 def visible_tiles(cid):
     # Inside a list layout Kodi resolves both ListItem operands against
     # the current item. Read the shelf's visible positions outside it.
-    # Slots 0 and 6 are the cropped neighbours when the shelf is scrolled.
-    slots = "".join(control("label", -100, 0, 1, 1,
+    # A cropped neighbour sits on either side of the visible slots.
+    labels = "".join(control("label", -100, 0, 1, 1,
                             tag("label", f"$INFO[Container({cid}).ListItemPosition({slot}).CurrentItem]") +
                             "<font>abyss16</font><textcolor>00FFFFFF</textcolor>", cid*10+slot)
-                    for slot in range(9))
-    return group(slots, "!String.IsEmpty(Window(Home).Property(Abyss.Entry))")
+                    for slot in range(max(map(slots, FORMATS)) + 2))
+    return group(labels, "!String.IsEmpty(Window(Home).Property(Abyss.Entry))")
 
 
 def tile_cascade(count=5):
@@ -266,7 +270,9 @@ def header(active, down, defs=None, *, shows=False, rail=""):
         else:
             actions = ""
             extra = ""
-            if name in PROVIDERS:
+            if name in FOLDERS:
+                actions = tag("onclick", f"RunScript(skin.abyss,folder,{name})")
+            elif name in PROVIDERS:
                 extra = provider_actions(name, f"ActivateWindow({action})")
             elif i == 2:
                 actions = tag("onclick", "ActivateWindow(1126)")
@@ -283,7 +289,7 @@ def header(active, down, defs=None, *, shows=False, rail=""):
                 actions = tag("onclick", f"ActivateWindow({action})")
             extra += ('<texturefocus border="24,0,24,0" colordiffuse="FFF5F5F7">'
                       'abyss/tab-focus.png</texturefocus><texturenofocus/>')
-            if i in HEADER_IDS and i != 1:
+            if i in HEADER_IDS and i != 1 and name not in FOLDERS:
                 # Kodi redirects focus on a view ID to the active media view.
                 # Files, sets and music videos can restore views without a header.
                 target = 50 if i in (5, 7, 8, 11, 12, 13, 15) else HEADER_IDS[i] + 3
@@ -384,7 +390,7 @@ def first(keys, draw, fallback=None):
 
 # Only Kodi shortcuts have these kinds. TV shows can also be folders, so
 # ListItem.IsFolder cannot decide whether to use the media artwork.
-SHORTCUTS = (("addon", "Puzzle"), ("folder", "Folder"), ("other", "Ellipsis"))
+SHORTCUTS = (("setting", "Settings"), ("addon", "Puzzle"), ("folder", "Folder"), ("other", "Ellipsis"))
 
 
 def shortcut(item):
@@ -418,7 +424,7 @@ def shift(effect, end, condition=EXPANDED, center=None, ms=FOLD_MS, *, lead=Fals
 
 
 def fold(page, effect, end, center=None):
-    portrait = rails.art_test(page, 7)
+    portrait = rails.portrait_view(page)
     return (shift(effect, end, f"{EXPANDED} + !{portrait}", center)
             + shift(effect, end, f"{EXPANDED} + {portrait}", center, POSTER_MS))
 
@@ -435,7 +441,7 @@ def backdrop(page):
     # synopsis when changing direction before the row has settled.
     shade = img("floor", 0, 182, 1920, 278)
     shade += img("colors/white.png", 0, 460, 1920, 620, "FF080A0E")
-    shade += img("colors/white.png", 0, 0, 1920, 1080, "70020912", rails.art_test(page, 7))
+    shade += img("colors/white.png", 0, 0, 1920, 1080, "70020912", rails.portrait_view(page))
     fade = (f'<animation effect="fade" time="{FOLD_MS}" condition="!Skin.HasSetting(Abyss.Reduce)" '
             'tween="sine" easing="inout">VisibleChange</animation>')
     return layers + img("floor", 0, -160, 1920, 1240) + group(fade + shade, EXPANDED)
@@ -539,26 +545,36 @@ def item_motion(steps):
             '</animation>')
 
 
-def shortcut_art(w, h, mask):
+def shortcut_art(w, h, mask, square=False):
     # Use the same light as the library and leave its one-pixel rim inside
     # the existing focus ring. Keep custom icons at their natural ratio.
-    out = img(mask, 0, 0, w, h, "CB1Focus")
-    out += img(variant.LUEUR, 1, 1, w-2, h-2, mask=mask)
-    out += img("sheet-wash", 1, 1, w-2, h-2, "19FFFFFF", mask=mask)
+    if square:
+        out = img("ed-r14",0,0,w,h,"CB1Focus",border=14)
+        out += img("ed-r14",1,1,w-2,h-2,"CB1Panel",border=14)
+        out += img("ed-r14",1,1,w-2,h-2,"14FFFFFF",border=14)
+    else:
+        out = img(mask, 0, 0, w, h, "CB1Focus")
+        out += img(variant.LUEUR, 1, 1, w-2, h-2, mask=mask)
+        out += img("sheet-wash", 1, 1, w-2, h-2, "19FFFFFF", mask=mask)
     size = round(min(w, h) * .38)
     empty = "String.IsEmpty(ListItem.Art(thumb))"
     for kind, icon in SHORTCUTS:
         out += img(icon, (w-size)//2, (h-size)//2, size, size, "CB1Tool",
                    f"{empty} + String.IsEqual(ListItem.Property(kind),{kind})")
     iw, ih = round(w * .68), round(min(w, h) * .58)
+    if square:
+        out += img("$INFO[ListItem.Icon]", (w-iw)//2, (h-ih)//2, iw, ih,
+                   test=empty+" + !"+shortcut("ListItem"), aspect="keep").replace('align="left"', 'align="center"')
     out += img("$INFO[ListItem.Art(thumb)]", (w-iw)//2, (h-ih)//2, iw, ih,
                test="!" + empty, aspect="keep", mask="corner").replace('align="left"', 'align="center"')
-    return group(out, shortcut("ListItem"), w=w, h=h)
+    return group(out, "" if square else shortcut("ListItem"), w=w, h=h)
 
 
-def tile_art(count=5):
+def tile_art(count=5, shape=""):
     w,h,step=FORMATS[count]
-    portrait=count==7
+    portrait=shape=="poster" if shape else count in POSTERS
+    if shape:
+        w=tile_width(h,shape)
     mask="poster" if portrait else "tile"
     names=(("poster","season.poster","tvshow.poster","thumb","landscape","fanart") if portrait else
            ("landscape","tvshow.landscape","thumb","fanart","tvshow.fanart","poster"))
@@ -571,10 +587,11 @@ def tile_art(count=5):
                    lambda t,c: control("image",round(.11*w),round(.27*h),round(.775*w),round(.42*h),
                       f'<texture background="true">{t}</texture>'+visible(c+" + String.IsEmpty(ListItem.Art(landscape))"
                       " + String.IsEmpty(ListItem.Art(tvshow.landscape))")+"<aspectratio>keep</aspectratio>"))
-    out+=group(img("corner",0,0,95,29,"BA080A0F",border=8)+
-               label("S$INFO[ListItem.Season] E$INFO[ListItem.Episode]",0,0,95,29,16,WHITE,"center"),
-               "String.IsEqual(ListItem.DBType,episode)",12,12,95,29)
-    out+=img("CircleCheck",w-43,12,29,29,WHITE,"Integer.IsGreater(ListItem.PlayCount,0)")
+    badge = min(95, w-24)
+    out+=group(img("corner",0,0,badge,29,"BA080A0F",border=8)+
+               label("S$INFO[ListItem.Season] E$INFO[ListItem.Episode]",0,0,badge,29,16,WHITE,"center"),
+               "String.IsEqual(ListItem.DBType,episode)",12,12,badge,29)
+    out+=img("CircleCheck",w-43,47 if w<155 else 12,29,29,WHITE,"Integer.IsGreater(ListItem.PlayCount,0)")
     out+=control("progress",24,h-21,w-48,4,
                  '<visible>ListItem.IsResumable</visible><info>ListItem.PercentPlayed</info>'
                  '<texturebg colordiffuse="65FFFFFF">colors/white.png</texturebg>'
@@ -582,16 +599,22 @@ def tile_art(count=5):
     return out
 
 
-def tile(focused, cid, count=5, favourites=False):
+def tile(focused, cid, count=5, favourites=False, shape=""):
     w,h,step=FORMATS[count]
-    out=tile_art(count)
+    if shape:
+        w = tile_width(h,shape)
+    mask = {"poster":"poster","card":"tile","square":"ed-r14"}.get(shape,"poster" if count in POSTERS else "tile")
+    out = tile_art(count, shape) if shape != "square" else ""
     # Only the favourite providers can mix actions with media. Keep the
     # other lists and the source of the poster animation free of extra layers.
     if favourites:
-        out = group(out, "!" + shortcut("ListItem"), w=w, h=h)
-        out += shortcut_art(w, h, "poster" if count == 7 else "tile")
+        if out:
+            out = group(out, "!" + shortcut("ListItem"), w=w, h=h)
+        out += shortcut_art(w,h,mask,shape=="square")
+    if focused and shape:
+        out += img("demo-ring",-7,-7,w+14,h+14,WHITE, f"{SCROLLER} + Control.HasFocus({cid})",border=26)
     if not focused:
-        out+=img("poster" if count==7 else "tile",0,0,w,h,"33000000")
+        out+=img(mask,0,0,w,h,"33000000",border=14 if shape=="square" else 0)
     out+=label("[B]$INFO[ListItem.Label][/B]",0,h+6,w,43,18,WHITE if focused else "D9FFFFFF",
                test=f"String.IsEqual(Window(Home).Property(Abyss.Row),{cid}) | {SCROLLER}",
                extra="<scroll>true</scroll>" if focused else "")
@@ -606,7 +629,7 @@ def edges(cid, count=5):
     inset = 7
     return "".join(img("demo-ring", 107 + step*i - inset, 20 - inset, w + 2*inset, h + 2*inset, WHITE,
                        f"{SCROLLER} + Control.HasFocus({cid}) + Container({cid}).Position({i+1})",
-                       extra=f"<include>AbyssEdgeEntry{count}_{i}</include>", border=26) for i in range(count))
+                       extra=f"<include>AbyssEdgeEntry{count}_{i}</include>", border=26) for i in range(slots(count)))
 
 
 def arrows(cid, top):
@@ -620,6 +643,17 @@ def neighbors(page="Home"):
     # Resolve labels in the configured order, skipping empty providers.
     out = ""
     if page == "Home":
+        out += "".join(rails.steps(row,n) for row,*_ in ROWS for n in FORMATS)
+        out += '<variable name="AbyssHomeMix">'
+        for j, (row, *_) in enumerate(ROWS):
+            out += (f'<value condition="String.IsEqual(Window(Home).Property(Abyss.Row),{5100+j})">'
+                    f'$INFO[Skin.String(Abyss.Mix{row})]</value>')
+        out += '</variable><variable name="AbyssHomeColumns">'
+        for j, (row, *_) in enumerate(ROWS):
+            out += "".join(f'<value condition="String.IsEqual(Window(Home).Property(Abyss.Row),{5100+j}) + '
+                           f'{rails.art_test(page,n,row)}">{n}</value>' for n in FORMATS)
+        out += "".join(f'<value condition="{rails.art_test(page,n)}">{n}</value>' for n in FORMATS)
+        out += '</variable>'
         for row, _, path, _ in STANDARD_ROWS[:2]:
             enabled = (f"!Skin.HasSetting(Abyss.Row{row}) + "
                        f"!String.IsEqual(Window(Home).Property(Abyss.{row}Reload),detach)")
@@ -653,6 +687,16 @@ def neighbors(page="Home"):
                         f" + [{check}] + Control.IsVisible({5400+j}) + Control.IsEnabled({5400+j})")
                 values += f'<value condition="{test}">{5100+j}</value>'
         out += f'<variable name="Abyss{page}{name}">{values}</variable>'
+    if page == "Home":
+        # Format of the adjacent visible provider, even if a disabled or empty
+        # row sits between them in the user's configured order.
+        for adjacent, label_id in (("Above", 5190), ("Below", 5191)):
+            values = ""
+            for j, (row, *_) in enumerate(ROWS):
+                for n in FORMATS:
+                    values += (f'<value condition="String.IsEqual(Control.GetLabel({label_id}),{5100+j})'
+                               f' + {rails.art_test(page,n,row)}">{n}</value>')
+            out += f'<variable name="Abyss{adjacent}Format">{values}</variable>'
     return out
 
 
@@ -700,10 +744,10 @@ def vertical_nav(base=8100, count=len(ROWS)):
 def scroll_shelf(count):
     # The second row stays aligned with the screen bottom. In portrait,
     # reclaim space from the inter-row gap instead of clipping the captions.
-    inset = 35 if count == 7 else 51
-    height = 408 if count == 7 else FORMATS[count][1] + 77
+    inset = 35 if count in POSTERS else 51
+    height = FORMATS[count][1] + (65 if count in POSTERS else 77)
     stride = height + inset
-    return (1064 if count == 7 else 1033) - 2 * stride, stride, inset
+    return (1064 if count in POSTERS else 1033) - 2 * stride, stride, inset
 
 
 def geometry(defs, page, part):
@@ -723,11 +767,11 @@ def geometry(defs, page, part):
             a = tag("top",1033-height)+tag("height",height)
             # Start on row one. Share the direction of the hero's easing,
             # including when Kodi reverses an interrupted transition.
-            duration = POSTER_MS if n == 7 else FOLD_MS
+            duration = POSTER_MS if n in POSTERS else FOLD_MS
             b = tag("top",top+stride)+tag("height",2*stride)
             b += shift("slide", f"0,{-stride}", ms=duration)
-            a += row_duration(196 if n == 7 else ROW_MS, "circle")
-            b += row_duration(284 if n == 7 else duration, "sine")
+            a += row_duration(196 if n in POSTERS else ROW_MS, "circle")
+            b += row_duration(284 if n in POSTERS else duration, "sine")
         else:
             a = tag("top",0)
             b = tag("top",inset)
@@ -736,13 +780,45 @@ def geometry(defs, page, part):
         defs[name+"Scroll"]=b
         return (f'<include condition="!{test}">Abyss{name}Carousel</include>'
                 f'<include condition="{test}">Abyss{name}Scroll</include>'
-                + (tag("height",height if n!=7 else 408) if part=="Origin" else ""))
+                + (tag("height",height-12 if n in POSTERS else height) if part=="Origin" else ""))
     return rails.geometry(defs,page,generate,part)
+
+
+def pair(n, upper):
+    # At the upper edge the focused row is first. On the way down it is last.
+    pos = "Container(510).Position(0)"
+    neighbour = f"String.IsEqual(Control.GetLabel({5194 if upper else 5195}),{n})"
+    active = rails.current_art("Home", n)
+    first, second = (active, neighbour) if upper else (neighbour, active)
+    return f"[[{pos} + {first}] | [!{pos} + {second}]]"
+
+
+def portrait_pair(upper):
+    return "[" + " | ".join(pair(n, upper) for n in POSTERS) + "]"
+
+
+def baseline(row, cid):
+    # Carousel and Scroller both align the last visible title to the bottom.
+    out = ""
+    for largest, (_, height, _) in FORMATS.items():
+        for n, (_, h, _) in FORMATS.items():
+            if height <= h:
+                continue
+            test = f"String.IsEqual(Skin.String(Abyss.Stride),{largest}) + {rails.art_test('Home', n, row)}"
+            offset = height-h-(12 if largest in POSTERS and n not in POSTERS else 0)
+            out += shift("slide", f"0,{offset}", test, ms=1)
+            # Close the unused space above a shorter bottom row. Never change
+            # the native scroll extent or the focus order during a key repeat.
+            upper = (f"[[Container(510).Position(0) + String.IsEqual(Window(Home).Property(Abyss.Row),{cid})]"
+                     f" | [!Container(510).Position(0) + String.IsEqual(Control.GetLabel(5190),{cid})]]")
+            test = f"{EXPANDED} + String.IsEqual(Skin.String(Abyss.Stride),{largest}) + {upper} + {pair(n, False)}"
+            out += shift("slide", f"0,{offset}", test, ms=210)
+    return out
 
 
 def raised(body, page):
     # All rows share a baseline, including the cropped category cues.
-    adjust = "".join(f'<animation effect="slide" end="0,{185-h}" time="0" condition="{rails.art_test(page,n)}">'
+    adjust = "".join(f'<animation effect="slide" end="0,{185-h}" time="140" tween="sine" easing="inout" condition="{rails.current_art(page,n)}">'
                      'Conditional</animation>' for n,(w,h,step) in FORMATS.items() if h!=185)
     return group(adjust + body)
 
@@ -785,7 +861,7 @@ def empty_library(empty):
 
 def hero_offset(count):
     # The first expanded heading starts 34 px below the landscape synopsis.
-    if count == 7:
+    if count in POSTERS:
         return 106 - (LOGO_TOP + 185 - FORMATS[count][1])
     top, _, inset = scroll_shelf(count)
     bottom = LOGO_TOP + 185 - FORMATS[count][1] + 162 + 32
@@ -797,7 +873,7 @@ def logo_rect(count, expanded):
     if not expanded:
         return 99, y, 493, 119
     y += hero_offset(count)
-    if count == 7:
+    if count in POSTERS:
         return 102, y, 276, 67
     return 99, y + 25, 375, 90
 
@@ -824,9 +900,19 @@ def hero_stack(rows, page, compact):
               extra="<fadetime>105</fadetime>") + "".join(names)
     motion = ""
     for n in FORMATS:
-        motion += shift("slide", f"0,{hero_offset(n)}", f"{EXPANDED} + {rails.art_test(page, n)}",
-                        ms=POSTER_MS if n == 7 else FOLD_MS, lead=n == 7)
-    size = shift("zoom", 76, f"{EXPANDED} + !{rails.art_test(page, 7)}", f"99,{LOGO_TOP+105}")
+        motion += shift("slide", f"0,{hero_offset(n)}", f"{EXPANDED} + {rails.current_art(page, n)}",
+                        ms=POSTER_MS if n in POSTERS else FOLD_MS, lead=n in POSTERS)
+    if page == "Home":
+        # Keep the two lines of copy clear of the upper shelf even if the
+        # neighbouring format changes before the previous scroll settles.
+        for n in FORMATS:
+            if n in POSTERS:
+                continue
+            displacement = 106 - (LOGO_TOP + 185 - FORMATS[n][1] + hero_offset(n))
+            motion += shift("slide", f"0,{displacement}", f"{compact} + {rails.current_art(page,n)}", ms=FOLD_MS)
+        for upper in (False, True):
+            motion += shift("slide", "0,76", f"{compact} + !{portrait_pair(upper)}", ms=FOLD_MS)
+    size = shift("zoom", 76, f"{EXPANDED} + ![{compact}]", f"99,{LOGO_TOP+105}")
     size += shift("zoom", 56, compact, f"99,{LOGO_TOP}", POSTER_MS, lead=True)
     def layer(entry, controls):
         return group(entry + group(change + controls))
@@ -857,12 +943,15 @@ def home(defs,page="Home"):
     if primary:
         for count in FORMATS:
             rails.layouts(defs, count, tile)
+            defs[f"Mixed{count}"] = rails.mixed_layout(count, tile)
             rails.layouts(defs, count, tile, favourites=True)
-            defs[f"TileEntry{count}"] = tile_cascade(count)
-            for i in range(count):
-                defs[f"EdgeEntry{count}_{i}"] = tile_entry(i,count=count)
+            defs[f"TileEntry{count}"] = tile_cascade(slots(count))
+            for i in range(slots(count)):
+                defs[f"EdgeEntry{count}_{i}"] = tile_entry(i,count=slots(count))
     details = []
-    compact = f"{EXPANDED} + {rails.art_test(page, 7)}"
+    compact = f"{EXPANDED} + {rails.portrait_view(page)}"
+    if primary:
+        compact += f" + [{portrait_pair(True)} | {portrait_pair(False)}]"
     # Keep a painted surface under the fanart while it fades in. Never
     # fade the whole window through black on a return from another tab.
     bg = group(panel(), "Control.IsVisible(515) | String.IsEmpty(Control.GetLabel(5192)) | "
@@ -872,6 +961,10 @@ def home(defs,page="Home"):
                 f'<animation effect="fade" condition="{fast}" start="55" end="100" '
                 'time="190">WindowOpen</animation>' + backdrop(page), '!Control.IsVisible(515)')
     content = control("label", -100, 0, 1, 1, "<label>$VAR[AbyssBackdrop]</label><textcolor>00FFFFFF</textcolor>", 5192)
+    if primary:
+        for label_id, name in enumerate(("Above", "Below"), 5194):
+            content += control("label", -100, 0, 1, 1, f"<label>$VAR[Abyss{name}Format]</label>"
+                               "<font>abyss16</font><textcolor>00FFFFFF</textcolor>", label_id)
     content += control("label", -100, 0, 1, 1, "<label>$VAR[AbyssActivePlot]</label><textcolor>00FFFFFF</textcolor>", 5193)
 
     if page in ("Favourites", "Home"):
@@ -885,7 +978,7 @@ def home(defs,page="Home"):
             show += " + PVR.HasTVChannels"
         selected = (f"String.IsEqual(Window(Home).Property(Abyss.Row),{cid})"
                     f" + Integer.IsGreater(Container({cid}).NumItems,0) + {show}")
-        favourites_row = target == "favouritesbrowser"
+        favourites_row = target == "favouritesbrowser" or row.startswith("Genre")
         details.append(hero(cid, selected, compact, favourites_row))
         heading = row_heading(cid,title,defs)
         for n,(_,h,_) in FORMATS.items():
@@ -893,6 +986,13 @@ def home(defs,page="Home"):
             defs[name] = defs[f"Roll{cid}"].replace("25,302",f"25,{302+h-185}")
         dynamic = "".join(f'<include condition="{rails.art_test(page,n)}" content="Abyss{prefix}Roll{cid}_{n}">'
                           '<param name="slot" value="$PARAM[slot]"/></include>' for n in FORMATS)
+        if primary:
+            # The next-category cue follows the current row, not its own format.
+            dynamic = "".join(f'<include content="Abyss{prefix}Roll{cid}_{n}">'
+                              '<param name="slot" value="$PARAM[slot]"/></include>' for n in FORMATS)
+            for n in FORMATS:
+                key = f"{prefix}Roll{cid}_{n}"
+                defs[key] = defs[key].replace('condition="Integer.', f'condition="{rails.current_art(page,n)} + Integer.')
         defs[prefix+"Heading"+row]=heading[:heading.index('<include condition=')]+dynamic+'</control>'
         # Self-navigation loops Kodi's fixed list without duplicating short shelves.
         sideways = nav(cid, cid, 0, 0)
@@ -900,6 +1000,10 @@ def home(defs,page="Home"):
                 tag("onfocus", "SetProperty(Abyss.Slot,$PARAM[slot],home)") +
                 "<orientation>horizontal</orientation><focusposition>1</focusposition>"
                 "<aligny>top</aligny>" + motion(RAIL_MS, rail=True))
+        if primary:
+            body += tag("onfocus",f"SetProperty(Abyss.ActiveMix,$INFO[Skin.String(Abyss.Mix{row})],home)")
+            body += "".join(f'<onfocus condition="{rails.art_test(page,n,row)}">'
+                            f'SetProperty(Abyss.Columns,{n},home)</onfocus>' for n in FORMATS)
         # Kodi treats a series as a folder even with "Show information" enabled.
         # Route library shows into seasons. Files keep the native OK action.
         if row == "Music":
@@ -926,13 +1030,22 @@ def home(defs,page="Home"):
                  'time="110">Conditional</animation>')
         if primary and row in ("Resume", "Episodes"):
             path = f"$VAR[Abyss{row}URL]"
-        if row.startswith("Genre") or row in ("Movies", "Resume"):
+        if row.startswith("Genre"):
+            # A personal shelf already has a deliberate order. Only database
+            # genres should be sorted by date, never the shortcuts in between.
+            user = f"String.IsEqual(Skin.String(Abyss.User{row}),1)"
+            defs["Hand"+row] = f'<content target="videos" limit="0" browse="never">{path}</content>'
+            defs["Auto"+row] = (f'<content target="videos" sortby="dateadded" sortorder="descending" '
+                                f'limit="0" browse="never">{path}</content>')
+            body += (f'<include condition="{user}">AbyssHand{row}</include>'
+                     f'<include condition="!{user}">AbyssAuto{row}</include>')
+        elif row in ("Movies", "Resume"):
             sort = "lastplayed" if row == "Resume" else "dateadded"
             body += (f'<content target="videos" sortby="{sort}" sortorder="descending" '
                      f'limit="0" browse="never">{path}</content>')
         else:
             body += f'<content target="{target}" limit="0" browse="never">{path}</content>'
-        rail = rails.list_layout(defs, page, cid, body, edges, favourites_row)
+        rail = rails.list_layout(defs, page, cid, body, edges, favourites_row, row if primary else None)
         # A dynamically populated directory gets its first update only when
         # the parent is visible. Don't require items before loading a new path.
         if page == "Favourites" or row == "Favourites":
@@ -951,6 +1064,7 @@ def home(defs,page="Home"):
                              # it space and input only once it really has content.
                              + tag("enable",f"Integer.IsGreater(Container({cid}).NumItems,0)")
                              + control("label", -100, 0, 1, 1, "<label>$PARAM[slot]</label><font>abyss16</font><textcolor>00FFFFFF</textcolor>", 5500+i)
+                             + (baseline(row, cid) if primary else "")
                              + scroll_heading(title, cid, active) + visible_tiles(cid) + rail
                              + '</control>')
     content += hero_stack(details, page, compact)
@@ -982,20 +1096,29 @@ def home(defs,page="Home"):
         content += empty_favourites()
     else:
         content += empty_library(empty)
+    # A running film already animates into the dock. Replaying a second,
+    # asynchronously armed tile cascade can reveal and then blank warm posters.
+    returning = f"[Window.Previous(fullscreenvideo) + {transport.DOCK}]"
     setup = ('<menucontrol>8100</menucontrol>'
              f'<onload condition="{fast}">SetProperty(Abyss.Entry,tab,home)</onload>'
-             f'<onload condition="!{fast}">SetProperty(Abyss.Entry,full,home)</onload>'
+             f'<onload condition="!{fast} + !{returning}">SetProperty(Abyss.Entry,full,home)</onload>'
+             f'<onload condition="{returning}">ClearProperty(Abyss.Entry,home)</onload>'
              '<onload>ClearProperty(Abyss.QuickHome,home)</onload>'
              '<onunload>ClearProperty(Abyss.Entry,home)</onunload>'
              f'<onload condition="{scroll}">SetProperty(Abyss.ScrollLayout,true,home)</onload>'
              f'<onload condition="!{scroll}">ClearProperty(Abyss.ScrollLayout,home)</onload>'
              '<onload condition="Skin.HasSetting(Abyss.Reduce)">Skin.Reset(Abyss.Reduce)</onload>'
-             '<onload>RunScript(skin.abyss,glass)</onload>')
+             '<onload condition="!Window.Previous(fullscreenvideo) | '
+             'String.IsEmpty(Window(Home).Property(Abyss.Worker))">RunScript(skin.abyss,glass)</onload>')
     # WindowOpen runs before onload. Mask the cached frame until Kodi has
     # evaluated the entry conditions, leaving an existing header in place.
     start = '<animation effect="fade" start="0" end="100" time="56">WindowOpen</animation>'
-    for n in FORMATS:
-        setup+=f'<onload condition="{rails.art_test(page,n)}">SetProperty(Abyss.Columns,{n},home)</onload>'
+    if primary:
+        setup += '<onload>SetProperty(Abyss.Columns,$VAR[AbyssHomeColumns],home)</onload>'
+        setup += '<onload>SetProperty(Abyss.ActiveMix,$VAR[AbyssHomeMix],home)</onload>'
+    else:
+        for n in FORMATS:
+            setup+=f'<onload condition="{rails.art_test(page,n)}">SetProperty(Abyss.Columns,{n},home)</onload>'
     if page == "Favourites":
         setup += "".join(f"<onunload>ClearProperty(Abyss.Empty{key})</onunload>" for key, *_ in rows)
     if primary:

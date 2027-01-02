@@ -224,7 +224,13 @@ def build(base, dest):
             for ms in (58, 90, 105, 110, 113, 115, 130, cinema.ROW_MS, cinema.RAIL_MS)}
     defs.update({f"Fade{ms}": f"<fadetime>{ms}</fadetime>" for ms in (125, 220)})
     for active in sorted(cinema.HEADER_IDS.keys() - {0, 9}):
-        cinema.header(active, 8370, defs)
+        ribbon = cinema.header(active, 8370, defs)
+        if active in cinema.FOLDER_TABS:
+            gate = f"String.IsEqual(Window.Property(Abyss.OpenShortcut),{cinema.FOLDER_TABS[active]})"
+            down = ('<ondown condition="Control.IsVisible(51) | Control.IsVisible(50)">8370</ondown>'
+                    '<ondown condition="!Control.IsVisible(51) + !Control.IsVisible(50)">8374</ondown>')
+            defs[f"FolderHeader{active}"] = cinema.group(
+                ribbon.replace("<ondown>8370</ondown>", down), gate, cid=cinema.HEADER_IDS[active]+9)
     guide_top = cinema.header(9, 8370, defs)
     defs["SortMenu"] = library.sort_menu()
     defs["PaletteMenu"] = library.palette_menu()
@@ -331,6 +337,8 @@ def build(base, dest):
     config = {zone: {entry[0]: [entry[1], True] for entry in entries}
               for zone, entries in [("Tab", cinema.TABS), ("Row", cinema.STANDARD_ROWS)]}
     # Serialize the same drawing inputs used by the skin, not a second palette.
+    config["Flat"] = {name: palettes.flat(name) for name in palettes.NAMES}
+    config["Flat"]["Grey"] = palettes.FLAT_GREY
     config["Backdrop"] = {name: {k: v for k, v in palettes.colors(name).items()
                                  if k in ("Base", "SurfaceTint")} for name in palettes.NAMES}
     (dest / "sections.json").write_text(json.dumps(config), encoding="utf-8")
@@ -356,6 +364,7 @@ def build(base, dest):
     sheets.guide(xml, guide_top)
     customise.translations(dest)
     write(editor, "InkConfigure", customise.editor())
+    write(editor, "InkStart", customise.first_layout())
     broadcast.apply(xml, write)
     write(xml, "MyWeather", forecast.page())
     # Only skip the drop if the outgoing page actually displayed our tabs.

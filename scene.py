@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Shared poster and title motion, expressed in Kodi's native coordinate space."""
-from abyss.views import FORMATS
+from abyss.views import FORMATS, slots, tile_width
 from abyss.header_metrics import DETAIL_FALLBACK, FILM_FLOOR, FILM_TINT, SHOW_ART, SHOW_FLOOR, SHOW_SHADE
 from cinema import (SCROLL_ZOOM, TABS, art, first, format_badges, logo_rect, rating_badge,
                     scroll_shelf, tile_art)
@@ -23,6 +23,10 @@ PREVIEW = ("String.IsEqual(Window.Property(Abyss.Preview),episode) + Control.IsV
 COMPACT = SET
 DEEP = "String.IsEqual(Window(Home).Property(Abyss.Expanded),1)"
 TRAVEL = "!Skin.HasSetting(Abyss.Reduce)"
+MASK = "Window(Home).Property(Abyss.ActiveMix)"
+MIXED = f"[Window.IsVisible(home) + !String.IsEmpty({MASK})]"
+POSTER = (f"[[{MOVIE} + String.Contains({MASK},m)] | [{SHOW} + String.Contains({MASK},s)]"
+          f" | [{EPISODE} + String.Contains({MASK},e)]]")
 X, Y, W, H = 100, 164, 304, 456
 STILL = 171
 INK_VEIL = "1D8798DC"
@@ -88,11 +92,13 @@ def tile_face(height):
     overlays = ""
     for n, (w, h, _) in FORMATS.items():
         when = f"{HOME} + {TRAVEL} + String.IsEqual(Window(Home).Property(Abyss.Columns),{n})"
-        scale = (f'<animation effect="zoom" end="{100*W/w:.4f},{100*height/h:.4f}" '
-                 'center="0,0" time="0" condition="true">Conditional</animation>')
         dissolve = pair(effect("fade", 100, 0, 80, 27, "sine", direction="inout"),
                         effect("fade", 0, 100, 60, 105, "sine", direction="inout"))
-        overlays += group(dissolve + scale + tile_art(n), when, w=w, h=h)
+        for shape, test in (("", "!"+MIXED), ("poster", MIXED+" + "+POSTER), ("card", MIXED+" + !"+POSTER)):
+            width = tile_width(h,shape) if shape else w
+            scale = (f'<animation effect="zoom" end="{100*W/width:.4f},{100*height/h:.4f}" '
+                     'center="0,0" time="0" condition="true">Conditional</animation>')
+            overlays += group(dissolve + scale + tile_art(n,shape), when + " + " + test, w=width, h=h)
     return overlays
 
 
@@ -135,11 +141,17 @@ def jacket(wide):
         else:
             scroll = "String.IsEqual(Window(Home).Property(Abyss.ScrollLayout),true)"
             positions += [(low, f"{scroll} + !{upper}"), (base, "!" + scroll)]
-        for slot in range(n):
+        for slot in range(slots(n)):
             source = f"{check} + String.IsEqual(Window(Home).Property(Abyss.HomeSlot),{1+slot})"
             for y, row in positions:
                 pos = f"{107+step*slot},{y},{w},{h}"
-                transform += travel("zoom", pos, destination, f"{source} + {row}")
+                transform += travel("zoom", pos, destination, f"{source} + {row} + !{MIXED}")
+                # Fixed lists pin the scrolling selection at slot one.
+                # At the variable-width tail use the normal sheet fade.
+                if slot == 0:
+                    for shape, test in (("poster", POSTER), ("card", "!"+POSTER)):
+                        rect = f"107,{y},{tile_width(h,shape)},{h}"
+                        transform += travel("zoom",rect,destination,f"{source} + {row} + {MIXED} + {test}")
     if not wide:
         listing = "String.IsEqual(Window(Videos).Property(Abyss.PosterSlot),list)"
         transform += travel("zoom", ",".join(map(str, LIST_POSTER)), destination, f"{GRID} + [{MOVIE} | [{SHOW}]] + {listing}", 170, 140)

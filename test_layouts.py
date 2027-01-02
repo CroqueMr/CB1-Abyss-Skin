@@ -10,7 +10,7 @@ import customise
 import rails
 import scene
 import transport
-from abyss.views import ART, PAGES, WINDOWS, WEEKS, base_mode, columns, pages_of, setting
+from abyss.views import ART, slots, PAGES, WINDOWS, WEEKS, base_mode, columns, pages_of, setting
 
 
 class Layouts(TestCase):
@@ -26,13 +26,13 @@ class Layouts(TestCase):
         self.assertTrue(all(base_mode(p) == "Grid" for p in WINDOWS))
         self.assertEqual(setting("Home", "Artwork"), "Abyss.Artwork")
         self.assertEqual(len({setting(p, "Artwork") for p in PAGES}), len(PAGES))
-        self.assertEqual([columns(v) for v in ("", "bad", *ART)], [6, 6, 5, 6, 7])
+        self.assertEqual([columns(v) for v in ("", "bad", *ART)], [5, 5, 5, 6, 7, 7, 8])
 
     def test_editor_tabs_are_reachable_and_distinct(self):
         doc = ET.fromstring(customise.editor())
         tabs = doc.findall(".//control[@id='80']/control[@type='button']")
         self.assertEqual([x.findtext("label") for x in tabs],
-                         [f"$LOCALIZE[{i}]" for i in (31803, 31800, 31801, 31802, 31804)])
+                         [f"$LOCALIZE[{i}]" for i in (31803, 31800, 31801, 31802, 31871, 31804)])
         ids = [t.get("id") for t in tabs]
         self.assertEqual(doc.findtext("defaultcontrol"), ids[0])
         for i, control in enumerate(tabs):
@@ -115,7 +115,7 @@ class Layouts(TestCase):
     def test_scroll_rings_keep_preview_corners_and_equal_insets(self):
         for count, (w, h, step) in cinema.FORMATS.items():
             rings = ET.fromstring("<controls>"+cinema.edges(5100, count)+"</controls>")
-            self.assertEqual(len(rings), count)
+            self.assertEqual(len(rings), slots(count))
             for i, image in enumerate(rings):
                 self.assertEqual(image.findtext("texture"), "abyss/demo-ring.png")
                 self.assertGreaterEqual(int(image.find("texture").get("border")), 22)
@@ -146,7 +146,11 @@ class Layouts(TestCase):
             self.assertEqual(len(lines), 2)
             wide, compact = lines
             self.assertTrue(wide.findtext("visible").startswith(cinema.EXPANDED))
-            self.assertIn(rails.art_test(page, 7), compact.findtext("visible"))
+            for n in cinema.POSTERS:
+                self.assertIn(rails.art_test(page, n), compact.findtext("visible"))
+                if page == "Home":
+                    for upper in (True, False):
+                        self.assertIn(cinema.pair(n, upper), compact.findtext("visible"))
             anchors = root.findall(".//animation/effect[@end='311,0']/..")
             self.assertEqual(len(anchors), 2)
             y = cinema.logo_rect(7, True)[1]
@@ -157,10 +161,10 @@ class Layouts(TestCase):
                 self.assertEqual(int(up.get("delay")) + int(up.get("time")), cinema.POSTER_MS)
                 self.assertEqual(y + slot + int(up.get("end").split(",")[1]), final)
             self.assertLessEqual(140 + int(compact.findtext("height")), first + inset - 30)
-            for n in (5, 6):
+            for n in cinema.FORMATS.keys() - set(cinema.POSTERS):
                 top, stride, inset = cinema.scroll_shelf(n)
                 self.assertEqual(top + stride * 2, 1033)
-                cond = cinema.EXPANDED + " + " + rails.art_test(page, n)
+                cond = cinema.EXPANDED + " + " + rails.current_art(page, n)
                 slide = next(a for a in root.iter("animation") if a.get("effect") == "slide"
                              and a.get("condition", "").startswith(cond))
                 dy = int(slide.get("end").split(",")[1])
@@ -182,8 +186,8 @@ class Layouts(TestCase):
         defs={}
         for page in PAGES:
             cinema.home(defs,page)
-        for n in (5,6,7):
-            self.assertIn(f"<endmovement>{n-1}</endmovement>",defs["List"+str(n)])
+        for n in cinema.FORMATS:
+            self.assertIn(f"<endmovement>{slots(n)-1}</endmovement>",defs["List"+str(n)])
         for page in ("","Movies","Shows","Sets","Favourites"):
             key = page+"Row"+("Resume" if page in ("","Movies","Shows") else "All")
             self.assertIn("<focusposition>1</focusposition>",defs[key])
@@ -198,7 +202,7 @@ class Layouts(TestCase):
             transport.install(target.parent,timers)
             player=ET.parse(target)
             guard=player.find('onunload').get('condition')
-            for check in ('!Player.Paused','Player.PauseEnabled','!Player.IsRemote','!VideoPlayer.Content(LiveTV)','!Skin.HasSetting(Abyss.Background)'):
+            for check in ('!Player.Paused','Player.PauseEnabled','!Player.IsRemote','!VideoPlayer.Content(LiveTV)','Skin.HasSetting(Abyss.PauseOnExit)'):
                 self.assertIn(check,guard)
             self.assertIn("Abyss.Parked",player.find('onload').get('condition'))
             self.assertIn('!Player.HasVideo',timers.findtext('timer/start'))
@@ -208,17 +212,19 @@ class Layouts(TestCase):
             base = cinema.HEADER_IDS[active]
             root = ET.fromstring("<slot>" + cinema.header(active, 510) + "</slot>")
             view, = root.findall(".//control[@type='videowindow']")
+            self.assertEqual(view.findtext("visible"), transport.LIVE)
+            self.assertEqual(view.findtext("viewzoom"), f"$VAR[AbyssViewZoom{base}]")
             self.assertEqual((view.findtext("width"), view.findtext("height")), ("78", "44"))
             group = next(el for el in root.iter("control") if view in el)
             self.assertEqual(group.findtext("visible"), transport._shown(base))
             # Only one of the light and dark states is visible at a time.
             bars = root.findall(".//control[@type='progress']")
-            self.assertEqual(len(bars), 2)
+            self.assertEqual(sorted(int(b.findtext("width")) for b in bars), [120,120,141,141,148,148,198,198])
             for bar in bars:
-                self.assertEqual((bar.findtext("width"), bar.findtext("info")), ("120", "Player.Progress"))
+                self.assertEqual(bar.findtext("info"), "Player.Progress")
             labels = [el for el in root.findall(".//control[@type='label']")
                       if "AbyssPlayingTitle" in el.findtext("label", "")]
-            self.assertEqual(len(labels), 2)
+            self.assertEqual(len(labels), 8)
             for caption in labels:
                 self.assertEqual(caption.findtext("scroll"), "false")
                 self.assertEqual(caption.findtext("wrapmultiline"), "false")
@@ -234,8 +240,8 @@ class Layouts(TestCase):
             self.assertEqual(play.findtext("onright"), str(base+7))
             self.assertEqual(play.findtext("onclick"), "PlayerControl(Play)")
             face = doc.find(f".//control[@id='{base+5}']")
-            self.assertEqual([("Player.HasAudio", "Action(FullScreen)"),
-                              ("Player.HasVideo", f"SetProperty(Abyss.Expand{base},1,home)")],
+            self.assertEqual([(f"Player.HasAudio | {transport.NO_IMAGE} | {transport.POSTER}", "Action(FullScreen)"),
+                              (transport.LIVE, f"SetProperty(Abyss.Expand{base},1,home)")],
                              [(x.get("condition"), x.text) for x in face.findall("onclick")])
             self.assertEqual([x.text for x in stop.findall("onclick")],
                              [f"SetFocus({base+3})", "PlayerControl(Stop)", f"SetProperty(Abyss.StopDock{base},1,home)"])
@@ -248,7 +254,7 @@ class Layouts(TestCase):
             transport.header_timers(timers, [base, base])
             self.assertEqual(len(timers), 3)
             expand, closing, reset = timers
-            self.assertIn(f"!Control.IsVisible({base+29})", closing.findtext("start"))
+            self.assertIn(f"!Control.IsVisible({base+33})", closing.findtext("start"))
             self.assertIn(transport._stopping(base), closing.findtext("start"))
             self.assertIn(transport.VIDEO, closing.find("onstart").get("condition"))
             self.assertNotIn(transport.AUDIO, closing.find("onstart").get("condition"))
