@@ -11,6 +11,7 @@ def flat_tint(color, level):
     return FLAT_ALPHA.get(level, FLAT_ALPHA["low"]) + color[2:]
 
 
+DOCK_ENTRY_MS = 406
 DOCK_SHIFT = 112
 DOCK_WIDTH = 256
 DOCK_END_INSET = 19

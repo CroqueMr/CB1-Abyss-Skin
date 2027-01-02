@@ -4,7 +4,7 @@
 from xml.etree import ElementTree as ET
 
 from layout import control, group, img, label, nav
-from abyss.header_metrics import DOCK_SHIFT, DOCK_WIDTH, DOCK_STEP, DOCK_END_INSET, dock_button_lefts, dock_left
+from abyss.header_metrics import DOCK_ENTRY_MS, DOCK_SHIFT, DOCK_WIDTH, DOCK_STEP, DOCK_END_INSET, dock_button_lefts, dock_left
 
 VIDEO = "Player.HasVideo + !Player.IsRemote + !VideoPlayer.Content(LiveTV)"
 AUDIO = "[Player.HasAudio + !Player.IsRemote + !MusicPlayer.Content(LiveTV) + !Skin.HasSetting(Abyss.HideMusicPill)]"
@@ -124,15 +124,23 @@ def _motion():
     # actual playback viewport in Kodi, including both fullscreen transitions.
     anchor = ''
     motion = ''
+    album = ''
     for x in range(dock_left(830, 1), dock_left(90, 0) + 1, DOCK_STEP):
         at = f"Integer.IsEqual(Control.GetLabel({position}),{x})"
         anchor += f'<animation effect="slide" end="{x},0" time="0" condition="{at}">Conditional</animation>'
         full = f'{-x},0,1920,1080'
-        motion += (f'<animation effect="zoom" start="{full}" end="8,25,78,44" time="560" '
-                   f'tween="sine" easing="inout" condition="Window.Previous(fullscreenvideo) + {at}">WindowOpen</animation>'
+        motion += (f'<animation effect="zoom" start="{full}" end="8,25,78,44" time="{DOCK_ENTRY_MS}" '
+                   f'tween="sine" easing="inout" condition="Window.Previous(fullscreenvideo) + !Skin.HasSetting(Abyss.Reduce) + {at}">WindowOpen</animation>'
                    f'<animation effect="zoom" start="8,25,78,44" end="{full}" time="460" '
                    f'tween="cubic" easing="inout" condition="{expand} + {at}">Conditional</animation>')
+        # The visualisation window draws the album at (135,218), 650px square.
+        # Resolve the source relative to the measured dock on every tab page.
+        album += (f'<animation effect="zoom" start="{135-x},218,650,650" end="7,25,44,44" '
+                  f'time="{DOCK_ENTRY_MS}" tween="sine" easing="inout" '
+                  f'condition="Window.Previous(visualisation) + !Skin.HasSetting(Abyss.Reduce) + {at}">'
+                  'WindowOpen</animation>')
     return (f'<include name="AbyssPlayingAnchor">{anchor}</include>'
+            f'<include name="AbyssPlayingAlbum">{album}</include>'
             f'<include name="AbyssPlayingViewport">{motion}</include>')
 
 
@@ -287,7 +295,10 @@ def pill(base, down, ribbon, tab):
     sleeve += img("Disc3", 15, 33, 28, 28, "E8FFFFFF")
     sleeve += img("$INFO[MusicPlayer.Cover]", 7, 25, 44, 44, test=cover, aspect="scale",
                   mask="circle-mask", extra="<fadetime>146</fadetime>").replace('align="left"', 'align="center"')
-    artwork += group(sleeve, f"{AUDIO} + !{NO_ALBUM}")
+    # Keep the sleeve outside the strip clip during its journey from the player.
+    # Its control transition stays within the inset, like the video mask.
+    album = group(effect("Album") + group(_glide(controls, -1, artwork=True) + sleeve),
+                  f"{AUDIO} + !{NO_ALBUM}")
     face += _track(group(_glide(controls, -1) + title)
                    + group(_glide(controls, -1, artwork=True) + artwork))
     # The left control crosses the bottom right corner of the inset.
@@ -303,8 +314,8 @@ def pill(base, down, ribbon, tab):
                 f'<animation effect="fade" condition="{controls} + Skin.HasSetting(Abyss.Reduce)" '
                 'start="100" end="0" time="0">Conditional</animation>')
     gate = group('<animation effect="fade" time="460" start="100" end="0">Hidden</animation>' +
-                 '<animation effect="fade" condition="Window.Previous(fullscreenvideo)" '
-                 'delay="512" time="48">WindowOpen</animation>' + group(corners, LIVE + " + !" + expand),
+                 '<animation effect="fade" condition="Window.Previous(fullscreenvideo) + !Skin.HasSetting(Abyss.Reduce)" '
+                 f'delay="{DOCK_ENTRY_MS-48}" time="48">WindowOpen</animation>' + group(corners, LIVE + " + !" + expand),
                  "!" + expand, cid=base+32)
     # The tab strip returns on the same frame the dock starts to retract.
     # Anchor near the thumbnail so the trailing edge clears the moving tabs.
@@ -315,4 +326,4 @@ def pill(base, down, ribbon, tab):
                    '</animation>')
     window = group("<clipchildren>true</clipchildren>" + effect("Viewport") +
                    group(group(_glide(controls, -1) + video) + gate, x=-8, y=-25), x=8, y=25, w=78, h=44)
-    return body + group(effect("Anchor") + exit_motion + face + window + actions, _shown(base), cid=base+33)
+    return body + group(effect("Anchor") + exit_motion + face + album + window + actions, _shown(base), cid=base+33)

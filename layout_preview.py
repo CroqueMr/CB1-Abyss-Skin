@@ -2,7 +2,7 @@
 """Build a self-contained, illustrated Kodi preview. No player or library actions."""
 
 import variant
-from abyss.header_metrics import DOCK_END_INSET, DOCK_WIDTH, FLAT_ALPHA, dock_button_lefts, flat_tint
+from abyss.header_metrics import DOCK_ENTRY_MS, DOCK_END_INSET, DOCK_WIDTH, FLAT_ALPHA, dock_button_lefts, flat_tint
 from abyss.views import mixed_height, FORMATS, POSTERS, ROWS, slots
 from layout import MUTED, WHITE, group, img, label
 from palettes import FLAT_GREY, NAMES, colors, flat, swatches
@@ -425,7 +425,7 @@ def playback():
     films += group(cards(5, 0, 68, progress=True), x=35, y=271, w=634, h=68)
     body = group(films + appear())
     # Mimic the header at 40/58 scale, with no media actions or file access.
-    body += group(preview_tabs() + travel("slide", "-106,0", "0,0", 760, 414),
+    body += group(preview_tabs() + travel("slide", "-106,0", "0,0", 760, 268),
                   f"{on} + {video}", 302, 22, 320, 40)
     body += group(preview_tabs() + appear(0, -106, 0), f"{on} + {music}", 302, 22, 320, 40)
     body += group(preview_tabs(), off, 196, 22, 320, 40)
@@ -465,12 +465,16 @@ def playback():
                    + group(pictures, w=204, h=40) + group(controls, MOTION, w=204, h=40), w=204, h=40)
     shell += img("ChevronUp",94,-14,16,16,WHITE,extra=travel("fade",100,0,2620,155))
     shell += img("ChevronDown",94,38,16,16,WHITE,MOTION,extra=travel("fade",0,100,2794,155))
-    reveal = travel("fade", 0, 100, 1040, 170)
+    reveal = travel("fade", 0, 100, 760 + DOCK_ENTRY_MS - 180, 130)
     body += group(shell + reveal, f"{on} + {video}", 84, 22, 204, 40)
-    body += group(shell + appear(125,0,-8), f"{on} + {music}", 84, 22, 204, 40)
+    body += group(shell + appear(760 + DOCK_ENTRY_MS - 180, 0, 0, fade=130), f"{on} + {music}", 84, 22, 204, 40)
+    sleeve = img("abyss/films/orbit.png", 50, 81, 241, 241, aspect="scale", mask="circle-mask")
+    sleeve += travel("zoom", "50,81,241,241", "89,27,30,30", 760, DOCK_ENTRY_MS)
+    sleeve += travel("fade", 100, 0, 760 + DOCK_ENTRY_MS - 75, 75)
+    body += group(sleeve, f"{on} + {music} + {album} + {MOTION}", w=712, h=401)
     frame = art("flight", 0, 0, 712, 401, True)
-    moving = frame + travel("zoom", "0,0,712,401", "89,27,53,30", 760, 540)
-    moving += travel("fade", 100, 0, 1225, 75)
+    moving = frame + travel("zoom", "0,0,712,401", "89,27,53,30", 760, DOCK_ENTRY_MS)
+    moving += travel("fade", 100, 0, 760 + DOCK_ENTRY_MS - 75, 75)
     body += group(moving, f"{on} + {live} + {MOTION}", w=712, h=401)
     body += group(frame + travel("fade", 100, 0, 820, 310), f"{video} + [{off} | !{live}] + {MOTION}")
     return body

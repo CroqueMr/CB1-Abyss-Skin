@@ -30,6 +30,13 @@ class Layouts(TestCase):
         self.assertIn(item + ".Label", facts)
         self.assertNotIn(".Title]", cinema.hero(cid, "true", "compact")[1])
 
+    def test_sleeve_does_not_stretch_the_wide_panel_mask(self):
+        import struct
+        import sheets
+        path = Path(__file__).parent / "abyss/media/abyss/sleeve-mask.png"
+        self.assertEqual(struct.unpack(">II", path.read_bytes()[16:24]), (650, 650))
+        self.assertIn('diffuse="abyss/sleeve-mask.png"', sheets.album())
+
     def test_move_default_does_not_forget_hidden_tabs(self):
         tabs = [["Home", "", False], ["Music", "", False], ["Shows", "", False], ["Movies", "", True]]
         ordered = pages_of(tabs, "Shows")
@@ -340,6 +347,12 @@ class Layouts(TestCase):
         from abyss.header_metrics import DOCK_GAP, DOCK_SHIFT, DOCK_STEP, DOCK_WIDTH, dock_left
         includes = ET.fromstring("<slot>" + transport.variables({0: 8100}, 6) + "</slot>")
         viewport = includes.find("include[@name='AbyssPlayingViewport']")
+        album = includes.find("include[@name='AbyssPlayingAlbum']")
+        for track in (album, viewport):
+            opening = [a for a in track if a.text == "WindowOpen"]
+            self.assertEqual({a.get("time") for a in opening}, {"406"})
+            self.assertTrue(all("!Skin.HasSetting(Abyss.Reduce)" in a.get("condition") for a in opening))
+        self.assertEqual({a.get("end") for a in album}, {"7,25,44,44"})
         starts = {a.get("start") for a in viewport if a.text == "WindowOpen"}
         ends = {a.get("end") for a in viewport if a.text == "Conditional"}
         self.assertEqual(starts, ends)
