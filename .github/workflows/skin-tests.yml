@@ -11,6 +11,11 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install Pillow for glass and inset rendering tests
+        run: python3 -m pip install --only-binary=:all: "Pillow>=10,<13"
       - name: Fetch the Kodi archive checked by build.py
         run: |
           echo "PIERS_TAR=$RUNNER_TEMP/piers.tar.gz" >> "$GITHUB_ENV"
