@@ -497,7 +497,7 @@ def format_badges(item, *, properties=False):
     return result
 
 
-def hero(cid, selected, compact, favourites=False):
+def hero(cid, selected, compact, favourites=False, *, live_tv=False):
     p = f"Container({cid}).ListItem"
     no_art = " + ".join(f"String.IsEmpty({key})" for key in art(p, "clearlogo", "tvshow.clearlogo"))
     name = f"[B]$INFO[{p}.Label][/B]"
@@ -505,9 +505,22 @@ def hero(cid, selected, compact, favourites=False):
     # Bring the title closer to it, but keep the compact side-by-side layout.
     inset = (f'<animation effect="slide" end="0,36" time="0" condition="{shortcut(p)}">'
              'Conditional</animation>') if favourites else ""
-    fallback = label(name, 99, LOGO_TOP-30, 1060, 147, 55, test=f"{no_art} + ![{compact}]", extra=inset)
-    fallback += label(name, 99, LOGO_TOP-30, 493, 147, 55, test=f"{no_art} + {compact}")
     facts = ""
+    if live_tv:
+        # A channel's Label (and any clearlogo) identifies the station. Kodi
+        # supplies the current, parental-control-aware programme in Title.
+        # Without guide data it can also return a localised placeholder.
+        event = (f"[!String.IsEmpty({p}.StartTime) + !String.IsEmpty({p}.Title)"
+                 f" + !String.IsEqual({p}.Title,$LOCALIZE[19055])]")
+        programme = f"[B]$INFO[{p}.Title][/B]"
+        fallback = ""
+        for width, mode in ((1060, f"![{compact}]"), (493, compact)):
+            fallback += label(programme, 99, LOGO_TOP-30, width, 147, 55, test=f"{event} + {mode}")
+            fallback += label(name, 99, LOGO_TOP-30, width, 147, 55, test=f"!{event} + {mode}")
+        facts += label(f"$INFO[{p}.Label]", 0, 0, "auto", 46, 18, "FFE6E6E9", test=event)
+    else:
+        fallback = label(name, 99, LOGO_TOP-30, 1060, 147, 55, test=f"{no_art} + ![{compact}]", extra=inset)
+        fallback += label(name, 99, LOGO_TOP-30, 493, 147, 55, test=f"{no_art} + {compact}")
     if favourites:
         for kind, icon in SHORTCUTS:
             facts += img(icon, 0, 0, 24, 46, "CB1Tool", f"String.IsEqual({p}.Property(kind),{kind})", aspect="keep")
@@ -902,7 +915,9 @@ def hero_stack(rows, page, compact):
     steps, names, facts, stories = zip(*rows)
     change = item_motion(steps)
     # A single image control retains the old texture while the next file loads.
-    art = img("$VAR[AbyssClearLogo]", 99, LOGO_TOP, 493, 119, aspect="keep",
+    tv_id = 5100 + next(i for i, row in enumerate(ROWS) if row[0] == "TV")
+    show_art = f"!String.IsEqual(Window(Home).Property(Abyss.Row),{tv_id})" if page == "Home" else ""
+    art = img("$VAR[AbyssClearLogo]", 99, LOGO_TOP, 493, 119, aspect="keep", test=show_art,
               extra="<fadetime>105</fadetime>") + "".join(names)
     motion = ""
     for n in FORMATS:
@@ -986,7 +1001,7 @@ def home(defs,page="Home"):
         selected = (f"String.IsEqual(Window(Home).Property(Abyss.Row),{cid})"
                     f" + Integer.IsGreater(Container({cid}).NumItems,0) + {show}")
         favourites_row = target == "favouritesbrowser" or row.startswith("Genre")
-        details.append(hero(cid, selected, compact, favourites_row))
+        details.append(hero(cid, selected, compact, favourites_row, live_tv=target == "tvchannels"))
         heading = row_heading(cid,title,defs)
         for n,(_,h,_) in FORMATS.items():
             name = prefix+f"Roll{cid}_{n}"

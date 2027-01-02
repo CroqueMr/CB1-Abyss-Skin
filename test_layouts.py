@@ -14,6 +14,22 @@ from abyss.views import ART, slots, PAGES, WINDOWS, WEEKS, base_mode, columns, p
 
 
 class Layouts(TestCase):
+    def test_tv_home_programme_and_channel_fallback(self):
+        cid = 5100 + next(i for i, row in enumerate(cinema.ROWS) if row[3] == "tvchannels")
+        _, titles, facts, _ = cinema.hero(cid, "true", "compact", live_tv=True)
+        item = f"Container({cid}).ListItem"
+        labels = ET.fromstring(titles).findall(".//control[@type='label']")
+        self.assertEqual(len(labels), 4)
+        for programme, station in zip(labels[::2], labels[1::2]):
+            self.assertIn(item + ".Title", programme.findtext("label"))
+            self.assertIn(item + ".Label", station.findtext("label"))
+            condition = programme.findtext("visible")
+            self.assertIn(item + ".StartTime", condition)
+            self.assertIn("$LOCALIZE[19055]", condition)
+            self.assertEqual(station.findtext("visible"), "!" + condition)
+        self.assertIn(item + ".Label", facts)
+        self.assertNotIn(".Title]", cinema.hero(cid, "true", "compact")[1])
+
     def test_move_default_does_not_forget_hidden_tabs(self):
         tabs = [["Home", "", False], ["Music", "", False], ["Shows", "", False], ["Movies", "", True]]
         ordered = pages_of(tabs, "Shows")
