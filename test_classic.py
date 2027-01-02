@@ -23,6 +23,21 @@ class Classic(unittest.TestCase):
         cls.xml = "\n".join(f.read_text(encoding="utf-8") for f in cls.skin.rglob("*.xml"))
         cls.scripts = "\n".join(f.read_text(encoding="utf-8") for f in cls.skin.glob("*.py"))
 
+    def test_explicit_arial_overrides_language_for_library_and_editor(self):
+        xml = self.skin / "xml"
+        fonts = ET.parse(xml / "Font.xml")
+        includes = ET.parse(xml / "Includes.xml")
+        arial = fonts.find("./fontset[@id='Arial']")
+        selected = [(i.text, i.get("condition")) for i in arial.findall("include")]
+        self.assertEqual(selected, [("AbyssCJKFonts", None), ("EditorCJK", None)])
+        for name, _ in selected:
+            faces = includes.findall(f"./include[@name='{name}']/font")
+            self.assertTrue(faces)
+            self.assertEqual({f.findtext("filename") for f in faces}, {"arial.ttf"})
+        default = fonts.find("./fontset[@id='Default']")
+        self.assertEqual({i.text for i in default.findall("include") if i.get("condition")},
+                         {"AbyssNativeFonts", "AbyssCJKFonts", "EditorLatin", "EditorCJK", "EditorDefault"})
+
     def test_music_seek_knobs_share_the_track_centre(self):
         xml = self.skin / "xml"
         bar = ET.parse(xml / "Includes.xml").find(".//include[@name='AbyssRecord']//control[@type='progress']")
