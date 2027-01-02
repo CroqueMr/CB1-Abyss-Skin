@@ -282,7 +282,9 @@ def finishes():
     def shade(enabled, part):
         if not enabled:
             return None
-        return colors["Grey"] if xbmc.getCondVisibility(f"Skin.HasSetting(Abyss.Grey{part})") else color
+        from header_metrics import flat_tint
+        base = colors["Grey"] if xbmc.getCondVisibility(f"Skin.HasSetting(Abyss.Grey{part})") else color
+        return flat_tint(base, xbmc.getInfoLabel(f"Skin.String(Abyss.Alpha{part})"))
 
     return shade(bar, "Bar"), shade(buttons, "Buttons")
 
@@ -419,7 +421,7 @@ def render(picture, profile_width, widths, offset, clock_width, path, *, series=
         film = dock_left(width, index)
         inset = film - start
         area = band.crop((inset, 0, inset + DOCK_WIDTH, 58)) if band is not None else None
-        glass = (flat((DOCK_WIDTH, 58), button_color) if button_color else
+        glass = (flat((DOCK_WIDTH, 58), bar_color) if bar_color else
                  surface(area, shine(DOCK_WIDTH)[0]))
         glass.save(f"{ribbon}.dock.png", compress_level=1)
         inset = glass.crop((8, 7, 86, 51))
@@ -490,7 +492,7 @@ class Frames:
             try:
                 job.result()
             except (OSError, ValueError, ImportError) as error:
-                xbmc.log("CB1 Skins artwork unavailable: " + type(error).__name__, xbmc.LOGWARNING)
+                xbmc.log("CB1 Abyss artwork unavailable: " + type(error).__name__, xbmc.LOGWARNING)
                 self.discard(output)
                 output = None
             self.ready[key] = output
@@ -868,7 +870,7 @@ def run(library, first_genre, tab_order):
             with ThreadPoolExecutor(max_workers=limit, thread_name_prefix="Abyss") as pool:
                 follow(home, library, monitor, Frames(folder, pool, limit), first_genre, tab_order)
     except (OSError, ImportError, ValueError) as error:
-        xbmc.log("CB1 Skins glass unavailable: " + type(error).__name__, xbmc.LOGWARNING)
+        xbmc.log("CB1 Abyss glass unavailable: " + type(error).__name__, xbmc.LOGWARNING)
     finally:
         for prop in SURFACES.values():
             home.clearProperty(prop)

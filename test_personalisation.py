@@ -14,14 +14,18 @@ class PersonalisationTests(unittest.TestCase):
         import layout_preview
         import xml.etree.ElementTree as ET
         tree = ET.fromstring("<sample>" + layout_preview.playback() + "</sample>")
-        faces = tree.findall("./control[left='64'][top='22'][width='223']")
+        faces = tree.findall("./control[left='84'][top='22'][width='204']")
         self.assertEqual(len(faces), 2)
         # A track can be playing even when no albums were added to Home.
         self.assertNotIn("$LOCALIZE[132]", layout_preview.playback())
         music = faces[1]
         self.assertIsNone(music.find("./animation[@pulse='true']"))
-        self.assertIsNotNone(music.find("./control/control[left='5'][top='4'][width='32'][height='32']"))
+        self.assertIsNotNone(music.find(".//control[left='5'][top='5'][width='30'][height='30']"))
         for face in faces:
+            self.assertTrue(face.findall(".//clipchildren"))
+            self.assertIsNotNone(face.find(".//effect[@end='0,-42'][@time='320']"))
+            self.assertIsNotNone(face.find(".//effect[@start='0,42'][@time='320']"))
+            self.assertFalse(face.findall(".//effect[@type='rotatex']"))
             self.assertEqual(face.findtext("height"), "40")
             for texture in face.iter("texture"):
                 self.assertNotIn((texture.text or "").split("/")[-1], ("Pause.png", "Square.png"))
@@ -67,6 +71,23 @@ class ShelfTests(unittest.TestCase):
         self.s = shelves
         self.key = "g:5ad938fae045"
         self.data = {"art":{"Home":"5"}, "rowArt":{}, "typeArt":{}, "sizes":{}}
+
+    def test_free_height_is_saved_per_shelf_and_preserves_shape_and_baseline(self):
+        self.data.update(freeRows={self.key},typeArt={self.key:{"movie":"poster","other":"square"}})
+        self.assertEqual(("5", "mqu"), views.row_style(self.data,self.key))
+        self.assertEqual(("5", ""), views.row_style(self.data,"Movies"))
+        for size in views.SIZES:
+            h = views.FORMATS[int(size)][1]
+            heights = [views.mixed_height(h, shape, True) for shape in ("card","square","poster")]
+            self.assertLess(heights[0], heights[1])
+            self.assertLess(heights[1], heights[2])
+            self.assertEqual(heights[2], h)
+            for shape in ("card","square","poster"):
+                self.assertEqual(views.mixed_height(h, shape, False), h)
+                span = views.tile_width(views.mixed_height(h, shape, True),shape)
+                self.assertGreaterEqual(span, views.tile_width(h,"poster"))
+        self.data["freeRows"].clear()
+        self.assertEqual(("5", "mq"), views.row_style(self.data,self.key))
 
     def test_new_densities_preserve_seven_posters_and_mixed_heights(self):
         for preset, count, portrait in (("5",5,False),("6",6,False),("17",7,False),("7",7,True),("8",8,True)):
@@ -155,12 +176,20 @@ def frame(top=0, bottom=0, left=0, right=0, y=184):
 class InsetTests(unittest.TestCase):
     def test_natural_aspect_and_embedded_mattes(self):
         self.assertEqual(inset.scale(16/9), 100)
-        self.assertEqual(inset.scale(2.4), 136)
+        self.assertEqual(inset.scale(2.4), 139)
         for aspect in (0, float("inf"), float("nan")):
             self.assertEqual(inset.scale(aspect), 100)
         self.assertGreaterEqual(inset.scale(4/3), 132)
         self.assertGreaterEqual(inset.scale(16/9, inset.bars(frame(12,12))), 136)
         self.assertGreaterEqual(inset.scale(16/9, inset.bars(frame(left=20,right=20))), 134)
+
+    def test_scope_and_letterboxed_edges_have_safety_margin(self):
+        for black in (5, 9, 10, 11, 12, 16, 20):
+            with self.subTest(black=black):
+                margins = inset.bars(frame(black,black))
+                scale = inset.scale(16 / 9, margins) / 100
+                self.assertGreater((1 - margins[1]) * scale, 1.02)
+        self.assertEqual(inset.scale(16 / 9, inset.bars(frame())), 100)
 
     def test_incomplete_dim_and_asymmetrical_frames_do_not_zoom(self):
         for pixels in (b"", frame(y=0), frame(11,11,y=32)):
@@ -179,7 +208,7 @@ class InsetTests(unittest.TestCase):
             for _ in range(10):
                 probe.update(kodi, home)
         self.assertEqual(capture.getImage.call_count, 2)
-        home.setProperty.assert_called_with("Abyss.Inset", "139")
+        home.setProperty.assert_called_with("Abyss.Inset", "143")
         capture.getImage.side_effect = RuntimeError()
         capture.reset_mock()
         probe.reset()

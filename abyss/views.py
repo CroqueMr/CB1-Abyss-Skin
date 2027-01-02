@@ -13,6 +13,17 @@ def selected_folder(path, entries):
 
 
 # Keep page IDs stable across translations, focus targets and saved positions.
+TRANSPARENCY = {"none": 31928, "low": 31929, "high": 31930}
+ADVANCE = {"item": 31932, "page": 31933}
+
+
+def mixed_height(height, shape, free):
+    """Align the foot of the image across formats, even with separate heights."""
+    if not free or shape == "poster":
+        return height
+    return round(height * (.82 if shape == "square" else .70))
+
+
 CHAPTERS = (3, 0, 1, 2, 5, 4)  # Appearance, layout, tabs, rows, now playing, advanced
 FOLDERS = tuple(f"Folder{i}" for i in range(1, 6))
 
@@ -164,6 +175,8 @@ def row_style(data, key):
         mask += "q"
     # Mixed shelves use a height, never a fixed slot count.
     default_size = art if art in SIZES else "7" if portrait else "6"
+    if key in data.get("freeRows", ()):
+        mask += "u"
     return data.get("sizes", {}).get(key, default_size), mask or "-"
 
 

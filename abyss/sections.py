@@ -56,7 +56,7 @@ def read(zone):
         try:
             return order(result, discover(), xbmc.getInfoLabel(f"Skin.String({PREFERENCE})"))
         except (ValueError, RuntimeError):
-            xbmc.log("CB1 Skins: video genres unavailable", xbmc.LOGWARNING)
+            xbmc.log("CB1 Abyss: video genres unavailable", xbmc.LOGWARNING)
     return result
 
 
@@ -146,7 +146,7 @@ class Sections(xbmcgui.WindowXMLDialog):
     def cancel(self):
         if self.draft != self.initial:
             prompt = xbmcaddon.Addon().getLocalizedString(31719)
-            if not xbmcgui.Dialog().yesno("CB1 Skins", prompt):
+            if not xbmcgui.Dialog().yesno("CB1 Abyss", prompt):
                 return
         self.close()
 
@@ -175,7 +175,7 @@ class Sections(xbmcgui.WindowXMLDialog):
                 from genres import SLOTS
                 if sum(k.startswith("g") and enabled for k, _, enabled in self.draft["Row"]) >= SLOTS:
                     addon = xbmcaddon.Addon()
-                    xbmcgui.Dialog().notification("CB1 Skins", addon.getLocalizedString(31742))
+                    xbmcgui.Dialog().notification("CB1 Abyss", addon.getLocalizedString(31742))
                     return
             if row[0] != "Home":
                 row[2] = not row[2]

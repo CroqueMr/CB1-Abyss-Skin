@@ -101,7 +101,8 @@ def catalog():
         for key in (31712, 31739, 31742):
             data[loc][key] = STRINGS[key - 31700][column]
     for loc, rows in json.loads(Path(__file__).with_name("personalisation.json").read_text(encoding="utf-8")).items():
-        data[loc].update(enumerate(rows, 31871))
+        data[loc].update(enumerate(rows[:53], 31871))
+        data[loc].update(enumerate(rows[53:], 31926))
         # The existing labels already use the natural plural in every locale.
         data[loc][31924] = data[loc][31812].replace("6","7",1)
         data[loc][31925] = data[loc][31813].replace("7","8",1)

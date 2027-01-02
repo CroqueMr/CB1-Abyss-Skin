@@ -261,6 +261,8 @@ class ShelfMenu:
                     add(("content",get(31912),"ListVideo",str(len(rows[key]["items"]))))
                 add(("layout",get(31911) if mask else get(31800),"Rows3",
                      get(SIZES[size] if mask else ART_LABELS[size])))
+            if mask and key != "*" and len(kinds(key)) > 1:
+                add(("match", get(31934), "Rows3", "", "", key not in d["freeRows"]))
             for t in kinds(key):
                 mode = d["typeArt"].get(key,{}).get(t,"inherit")
                 add(("type."+t,get(TYPE_NAMES[t]),ICONS.get(t,"Folder"),get(SHAPES[mode])))
@@ -335,6 +337,7 @@ class ShelfMenu:
                     for name in ("sizes","typeArt","rowArt","userRows","exclude"):
                         d[name].pop(k,None)
                     d["hidden"].discard(k)
+                    d["freeRows"].discard(k)
                     self.pop()
             else:
                 self.open(value,k)
@@ -360,6 +363,9 @@ class ShelfMenu:
         elif stage == "row":
             if value == "toggle":
                 e.toggle(k)
+                self.show()
+            elif value == "match":
+                d["freeRows"] ^= {k}
                 self.show()
             elif value == "seen":
                 d["hidden"] ^= {k}

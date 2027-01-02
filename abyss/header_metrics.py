@@ -4,7 +4,14 @@
 # Expanded shelves move the image towards the upper right. Its bottom
 # left stays pinned, so neither the screen nor the glass samples a gap.
 SCROLL_ZOOM = 105
-DOCK_SHIFT = 96
+FLAT_ALPHA = {"none": "FF", "low": "CC", "high": "7A"}
+
+
+def flat_tint(color, level):
+    return FLAT_ALPHA.get(level, FLAT_ALPHA["low"]) + color[2:]
+
+
+DOCK_SHIFT = 112
 DOCK_WIDTH = 256
 DOCK_GAP = 16
 DOCK_STEP = 8

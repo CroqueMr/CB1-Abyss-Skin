@@ -4,7 +4,7 @@
 from xml.etree import ElementTree as ET
 from abyss.views import slots, POSTERS, EXTRA, WINDOWS, FORMATS, WEEKS, setting, default_art
 from layout import group, tag
-from abyss.views import tile_width
+from abyss.views import mixed_height, tile_width
 
 
 def rail_mode(page):
@@ -140,12 +140,16 @@ def mixed_test(row, shape):
 def steps(row, n):
     h = FORMATS[n][1]
     result = f'<variable name="AbyssStep{row}{n}">'
+    loose = f"String.Contains(Skin.String(Abyss.Mix{row}),u)"
+    for shape in ("square", "card"):
+        width = tile_width(mixed_height(h, shape, True), shape)
+        result += f'<value condition="{loose} + {mixed_test(row,shape)}">{width+16}</value>'
     for shape in ("poster", "square"):
         result += f'<value condition="{mixed_test(row,shape)}">{tile_width(h,shape)+16}</value>'
     return result + f'<value>{tile_width(h,"card")+16}</value></variable>'
 
 
-def mixed_layout(n, tile):
+def mixed_layout(n, tile, free=False):
     h = FORMATS[n][1]
     # The smallest slot bounds the cache. Kodi uses the measured advances
     # when positioning, scrolling, hit testing and stopping at the tail.
@@ -156,9 +160,10 @@ def mixed_layout(n, tile):
     for role in ("itemlayout", "focusedlayout"):
         cells = ""
         for shape in ("poster","card","square"):
-            width = tile_width(h,shape)
-            body = tile(role=="focusedlayout", "$PARAM[rail]", n, True, shape)
-            cells += group(body, mixed_test("$PARAM[shape]",shape), w=width,h=h+53)
+            actual = mixed_height(h, shape, free)
+            width = tile_width(actual, shape)
+            body = tile(role=="focusedlayout", "$PARAM[rail]", n, True, shape, actual)
+            cells += group(body, mixed_test("$PARAM[shape]",shape), y=h-actual, w=width,h=actual+53)
         out += f'<{role} width="{step}" height="{h+53}">{cells}</{role}>'
     return out
 
@@ -185,8 +190,10 @@ def list_layout(defs, page, cid, body, edges, favourites=False, row=None):
         when = art_test(page,n,row)
         if row:
             normal = f"String.IsEmpty(Skin.String(Abyss.Mix{row}))"
-            out += (f'<include condition="{when} + !{normal}" content="AbyssMixed{n}">'
-                    f'<param name="shape" value="{row}"/><param name="rail" value="{cid}"/></include>')
+            loose = f"String.Contains(Skin.String(Abyss.Mix{row}),u)"
+            for variant, test in (("Mixed", "!"+loose), ("Free", loose)):
+                out += (f'<include condition="{when} + !{normal} + {test}" content="Abyss{variant}{n}">'
+                        f'<param name="shape" value="{row}"/><param name="rail" value="{cid}"/></include>')
             when += " + " + normal
         if row and row.startswith("Genre"):
             user = f"String.IsEqual(Skin.String(Abyss.User{row}),1)"
@@ -194,6 +201,8 @@ def list_layout(defs, page, cid, body, edges, favourites=False, row=None):
             prefix = "List" + str(n)
             when += " + !" + user
         out += f'<include condition="{when}" content="Abyss{prefix}"><param name="rail" value="{cid}"/></include>'
+    defs["PageScroll"] = "<pagescroll>true</pagescroll>"
+    out += '<include condition="Skin.HasSetting(Abyss.PageScroll)">AbyssPageScroll</include>'
     if row:
         out += tag("hidewatched", f"$INFO[Skin.String(Abyss.Seen{row})]")
         out += tag("excludepaths", f"$INFO[Skin.String(Abyss.Skip{row})]")

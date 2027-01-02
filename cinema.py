@@ -570,8 +570,9 @@ def shortcut_art(w, h, mask, square=False):
     return group(out, "" if square else shortcut("ListItem"), w=w, h=h)
 
 
-def tile_art(count=5, shape=""):
+def tile_art(count=5, shape="", height=None):
     w,h,step=FORMATS[count]
+    h = height or h
     portrait=shape=="poster" if shape else count in POSTERS
     if shape:
         w=tile_width(h,shape)
@@ -599,12 +600,13 @@ def tile_art(count=5, shape=""):
     return out
 
 
-def tile(focused, cid, count=5, favourites=False, shape=""):
+def tile(focused, cid, count=5, favourites=False, shape="", height=None):
     w,h,step=FORMATS[count]
+    h = height or h
     if shape:
         w = tile_width(h,shape)
     mask = {"poster":"poster","card":"tile","square":"ed-r14"}.get(shape,"poster" if count in POSTERS else "tile")
-    out = tile_art(count, shape) if shape != "square" else ""
+    out = tile_art(count, shape, h) if shape != "square" else ""
     # Only the favourite providers can mix actions with media. Keep the
     # other lists and the source of the poster animation free of extra layers.
     if favourites:
@@ -771,6 +773,8 @@ def geometry(defs, page, part):
             b = tag("top",top+stride)+tag("height",2*stride)
             b += shift("slide", f"0,{-stride}", ms=duration)
             a += row_duration(196 if n in POSTERS else ROW_MS, "circle")
+            if page == "Home":
+                b += tag("continuous", "true")
             b += row_duration(284 if n in POSTERS else duration, "sine")
         else:
             a = tag("top",0)
@@ -944,6 +948,7 @@ def home(defs,page="Home"):
         for count in FORMATS:
             rails.layouts(defs, count, tile)
             defs[f"Mixed{count}"] = rails.mixed_layout(count, tile)
+            defs[f"Free{count}"] = rails.mixed_layout(count, tile, free=True)
             rails.layouts(defs, count, tile, favourites=True)
             defs[f"TileEntry{count}"] = tile_cascade(slots(count))
             for i in range(slots(count)):

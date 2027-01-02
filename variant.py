@@ -115,7 +115,7 @@ def finish(dest):
         if path.suffix not in {".xml", ".py", ".po", ".xsp"}:
             continue
         old = path.read_text(encoding="utf-8")
-        text = old.replace("skin.abyss", ID).replace("CB1 Skins", "CB1 Abyss Skin")
+        text = old.replace("skin.abyss", ID)
         if text != old:
             path.write_text(text, encoding="utf-8")
     glass = dest / "glass.py"

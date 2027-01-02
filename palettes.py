@@ -3,14 +3,14 @@
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from abyss.header_metrics import DETAIL_FALLBACK, FILTER_ALPHA, MATRIX
+from abyss.header_metrics import flat_tint, DETAIL_FALLBACK, FILTER_ALPHA, MATRIX
 from layout import divider, group, img, label
 
 import variant
 
 
 NAMES = ("Ink", "Vert", "Altair", "Frost", "Boreal")
-FLAT_GREY = "C4404040"
+FLAT_GREY = "CC404040"
 
 
 def colors(name):
@@ -50,10 +50,12 @@ def swatches(palette):
 def header_colors():
     # Native Kodi windows have no artwork worker. A flat field is unchanged
     # by blur, so evaluate the same saturation matrix on the sheet locally.
-    xml = ('<variable name="AbyssFlat">'
-           f'<value condition="Skin.HasSetting(Abyss.GreyButtons)">{FLAT_GREY}</value>')
-    for name in NAMES:
-        xml += f'<value condition="{variant.palette_active(name)}">{flat(name)}</value>'
+    xml = '<variable name="AbyssFlat">'
+    for level in ("none", "high", "low"):
+        test = "" if level == "low" else f"String.IsEqual(Skin.String(Abyss.AlphaButtons),{level}) + "
+        xml += f'<value condition="{test}Skin.HasSetting(Abyss.GreyButtons)">{flat_tint(FLAT_GREY,level)}</value>'
+        for name in NAMES:
+            xml += f'<value condition="{test}{variant.palette_active(name)}">{flat_tint(flat(name),level)}</value>'
     xml += f'<value>{flat("Ink")}</value></variable>'
     for side, weight in (("Left", 1), ("Right", .4)):
         xml += f'<variable name="AbyssGlass{side}">'

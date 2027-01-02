@@ -40,7 +40,7 @@ STRINGS = [
     ("Smooth", "Fluides"),
     ("Reduced", "Réduites"),
     ("Restore defaults", "Rétablir les réglages par défaut"),
-    ("Reset CB1 Skins settings?", "Réinitialiser les réglages de CB1 Skins ?"),
+    ("Reset CB1 Abyss settings?", "Réinitialiser les réglages de CB1 Abyss ?"),
     ("Apply", "Appliquer"),
     ("Top tabs", "Onglets du haut"),
     ("Playback rows", "Bandeau de lecture"),
@@ -48,7 +48,7 @@ STRINGS = [
     ("Recent TV shows", "Séries récentes"),
     ("OK   Show or hide       ← / →   Move", "OK   Afficher ou masquer       ← / →   Déplacer"),
     ("Discard pending changes?", "Abandonner les modifications ?"),
-    ("CB1 Skins options", "Options CB1 Skins"),
+    ("CB1 Abyss options", "Options CB1 Abyss"),
     ("TV guide", "Guide TV"),
     ("Collections", "Collections"),
     ("Music videos", "Clips musicaux"),
@@ -152,7 +152,7 @@ def build(base, dest):
     playlists = dest / "playlists"
     playlists.mkdir(exist_ok=True)
     (playlists / "abyss_recent_shows.xsp").write_text(
-        '<smartplaylist type="tvshows"><name>CB1 Skins</name><match>all</match>'
+        '<smartplaylist type="tvshows"><name>CB1 Abyss</name><match>all</match>'
         '<order direction="descending">dateadded</order></smartplaylist>', encoding="utf-8")
     resume = ET.parse(playlists / "inprogress_movies.xsp")
     for limit in resume.findall("limit"):

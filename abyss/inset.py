@@ -46,7 +46,9 @@ def scale(aspect, margins=(0, 0)):
         factor = max(factor, max(1, aspect / TARGET) / (1 - y - 1 / HEIGHT))
     if x:
         factor = max(factor, max(1, TARGET / aspect) / (1 - x - 1 / WIDTH))
-    return min(400, math.ceil(factor * 100))
+    # A small overscan on the inset only. Leave an unmasked 16:9 frame
+    # alone and avoid a one-pixel seam after output scaling.
+    return min(400, math.ceil(factor * 102.5))
 
 
 class Probe:

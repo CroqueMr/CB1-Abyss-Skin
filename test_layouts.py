@@ -215,11 +215,11 @@ class Layouts(TestCase):
             self.assertEqual(view.findtext("visible"), transport.LIVE)
             self.assertEqual(view.findtext("viewzoom"), f"$VAR[AbyssViewZoom{base}]")
             self.assertEqual((view.findtext("width"), view.findtext("height")), ("78", "44"))
-            group = next(el for el in root.iter("control") if view in el)
+            group = next(el for el in root.iter("control") if el.get("id") == str(base+33))
             self.assertEqual(group.findtext("visible"), transport._shown(base))
             # Only one of the light and dark states is visible at a time.
             bars = root.findall(".//control[@type='progress']")
-            self.assertEqual(sorted(int(b.findtext("width")) for b in bars), [120,120,141,141,148,148,198,198])
+            self.assertEqual(sorted(int(b.findtext("width")) for b in bars), [82,82,108,108,117,117,158,158])
             for bar in bars:
                 self.assertEqual(bar.findtext("info"), "Player.Progress")
             labels = [el for el in root.findall(".//control[@type='label']")
@@ -228,7 +228,7 @@ class Layouts(TestCase):
             for caption in labels:
                 self.assertEqual(caption.findtext("scroll"), "false")
                 self.assertEqual(caption.findtext("wrapmultiline"), "false")
-            self.assertNotIn("Player.Time", ET.tostring(root, encoding="unicode"))
+            self.assertIn("Player.Time", ET.tostring(root, encoding="unicode"))
             self.assertEqual(".sides.png" in ET.tostring(root, encoding="unicode"), active != 0)
 
     def test_video_pill_remote_path_and_stop_restore_the_active_tab(self):
@@ -275,7 +275,11 @@ class Layouts(TestCase):
             stop = doc.find(f".//control[@id='{base+7}']")
             self.assertEqual(play.findtext("onleft"), str(base+1))
             self.assertEqual(stop.findtext("onright"), str(base+3))
-            controls = [a for a in doc.iter("animation") if a.find("effect[@type='rotatex']") is not None]
+            self.assertFalse(doc.findall(".//effect[@type='rotatex']"))
+            self.assertEqual(len(doc.findall(".//clipchildren")), 2)
+            slides = [a for a in doc.iter("animation") if a.find("effect[@type='slide'][@time='320']") is not None]
+            self.assertEqual([a.find("effect").get("end") for a in slides], ["0,-60","0,60","0,-60"])
+            controls = slides[:2]
             self.assertEqual(len(controls), 2)
             front, back = (a.get("condition") for a in controls)
             self.assertEqual(back, "!" + front)

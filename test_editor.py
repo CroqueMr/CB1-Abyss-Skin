@@ -197,6 +197,22 @@ class PreviewTests(unittest.TestCase):
             self.assertEqual(music, "musicArt" in keys)
             self.assertEqual(("poster","none"),(data["mini"],data["musicArt"]))
 
+    def test_flat_transparency_and_motion_are_independent(self):
+        from abyss.header_metrics import flat_tint
+        self.assertEqual([flat_tint("C4123456", alpha) for alpha in ("none","low","high","invalid")],
+                         ["FF123456","CC123456","7A123456","CC123456"])
+        m = self.module
+        active = {"Skin.HasSetting(Abyss.FlatBar)", "Skin.HasSetting(Abyss.PageScroll)"}
+        m.xbmc.getCondVisibility.side_effect = active.__contains__
+        m.xbmc.getInfoLabel.side_effect = lambda tag: {"Skin.String(Abyss.AlphaBar)": "high",
+            "Skin.String(Abyss.AlphaButtons)": "invalid"}.get(tag, "")
+        data = m.options(lambda k: [["Home", "Home", True]] if k=="Tab" else [])
+        self.assertEqual((data["alphaBar"], data["alphaButtons"], data["advance"]), ("high","low","page"))
+        data["audio"] = 1
+        rows = [r[0] for r in m.Editor.items(SimpleNamespace(data=data,page=3,choice=None))]
+        self.assertIn("alphaBar", rows)
+        self.assertNotIn("alphaButtons", rows)
+
     def test_profile_defaults_and_explicit_choices(self):
         module = self.module
         module.xbmc.getCondVisibility.return_value = False
@@ -207,6 +223,7 @@ class PreviewTests(unittest.TestCase):
                          (True, "video", "glass", "glass"))
         self.assertEqual((d["view"]["Home"], d["art"]["Home"], d["rowArt"]), ("Carousel", "5", {}))
         self.assertEqual((True, "album"), (d["musicPill"], d["musicArt"]))
+        self.assertEqual(("item", "low", "low"), (d["advance"],d["alphaBar"],d["alphaButtons"]))
         values = {"Abyss.Thumbnail": "none", "Abyss.Artwork": "6",
                   "Abyss.RowArt": views.pack({"Resume": "7", "Movies": "99"})}
         module.xbmc.getInfoLabel.side_effect = lambda v: values.get(v[12:-1], "")

@@ -2,7 +2,8 @@
 """Build a self-contained, illustrated Kodi preview. No player or library actions."""
 
 import variant
-from abyss.views import FORMATS, POSTERS, ROWS, slots
+from abyss.header_metrics import FLAT_ALPHA, flat_tint
+from abyss.views import mixed_height, FORMATS, POSTERS, ROWS, slots
 from layout import MUTED, WHITE, group, img, label
 from palettes import FLAT_GREY, NAMES, colors, flat, swatches
 
@@ -232,8 +233,10 @@ def row_overview():
         for j in range(10):
             cell = k+"Cell"+str(j)
             layers = ""
-            for n,h in ((5,68),(6,56),(7,122)):
-                for shape in ("card","poster","square"):
+            for n,base in ((5,68),(6,56),(7,122)):
+                for key in ("card","poster","square","cardFree","squareFree"):
+                    shape = key.removesuffix("Free")
+                    h = mixed_height(base, shape, key != shape)
                     width=tile_width(h,shape)
                     if shape=="square":
                         inner=img("ed-r11",0,0,width,h,"CB1Focus",border=11)
@@ -242,7 +245,7 @@ def row_overview():
                         mask="demo-mask-83x122" if shape=="poster" else "demo-mask"
                         inner=img(prop(f"{k}Art{j%7}"),0,0,width,h,mask=mask,aspect="scale")
                     layers += group(inner+appear(14*j,0,6,hide=True,duration=193,fade=129),
-                                    is_value(k+"Size",n)+" + "+is_value(cell,shape),w=width,h=h)
+                                    is_value(k+"Size",n)+" + "+is_value(cell,key), y=base-h,w=width,h=h)
             block+=group(layers,is_value(k+"Mix"),0,28,226,122,cid=700+10*i+j)
         # Stack offsets so switching sizes moves the following rows together.
         block += glide(k + "Pos", 3, 0, 94)
@@ -341,10 +344,12 @@ def preview_bar(x, y, width, flat_key, glass, height=40):
         return group(capsule(x, y, width, height, tint) + fade, when)
 
     out = fill(glass, is_value(flat_key, "glass"))
-    out += fill(FLAT_GREY, is_value(flat_key, "grey"))
-    for name in NAMES:
-        test = is_value(flat_key, "theme") + " + " + is_value("palette", "Slate" if name == "Vert" else name)
-        out += fill(flat(name), test)
+    for level in FLAT_ALPHA:
+        alpha = is_value(flat_key.replace("flat","alpha"), level)
+        out += fill(flat_tint(FLAT_GREY, level), is_value(flat_key, "grey") + " + " + alpha)
+        for name in NAMES:
+            test = is_value(flat_key, "theme") + " + " + is_value("palette", "Slate" if name == "Vert" else name)
+            out += fill(flat_tint(flat(name), level), test + " + " + alpha)
     return out
 
 
@@ -373,8 +378,43 @@ def finish():
     return body
 
 
+def travel(effect, start, end, delay, duration, trigger="playDemo", span=4380):
+    """Use one reversible clock for the preview, incl. pause at both ends."""
+    return (
+        f'<animation type="Conditional" condition="{MOTION} + {is_value(trigger)}" pulse="true">'
+        f'<effect type="{effect}" start="{start}" end="{end}" delay="{delay}" time="{duration}" '
+        'tween="sine" easing="inout"/>'
+        f'<effect type="slide" start="0,0" end="0,0" time="{span}"/></animation>'
+    )
+
+
+def advance():
+    # Keep the first four tiles stationary when paging. When the highlight
+    # reaches the edge, the next set arrives as one strip without a counter.
+    body = label("[B]$LOCALIZE[31700][/B]", 35, 198, 634, 38, 21)
+    for paged in (True, False):
+        strip = ""
+        for i in range(10):
+            tile = art(ROWS[i // 5][i % 5], i * 128 + 6, 6, 120, 68)
+            strip += tile
+        pos = img("demo-ring", 2, 2, 128, 76)
+        for i in range(5):
+            delay = 540 + i * 560
+            if paged:
+                if i < 4:
+                    pos += travel("slide", "0,0", "128,0", delay, 175, "paging", 3780)
+                else:
+                    pos += travel("slide", "0,0", "-512,0", delay, 300, "paging", 3780)
+                    strip += travel("slide", "0,0", "-640,0", delay, 300, "paging", 3780)
+            else:
+                strip += travel("slide", "0,0", "-128,0", delay, 235, "paging", 3780)
+        # No animation is allowed to escape the preview or to cross the tabs.
+        body += group("<clipchildren>true</clipchildren>" + group(strip, w=1280,h=80)
+                      + group(pos, w=646,h=80), is_value("paged",int(paged)), 29,239,646,80)
+    return body
+
+
 def playback():
-    # The artwork and the tab strip share the same reversible timeline.
     on, off = is_value("playing"), is_value("playing", 0)
     live, poster, plain = (is_value("mini", key) for key in ("video", "poster", "none"))
     music, album = is_value("musicDemo"), is_value("mini", "album")
@@ -383,48 +423,50 @@ def playback():
     films += img("floor", 0, 0, 712, 401, mask="ed-sample")
     films += label("[B]$LOCALIZE[31700][/B]", 35, 229, 633, 32, 19)
     films += group(cards(5, 0, 68, progress=True), x=35, y=271, w=634, h=68)
-    # Background playback never takes over the selected Home shelf.
-    # Show the same five films for both previews, even with no music library.
     body = group(films + appear())
-    # Music has no full-screen return to replay. Keep the sleeve visible
-    # while choosing a preference, even when the video preview loops.
-    body += group(preview_tabs() + cycle("slide", "-106,0", "0,0", playback=True),
+    # Mimic the header at 40/58 scale, with no media actions or file access.
+    body += group(preview_tabs() + travel("slide", "-106,0", "0,0", 760, 414),
                   f"{on} + {video}", 302, 22, 320, 40)
     body += group(preview_tabs() + appear(0, -106, 0), f"{on} + {music}", 302, 22, 320, 40)
     body += group(preview_tabs(), off, 196, 22, 320, 40)
-    pill = capsule(0, 0, 223, 40, "DD142336")
+    shell = preview_bar(0,0,204,"flatBar","B23D5060")
     artwork = art("flight", 14, 4, 22, 32).replace("demo-mask-22x32", "round-mask")
-    pill += group(artwork, poster)
-    # Attach the sleeve to the same parent to keep it inside the pill.
-    sleeve = img("abyss/films/orbit.png", 5, 4, 32, 32, aspect="scale", mask="circle-mask")
-    pill += group(sleeve.replace('align="left"', 'align="center"'), album)
-    for test, x in ((live, 74), (poster, 45), (plain, 18), (album, 47)):
-        text = label("[B]$LOCALIZE[31864][/B]", x, 3, 186-x, 24, 15, WHITE)
-        text += img(PLAIN, x, 28, 186-x, 3, "60FFFFFF")
-        text += img(PLAIN, x, 28, (186-x)*.46, 3, WHITE)
-        pill += group(text + appear(0, 0, 0), test)
-    for i, size in enumerate((6, 12, 18, 12, 6)):
+    cover = img("abyss/films/orbit.png", 5, 5, 30, 30, aspect="scale", mask="circle-mask")
+    details = group(artwork, poster)
+    details += group(cover.replace('align="left"', 'align="center"'), album)
+    details += group(art("flight", 5, 5, 53, 30).replace("demo-mask","dock-mask"), live)
+    for test, x in ((live, 66), (poster, 43), (plain, 16), (album, 44)):
+        text = label("[B]$LOCALIZE[31864][/B]", x, 1, 171-x, 22, 15, WHITE)
+        text += img(PLAIN, x, 27, 147-x, 3, "60FFFFFF")
+        text += img(PLAIN, x, 27, round((147-x)*.46), 3, WHITE)
+        details += group(text + appear(0, 0, 0), test)
+    details += label("37:11", 148, 18, 45, 20, 15, WHITE, "right", video)
+    details += label("1:19", 148, 18, 45, 20, 15, WHITE, "right", music)
+    for i, size in enumerate((5, 10, 14, 10, 5)):
         beat = (f'<animation type="Conditional" condition="{MOTION} + {on}" pulse="true">'
                 f'<effect type="zoom" start="100,38" end="100,100" time="{310+i*38}" '
-                f'center="{195+i*4},{20}" tween="sine" easing="inout"/></animation>')
-        pill += img(PLAIN, 194+i*4, 20-size//2, 2, size, WHITE, extra=beat)
-    # This preview shows the return to Home. Only an explicit Up on
-    # the real dock turns its caption into controls, inside the same face.
-    show = f"{MOTION} + {is_value('playDemo')} + {on}"
-    # The tab strip must clear the pill before its label becomes legible.
-    # Run the same 2350 ms pulse backwards when the cover returns.
-    reveal = (f'<animation type="Conditional" condition="{show}" pulse="true">'
-              '<effect type="slide" start="0,-10" end="0,0" time="190" delay="1250" tween="sine" easing="out"/>'
-              '<effect type="fade" start="0" end="100" time="128" delay="1290"/>'
-              '<effect type="slide" start="0,0" end="0,0" time="2350"/></animation>')
-    body += group(pill + reveal, f"{on} + {video}", 64, 22, 223, 40)
-    body += group(pill + appear(125, 0, -8), f"{on} + {music}", 64, 22, 223, 40)
+                f'center="{178+i*3},{12}" tween="sine" easing="inout"/></animation>')
+        details += img(PLAIN, 177+i*3, 12-size//2, 2, size, WHITE, extra=beat)
+    details += travel("slide", "0,0", "0,-42", 2630, 320)
+    details += travel("fade", 100, 0, 2700, 175)
+    controls = img("round", 65, 6, 28, 28) + img("round", 111, 6, 28, 28, "25FFFFFF")
+    controls += img("ed-r2", 74, 15, 3, 10, "FF101417", border=1)
+    controls += img("ed-r2", 81, 15, 3, 10, "FF101417", border=1)
+    controls += img("ed-r2", 120, 15, 10, 10, WHITE, border=2)
+    controls += travel("slide", "0,42", "0,0", 2630, 320)
+    controls += travel("fade", 0, 100, 2705, 175)
+    shell += group("<clipchildren>true</clipchildren>" + group(details, w=204, h=40)
+                   + group(controls, MOTION, w=204, h=40), w=204, h=40)
+    shell += img("ChevronUp",94,-14,16,16,WHITE,extra=travel("fade",100,0,2620,155))
+    shell += img("ChevronDown",94,38,16,16,WHITE,MOTION,extra=travel("fade",0,100,2794,155))
+    reveal = travel("fade", 0, 100, 1040, 170)
+    body += group(shell + reveal, f"{on} + {video}", 84, 22, 204, 40)
+    body += group(shell + appear(125,0,-8), f"{on} + {music}", 84, 22, 204, 40)
     frame = art("flight", 0, 0, 712, 401, True)
-    # A reduced-motion user sees the settled thumbnail, never a frozen fullscreen overlay.
-    moving = frame + cycle("zoom", "0,0,712,401", "72,26,57,32", playback=True)
+    moving = frame + travel("zoom", "0,0,712,401", "89,27,53,30", 760, 540)
+    moving += travel("fade", 100, 0, 1290, 75)
     body += group(moving, f"{on} + {live} + {MOTION}", w=712, h=401)
-    body += group(art("flight", 72, 26, 57, 32), f"{on} + {live} + !{MOTION}")
-    body += group(frame + cycle("fade", 100, 0, playback=True), f"{video} + [{off} | !{live}] + {MOTION}")
+    body += group(frame + travel("fade", 100, 0, 820, 310), f"{video} + [{off} | !{live}] + {MOTION}")
     return body
 
 
@@ -447,6 +489,7 @@ def illustration():
         ("paint", appearance()),
         ("finish", finish()),
         ("play", playback()),
+        ("advance", advance()),
     ):
         content += group(body + appear(), is_value("preview", mode), w=704, h=396)
     regular = "!" + is_value("preview", "play") + " + !" + is_value("preview", "finish")
