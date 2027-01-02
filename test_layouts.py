@@ -294,6 +294,10 @@ class Layouts(TestCase):
             doc = ET.fromstring("<slot>" + transport.pill(base, 510, 0, 0) + "</slot>")
             play = doc.find(f".//control[@id='{base+6}']")
             stop = doc.find(f".//control[@id='{base+7}']")
+            centres = [int(c.findtext("left")) + int(c.findtext("width")) // 2 for c in (play, stop)]
+            self.assertEqual(centres, [85, 171])
+            discs = doc.findall(".//control[top='27'][width='40'][height='40']")
+            self.assertEqual({int(c.findtext("left")) + 20 for c in discs}, set(centres))
             self.assertEqual(play.findtext("onleft"), str(base+1))
             self.assertEqual(stop.findtext("onright"), str(base+3))
             self.assertFalse(doc.findall(".//effect[@type='rotatex']"))

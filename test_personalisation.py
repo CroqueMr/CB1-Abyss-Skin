@@ -51,6 +51,8 @@ class PersonalisationTests(unittest.TestCase):
             self.assertIsNotNone(face.find(".//effect[@start='0,42'][@time='320']"))
             self.assertFalse(face.findall(".//effect[@type='rotatex']"))
             self.assertEqual(face.findtext("height"), "40")
+            discs = face.findall(".//control[top='6'][width='28'][height='28']")
+            self.assertEqual([int(c.findtext("left")) + 14 for c in discs], [72, 132])
             for texture in face.iter("texture"):
                 self.assertNotIn((texture.text or "").split("/")[-1], ("Pause.png", "Square.png"))
             self.assertFalse(any(int(child.findtext("top", "0")) >= 40

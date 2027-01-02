@@ -2,7 +2,7 @@
 """Build a self-contained, illustrated Kodi preview. No player or library actions."""
 
 import variant
-from abyss.header_metrics import DOCK_END_INSET, DOCK_WIDTH, FLAT_ALPHA, flat_tint
+from abyss.header_metrics import DOCK_END_INSET, DOCK_WIDTH, FLAT_ALPHA, dock_button_lefts, flat_tint
 from abyss.views import mixed_height, FORMATS, POSTERS, ROWS, slots
 from layout import MUTED, WHITE, group, img, label
 from palettes import FLAT_GREY, NAMES, colors, flat, swatches
@@ -454,10 +454,11 @@ def playback():
         details += img(PLAIN, center-1, 12-size//2, 2, size, WHITE, extra=beat)
     details += travel("slide", "0,0", "0,-42", 2630, 320)
     details += travel("fade", 100, 0, 2700, 175)
-    controls = img("round", 65, 6, 28, 28) + img("round", 111, 6, 28, 28, "25FFFFFF")
-    controls += img("ed-r2", 74, 15, 3, 10, "FF101417", border=1)
-    controls += img("ed-r2", 81, 15, 3, 10, "FF101417", border=1)
-    controls += img("ed-r2", 120, 15, 10, 10, WHITE, border=2)
+    play_x, stop_x = dock_button_lefts(204, 40, 28)
+    controls = img("round", play_x, 6, 28, 28) + img("round", stop_x, 6, 28, 28, "25FFFFFF")
+    controls += img("ed-r2", play_x + 9, 15, 3, 10, "FF101417", border=1)
+    controls += img("ed-r2", play_x + 16, 15, 3, 10, "FF101417", border=1)
+    controls += img("ed-r2", stop_x + 9, 15, 10, 10, WHITE, border=2)
     controls += travel("slide", "0,42", "0,0", 2630, 320)
     controls += travel("fade", 0, 100, 2705, 175)
     shell += group("<clipchildren>true</clipchildren>" + group(details, w=204, h=40)

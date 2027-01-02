@@ -32,6 +32,13 @@ PROFILE_PADDING = 80  # Inset, name-to-icon gap, icon and trailing inset
 LUEUR_GAIN = round(255 * .69)
 
 
+def dock_button_lefts(width, height, diameter):
+    """Keep the live pill and the animated settings preview in proportion."""
+    offset = round(43 * height / 58)
+    left = (width - diameter) // 2
+    return left - offset, left + offset
+
+
 def dock_left(width, page):
     # Allow for the previous-page chevron. Skin animation coordinates are
     # constants, so round down to the next 8 px and never eat into the gap.

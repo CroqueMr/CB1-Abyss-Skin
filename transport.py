@@ -4,7 +4,7 @@
 from xml.etree import ElementTree as ET
 
 from layout import control, group, img, label, nav
-from abyss.header_metrics import DOCK_SHIFT, DOCK_WIDTH, DOCK_STEP, DOCK_END_INSET, dock_left
+from abyss.header_metrics import DOCK_SHIFT, DOCK_WIDTH, DOCK_STEP, DOCK_END_INSET, dock_button_lefts, dock_left
 
 VIDEO = "Player.HasVideo + !Player.IsRemote + !VideoPlayer.Content(LiveTV)"
 AUDIO = "[Player.HasAudio + !Player.IsRemote + !MusicPlayer.Content(LiveTV) + !Skin.HasSetting(Abyss.HideMusicPill)]"
@@ -250,9 +250,10 @@ def pill(base, down, ribbon, tab):
                     f'<onclick condition="{LIVE}">SetProperty(Abyss.Expand{base},1,home)</onclick>'
                     '<label>$VAR[AbyssPlayingTitle]</label>', item)
     commands = ""
+    play_x, stop_x = dock_button_lefts(DOCK_WIDTH, 58, 40)
     for cid, x, name, action, icon in (
-            (play, 75, 35224, "PlayerControl(Play)", "Pause"),
-            (stop, 141, 36044, f"SetProperty(Abyss.StopDock{base},1,home)", "Square")):
+            (play, play_x, 35224, "PlayerControl(Play)", "Pause"),
+            (stop, stop_x, 36044, f"SetProperty(Abyss.StopDock{base},1,home)", "Square")):
         sel = f"Control.HasFocus({cid})"
         if cid == stop:
             sel = f"[{sel} | {_stopping(base)}]"
