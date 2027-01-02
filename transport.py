@@ -4,11 +4,15 @@
 from xml.etree import ElementTree as ET
 
 from layout import control, group, img, label, nav
-from abyss.header_metrics import DOCK_SHIFT, DOCK_WIDTH, DOCK_STEP, dock_left
+from abyss.header_metrics import DOCK_ENTRY_MS, DOCK_SHIFT, DOCK_WIDTH, DOCK_STEP, DOCK_END_INSET, dock_button_lefts, dock_left
 
 VIDEO = "Player.HasVideo + !Player.IsRemote + !VideoPlayer.Content(LiveTV)"
-AUDIO = "[Player.HasAudio + !Player.IsRemote + !MusicPlayer.Content(LiveTV)]"
-DOCK = f"[[Skin.HasSetting(Abyss.Background) + {VIDEO}] | {AUDIO}]"
+AUDIO = "[Player.HasAudio + !Player.IsRemote + !MusicPlayer.Content(LiveTV) + !Skin.HasSetting(Abyss.HideMusicPill)]"
+NO_ALBUM = "Skin.HasSetting(Abyss.NoAlbum)"
+POSTER = "String.IsEqual(Skin.String(Abyss.Thumbnail),poster)"
+NO_IMAGE = "String.IsEqual(Skin.String(Abyss.Thumbnail),none)"
+LIVE = f"Player.HasVideo + !{POSTER} + !{NO_IMAGE}"
+DOCK = f"[[!Skin.HasSetting(Abyss.PauseOnExit) + {VIDEO}] | {AUDIO}]"
 
 
 def install(xml, timers):
@@ -19,7 +23,7 @@ def install(xml, timers):
     saved = f"Window(Home).Property({key})"
     video = VIDEO
     park = (
-        f"{video} + Player.Playing + !Player.Paused + Player.PauseEnabled + !Skin.HasSetting(Abyss.Background)"
+        f"{video} + Player.Playing + !Player.Paused + Player.PauseEnabled + Skin.HasSetting(Abyss.PauseOnExit)"
     )
     # The fullscreen *window* stays active while the OSD or a modal is shown.
     # A manually paused movie never gets this property.
@@ -51,11 +55,11 @@ def header_timers(timers, bases):
     for base in sorted(set(bases)):
         key = f"Abyss.Expand{base}"
         requested = f"String.IsEqual(Window(Home).Property({key}),1)"
-        valid = f"{VIDEO} + Skin.HasSetting(Abyss.Background) + Control.HasFocus({base+5}) + !System.HasActiveModalDialog"
+        valid = f"{VIDEO} + !Skin.HasSetting(Abyss.PauseOnExit) + Control.HasFocus({base+5}) + !System.HasActiveModalDialog"
         timer = ET.SubElement(timers, "timer")
         ET.SubElement(timer, "name").text = key
         ET.SubElement(timer, "start").text = (
-            f"{requested} + [![{valid}] | !Control.IsVisible({base+28})]")
+            f"{requested} + [![{valid}] | !Control.IsVisible({base+32})]")
         ET.SubElement(timer, "onstart", condition=valid).text = "Action(FullScreen)"
         ET.SubElement(timer, "onstart").text = f"ClearProperty({key},home)"
         ET.SubElement(timer, "stop").text = f"!{requested}"
@@ -68,7 +72,7 @@ def header_timers(timers, bases):
         stop = ET.SubElement(timers, "timer")
         ET.SubElement(stop, "name").text = f"Abyss.StopDock{base}"
         ET.SubElement(stop, "start").text = (
-            f"{closing} + [![{local}] | !Control.IsVisible({base+29})]")
+            f"{closing} + [![{local}] | !Control.IsVisible({base+33})]")
         ET.SubElement(stop, "onstart", condition=local).text = "PlayerControl(Stop)"
         ET.SubElement(stop, "onstart").text = f"ClearProperty(Abyss.StopDock{base},home)"
         ET.SubElement(stop, "stop").text = f"!{closing}"
@@ -107,6 +111,10 @@ def variables(headers, page_count):
                     f'!String.IsEmpty(Window(Home).Property(Abyss.Dock{page}))">'
                     f'$INFO[Window(Home).Property(Abyss.Dock{page})]</value>')
         xml += f'<value>{dock_left(830, 1)}</value></variable>'
+    for base in sorted(set(headers.values())):
+        xml += (f'<variable name="AbyssViewZoom{base}">'
+                f'<value condition="String.IsEqual(Window(Home).Property(Abyss.Expand{base}),1)">100</value>'
+                '<value>$INFO[Window(Home).Property(Abyss.Inset)]</value></variable>')
     return xml + _motion()
 
 
@@ -116,61 +124,87 @@ def _motion():
     # actual playback viewport in Kodi, including both fullscreen transitions.
     anchor = ''
     motion = ''
+    album = ''
     for x in range(dock_left(830, 1), dock_left(90, 0) + 1, DOCK_STEP):
         at = f"Integer.IsEqual(Control.GetLabel({position}),{x})"
         anchor += f'<animation effect="slide" end="{x},0" time="0" condition="{at}">Conditional</animation>'
         full = f'{-x},0,1920,1080'
-        motion += (f'<animation effect="zoom" start="{full}" end="8,25,78,44" time="560" '
-                   f'tween="sine" easing="inout" condition="Window.Previous(fullscreenvideo) + {at}">WindowOpen</animation>'
+        motion += (f'<animation effect="zoom" start="{full}" end="8,25,78,44" time="{DOCK_ENTRY_MS}" '
+                   f'tween="sine" easing="inout" condition="Window.Previous(fullscreenvideo) + !Skin.HasSetting(Abyss.Reduce) + {at}">WindowOpen</animation>'
                    f'<animation effect="zoom" start="8,25,78,44" end="{full}" time="460" '
                    f'tween="cubic" easing="inout" condition="{expand} + {at}">Conditional</animation>')
+        # The visualisation window draws the album at (135,218), 650px square.
+        # Resolve the source relative to the measured dock on every tab page.
+        album += (f'<animation effect="zoom" start="{135-x},218,650,650" end="7,25,44,44" '
+                  f'time="{DOCK_ENTRY_MS}" tween="sine" easing="inout" '
+                  f'condition="Window.Previous(visualisation) + !Skin.HasSetting(Abyss.Reduce) + {at}">'
+                  'WindowOpen</animation>')
     return (f'<include name="AbyssPlayingAnchor">{anchor}</include>'
+            f'<include name="AbyssPlayingAlbum">{album}</include>'
             f'<include name="AbyssPlayingViewport">{motion}</include>')
+
+
+def viewport(motion, base):
+    # Older Kodi ignores viewzoom and safely fits the same single video control.
+    return control("videowindow", 8, 25, 78, 44, f"<visible>{LIVE}</visible>" +
+                   f"<viewzoom>$VAR[AbyssViewZoom{base}]</viewzoom>" + motion)
 
 
 def caption(focused):
     ink, shadow = ("FF121619", "00000000") if focused else ("FFF5F6F7", "77000000")
     # Native truncation measures the actual font, including CJK and fallback.
-    text = label("[B]$VAR[AbyssPlayingTitle][/B]", 98, 27, 122, 24, 17, ink,
-                 extra="<scroll>false</scroll><wrapmultiline>false</wrapmultiline>", shadow=shadow)
     rail = "40101824" if focused else "68FFFFFF"
-    text += control("progress", 99, 55, 120, 4,
+    text = ""
+    right = DOCK_WIDTH - DOCK_END_INSET
+    beat_center = right - 8
+    clock_width = 60
+    plain = f"[[Player.HasVideo + {NO_IMAGE}] | [Player.HasAudio + {NO_ALBUM}]]"
+    for x, condition in ((96, LIVE), (61, f"Player.HasAudio + !{NO_ALBUM}"),
+                         (70, f"Player.HasVideo + {POSTER}"), (20, plain)):
+        title = label("[B]$VAR[AbyssPlayingTitle][/B]", x, 23, beat_center - 15 - x, 25, 17, ink,
+                 extra="<scroll>false</scroll><wrapmultiline>false</wrapmultiline>", shadow=shadow)
+        title += control("progress", x+1, 57, right - clock_width - 4 - x, 4,
                     f'<texturebg colordiffuse="{rail}">colors/white.png</texturebg>'
                     f'<midtexture colordiffuse="{ink}">colors/white.png</midtexture>'
                     '<lefttexture/><righttexture/><overlaytexture/><info>Player.Progress</info>')
+        text += group(title, condition)
+    text += label("$INFO[Player.Time]", right - clock_width, 47, clock_width, 23, 15, ink, "right",
+                  extra="<scroll>false</scroll>", shadow=shadow)
     # Five centred bars from 1A. The native pulse is decorative and does
     # not read the audio stream. Pause replaces it with two static strokes.
     bars = ""
     for i, size in enumerate((3, 5, 8, 5, 3)):
         low = 2 * .88 * (2.5 + .19 * size)
         high = 2 * .88 * (2.5 + .99 * size)
-        x = 234 + (i-2) * 4.7 * .88
+        x = beat_center + (i-2) * 4.7 * .88
         duration = round(3142 / (8 + .55 * i))
         pulse = ('<animation type="Conditional" condition="!Player.Paused" pulse="true">'
                  f'<effect type="zoom" start="100,{low/high*100:.1f}" end="100,100" '
-                 f'center="{x:.2f},47" time="{duration}" delay="{(i*129)%322}" '
+                 f'center="{x:.2f},35" time="{duration}" delay="{(i*129)%322}" '
                  'tween="sine" easing="inout"/></animation>')
-        bars += img("round", f"{x-1.08:.2f}", f"{47-high/2:.2f}", 2.16, f"{high:.2f}", ink,
+        bars += img("round", f"{x-1.08:.2f}", f"{35-high/2:.2f}", 2.16, f"{high:.2f}", ink,
                     border="0,1,0,1", extra=pulse)
     return (text + group(bars, "!Player.Paused") +
-            group("".join(img("ed-r2", x, 40, 4, 14, ink, border=2) for x in (228, 236)), "Player.Paused"))
+            group("".join(img("ed-r2", x, 28, 4, 14, ink, border=2) for x in (beat_center - 6, beat_center + 2)), "Player.Paused"))
 
 
-def _turn(contents, away, direction):
-    # Both faces run on the same reversible timeline. Losing command focus
-    # rolls the progress face back in, even if a different tab now has focus.
-    # Kodi's RotateX centre is a (y, z) pair. Keep the camera level
-    # with the ribbon so the upper and lower halves foreshorten equally.
-    motion = ('<camera x="680" y="47"/>'
-              f'<animation type="Conditional" condition="{away} + !Skin.HasSetting(Abyss.Reduce)">'
-              f'<effect type="slide" end="0,{direction*18}" time="244" tween="sine" easing="inout"/>'
-              f'<effect type="rotatex" center="47,0" end="{direction*78}" time="132" '
-              'tween="sine" easing="in"/>'
-              '<effect type="fade" start="100" end="0" delay="55" time="84" tween="sine" easing="inout"/>'
-              '</animation>'
-              f'<animation effect="fade" start="100" end="0" time="0" '
-              f'condition="{away} + Skin.HasSetting(Abyss.Reduce)">Conditional</animation>')
-    return group(motion + contents)
+def _glide(away, direction, *, artwork=False):
+    """Both faces translate along the same vertical axis on a reversible timeline."""
+    # A round cover touches the left arc after seven pixels of travel.
+    # Dissolve it inside the inset while the lettering keeps moving.
+    distance, duration, delay = (6, 175, 0) if artwork else (60, 320, 70)
+    return (f'<animation type="Conditional" condition="{away} + !Skin.HasSetting(Abyss.Reduce)">'
+            f'<effect type="slide" start="0,0" end="0,{direction*distance}" time="{duration}" tween="sine" easing="inout"/>'
+            f'<effect type="fade" start="100" end="0" delay="{delay}" time="175" '
+            'tween="sine" easing="inout"/></animation>'
+            f'<animation effect="fade" start="100" end="0" time="0" '
+            f'condition="{away} + Skin.HasSetting(Abyss.Reduce)">Conditional</animation>')
+
+
+def _track(body):
+    # Clip after child transforms. Hit targets stay outside the animated strip.
+    return group("<clipchildren>true</clipchildren>" + group(body, y=-18),
+                 y=18, w=DOCK_WIDTH, h=58)
 
 
 def _hint(up, show):
@@ -183,17 +217,18 @@ def _hint(up, show):
 def _command_icon(icon, x, selected):
     def glyph(tint):
         if icon != "Pause":
-            return img(icon, x+11, 36, 22, 22, tint)
+            return img("ed-r2", x+13, 40, 14, 14, tint, border=2)
         # A fade from zero would leave the selected disk empty for a frame.
         change = ('<animation effect="zoom" condition="!Skin.HasSetting(Abyss.Reduce)" '
                   'center="auto" start="80" end="100" time="148" '
                   'tween="cubic" easing="out">Visible</animation>')
-        return (img("Play", x+12, 36, 22, 22, tint, "Player.Paused", extra=change)
-                + img("Pause", x+11, 36, 22, 22, tint, "!Player.Paused", extra=change))
+        return (img("Play", x+10, 36, 22, 22, tint, "Player.Paused", extra=change)
+                + group(img("ed-r2", x+13, 40, 5, 14, tint, border=2) +
+                        img("ed-r2", x+22, 40, 5, 14, tint, border=2), "!Player.Paused"))
 
-    ring = img("round", x, 25, 44, 44, "1FFFFFFF") + glyph("FFFFFFFF")
+    ring = img("round", x, 27, 40, 40, "1FFFFFFF") + glyph("FFFFFFFF")
     focus = ('<animation effect="fade" time="105">VisibleChange</animation>' +
-             img("round", x, 25, 44, 44, "FFF5F5F7") + glyph("FF101417"))
+             img("round", x, 27, 40, 40, "FFF5F5F7") + glyph("FF101417"))
     return ring + group(focus, selected)
 
 
@@ -209,25 +244,24 @@ def pill(base, down, ribbon, tab):
         return (f'<include content="AbyssPlaying{name}"><param name="position" value="{position}"/>'
                 f'<param name="expand" value="{expand}"/></include>')
 
-    face = img("playing-pill", 0, 18, DOCK_WIDTH, 58, "70131A22")
-    face += img(f"$VAR[AbyssRibbon{ribbon},,.dock.png]", 0, 18, DOCK_WIDTH, 58)
+    face = img(f"$VAR[AbyssRibbon{ribbon},,.dock.png]", 0, 18, DOCK_WIDTH, 58)
     highlight = '<animation effect="fade" time="106">VisibleChange</animation>'
     face += img("playing-pill", 0, 18, DOCK_WIDTH, 58, "FFF5F5F7", active, extra=highlight)
     title = group(caption(False), "!" + active) + group(highlight + caption(True), active)
-    face += _turn(title, controls, -1)
     face += _hint(True, f"{active} + !{expand}") + _hint(False, controls)
     up = (f'<onup condition="Player.PauseEnabled">{play}</onup>'
           f'<onup condition="!Player.PauseEnabled">{stop}</onup>')
     blank = '<texturefocus/><texturenofocus/><textcolor>00000000</textcolor><focusedcolor>00000000</focusedcolor>'
     face += control("button", 0, 18, DOCK_WIDTH, 58,
                     blank + f"<visible>{DOCK}</visible>" + nav(base+1, base+3, 0, down) + up +
-                    f'<onback>{base+3}</onback><onclick condition="Player.HasAudio">Action(FullScreen)</onclick>'
-                    f'<onclick condition="Player.HasVideo">SetProperty(Abyss.Expand{base},1,home)</onclick>'
+                    f'<onback>{base+3}</onback><onclick condition="Player.HasAudio | {NO_IMAGE} | {POSTER}">Action(FullScreen)</onclick>'
+                    f'<onclick condition="{LIVE}">SetProperty(Abyss.Expand{base},1,home)</onclick>'
                     '<label>$VAR[AbyssPlayingTitle]</label>', item)
     commands = ""
+    play_x, stop_x = dock_button_lefts(DOCK_WIDTH, 58, 40)
     for cid, x, name, action, icon in (
-            (play, 117, 35224, "PlayerControl(Play)", "Pause"),
-            (stop, 185, 36044, f"SetProperty(Abyss.StopDock{base},1,home)", "Square")):
+            (play, play_x, 35224, "PlayerControl(Play)", "Pause"),
+            (stop, stop_x, 36044, f"SetProperty(Abyss.StopDock{base},1,home)", "Square")):
         sel = f"Control.HasFocus({cid})"
         if cid == stop:
             sel = f"[{sel} | {_stopping(base)}]"
@@ -239,31 +273,50 @@ def pill(base, down, ribbon, tab):
         click = (f'<onclick condition="Player.HasAudio">PlayerControl(Stop)</onclick>'
                  f'<onclick condition="Player.HasVideo">{action}</onclick>'
                  if cid == stop else f'<onclick>{action}</onclick>')
-        face += control("button", x-7, 23, 58, 48, blank + links +
+        face += control("button", x-9, 23, 58, 48, blank + links +
                         f'<visible allowhiddenfocus="{DOCK}">{show}</visible>'
                         f'<enable>{"Player.PauseEnabled" if cid == play else "true"}</enable>'
                         f'<label>$LOCALIZE[{name}]</label><onback>{item}</onback>'
                         f'{close}{click}', cid)
         commands += group(_command_icon(icon, x, sel), "Player.PauseEnabled" if cid == play else "")
-    face += _turn(commands, "!" + controls, 1)
-    video = control("videowindow", 8, 25, 78, 44, "<visible>Player.HasVideo</visible>" + effect("Viewport"))
+    video = viewport("", base)
+    art = "$INFO[VideoPlayer.Art(poster)]"
+    episode = "$INFO[VideoPlayer.Art(tvshow.poster)]"
+    photo = img("corner", 24, 25, 32, 44, "FF172536", border=6)
+    for texture, visible in ((art, "!String.IsEmpty(VideoPlayer.Art(poster))"),
+                             (episode, "String.IsEmpty(VideoPlayer.Art(poster)) + !String.IsEmpty(VideoPlayer.Art(tvshow.poster))"),
+                             ("$INFO[VideoPlayer.Cover]", "String.IsEmpty(VideoPlayer.Art(poster)) + String.IsEmpty(VideoPlayer.Art(tvshow.poster))")):
+        photo += img(texture, 24, 25, 32, 44, test=visible, aspect="scale",
+                     mask="round-mask").replace('align="left"', 'align="center"')
+    artwork = group(photo, f"Player.HasVideo + {POSTER}")
     cover = ("!String.IsEmpty(MusicPlayer.Cover) + "
              "!String.EndsWith(MusicPlayer.Cover,DefaultAlbumCover.png)")
-    sleeve = img("corner", 21, 25, 44, 44, "FF172536", border=8)
-    sleeve += img("Disc3", 29, 33, 28, 28, "E8FFFFFF")
-    sleeve += img("$INFO[MusicPlayer.Cover]", 21, 25, 44, 44, test=cover, aspect="scale",
-                  mask="round-mask", extra="<fadetime>146</fadetime>")
-    face += group(sleeve, AUDIO)
+    sleeve = img("round", 7, 25, 44, 44, "FF172536")
+    sleeve += img("Disc3", 15, 33, 28, 28, "E8FFFFFF")
+    sleeve += img("$INFO[MusicPlayer.Cover]", 7, 25, 44, 44, test=cover, aspect="scale",
+                  mask="circle-mask", extra="<fadetime>146</fadetime>").replace('align="left"', 'align="center"')
+    # Keep the sleeve outside the strip clip during its journey from the player.
+    # Its control transition stays within the inset, like the video mask.
+    album = group(effect("Album") + group(_glide(controls, -1, artwork=True) + sleeve, x=-7, y=-25),
+                  f"{AUDIO} + !{NO_ALBUM}", x=7, y=25, w=44, h=44)
+    face += _track(group(_glide(controls, -1) + title)
+                   + group(_glide(controls, -1, artwork=True) + artwork))
+    # The left control crosses the bottom right corner of the inset.
+    actions = _track(group(_glide("!" + controls, 1) + commands))
     # The thumbnail is the only viewport. The rounded inset is a small
     # overlay pulled from the same cached glass as the pill.
     corners = (img(f"$VAR[AbyssRibbon{ribbon},,.corners.png]", 8, 25, 78, 44)
                + img("playing-corners", 8, 25, 78, 44, "FFF5F5F7", active, extra=highlight))
-    # Clear the corner mask as soon as the video leaves the inset. The empty
-    # group still serves as the completion signal for the fullscreen action.
+    # The mask belongs to the aperture, not the moving video. Hide it
+    # after the video clears the clip to expose the underlying flat tint.
+    corners += (f'<animation effect="fade" condition="{controls} + !Skin.HasSetting(Abyss.Reduce)" '
+                'start="100" end="0" delay="218" time="22">Conditional</animation>'
+                f'<animation effect="fade" condition="{controls} + Skin.HasSetting(Abyss.Reduce)" '
+                'start="100" end="0" time="0">Conditional</animation>')
     gate = group('<animation effect="fade" time="460" start="100" end="0">Hidden</animation>' +
-                 '<animation effect="fade" condition="Window.Previous(fullscreenvideo)" '
-                 'delay="512" time="48">WindowOpen</animation>' + group(corners, "Player.HasVideo + !" + expand),
-                 "!" + expand, cid=base+28)
+                 '<animation effect="fade" condition="Window.Previous(fullscreenvideo) + !Skin.HasSetting(Abyss.Reduce)" '
+                 f'delay="{DOCK_ENTRY_MS-48}" time="48">WindowOpen</animation>' + group(corners, LIVE + " + !" + expand),
+                 "!" + expand, cid=base+32)
     # The tab strip returns on the same frame the dock starts to retract.
     # Anchor near the thumbnail so the trailing edge clears the moving tabs.
     exit_motion = ('<animation type="Hidden" condition="!Skin.HasSetting(Abyss.Reduce)">'
@@ -271,4 +324,6 @@ def pill(base, down, ribbon, tab):
                    'tween="sine" easing="inout"/>'
                    '<effect type="fade" start="100" end="0" delay="25" time="168" tween="sine" easing="inout"/>'
                    '</animation>')
-    return body + group(effect("Anchor") + exit_motion + face + video + gate, _shown(base), cid=base+29)
+    window = group("<clipchildren>true</clipchildren>" + effect("Viewport") +
+                   group(group(_glide(controls, -1) + video) + gate, x=-8, y=-25), x=8, y=25, w=78, h=44)
+    return body + group(effect("Anchor") + exit_motion + face + album + window + actions, _shown(base), cid=base+33)

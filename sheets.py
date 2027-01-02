@@ -150,7 +150,7 @@ def album():
     missing = "String.IsEmpty(Window.Property(cover))"
     sleeve = img("corner", 148, 153, 582, 582, "CB1Panel", missing, border=14)
     sleeve += img("Disc3", 311, 316, 256, 256, "CB1Muted", missing)
-    sleeve += img(art, 148, 153, 582, 582, aspect="keep", mask="round-mask")
+    sleeve += img(art, 148, 153, 582, 582, aspect="keep", mask="sleeve-mask")
     sleeve += label("[B]$INFO[Window.Property(film)][/B]", 148, 754, 647, 65, 36, FG,
                     extra="<scroll>true</scroll>")
     sleeve += text("$INFO[Window.Property(artist)]", 148, 822, 647, 47, 22, DIM)

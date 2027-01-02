@@ -3,8 +3,8 @@
 
 from layout import WHITE, MUTED, control, label, img, tag, btn, divider, group, nav
 from cinema import format_badges, rating_badge
-from scene import lens, PAPER, BUTTON_INK, MOVIE, EPISODE, fade
-from abyss.header_metrics import FILM_TOOLS
+from scene import disc, lens, PAPER, BUTTON_INK, MOVIE, EPISODE, fade
+from abyss.header_metrics import FILM_SHIFT, FILM_TOOLS
 
 FEATURE = f"[[{MOVIE} | {EPISODE}] + Integer.IsGreater(ListItem.DBID,0)]"
 RESUME = "String.IsEqual(Window.Property(Ink.resume),yes)"
@@ -19,42 +19,24 @@ def chips():
         (5252, "Ellipsis", None, None, 5251, 5200),
     ):
         x, y, w = FILM_TOOLS[cid]
+        links = nav(left, right, 170, 5210 if text else 5211)
+        if not text:
+            more = action is None
+            run = ["SetProperty(Abyss.More,1)", "SetFocus(5010)"] if more else "RunScript(skin.abyss,favourite)"
+            if more:
+                links += "<onfocus>ClearProperty(Abyss.More)</onfocus>"
+            adjust = f'<animation effect="slide" end="-{FILM_SHIFT},0" time="1" condition="!{RESUME}">Conditional</animation>'
+            out += group(adjust + disc(cid, icon, x, y, w, run, links, compact="!" + RESUME))
+            continue
         focus = f"Control.HasFocus({cid})"
-        body = lens(cid, w)
-        body += img("tab-active", 0, 0, w, 48, PAPER, focus, border="24,0,24,0")
+        body = lens(cid, w) + img("tab-active", 0, 0, w, 48, PAPER, focus, border="24,0,24,0")
         for cond, ink in ((focus, BUTTON_INK), ("!" + focus, WHITE)):
-            body += img(icon, 22 if text else 12, 12, 24, 24, ink, cond)
-            if text:
-                body += label(
-                    f"[B]$LOCALIZE[{text}][/B]",
-                    50,
-                    0,
-                    w - 67,
-                    48,
-                    20,
-                    ink,
-                    "center",
-                    cond + (" + " + RESUME if cid == 5200 else ""),
-                )
-                if cid == 5200:
-                    body += label(
-                        "[B]$LOCALIZE[208][/B]", 50, 0, w - 67, 48, 20, ink, "center", cond + " + !" + RESUME
-                    )
-        if cid == 5251:
-            body += img("Check", 31, -1, 20, 20, PAPER, "String.IsEqual(Window.Property(Abyss.Star),yes)")
-        run = (
-            ["SetProperty(Abyss.More,1)", "SetFocus(5010)"]
-            if action is None
-            else "RunScript(skin.abyss," + action + ")"
-        )
-        links = nav(left, right, 170, 5210 if cid in (5200, 5201) else 5211)
-        if cid == 5252:
-            links += "<onfocus>ClearProperty(Abyss.More)</onfocus>"
-        body += btn(cid, "", 0, 0, w, 48, run, links, focus=BUTTON_INK)
-        if cid in (5251, 5252):
-            body += (
-                f'<animation effect="slide" end="-212,0" time="1" condition="!{RESUME}">Conditional</animation>'
-            )
+            body += img(icon, 22, 12, 24, 24, ink, cond)
+            body += label(f"[B]$LOCALIZE[{text}][/B]", 50, 0, w-67, 48, 20, ink, "center",
+                          cond + (" + " + RESUME if cid == 5200 else ""))
+            if cid == 5200:
+                body += label("[B]$LOCALIZE[208][/B]", 50, 0, w-67, 48, 20, ink, "center", cond + " + !" + RESUME)
+        body += btn(cid, "", 0, 0, w, 48, "RunScript(skin.abyss," + action + ")", links, focus=BUTTON_INK)
         out += group(body, RESUME if cid == 5201 else "", x, y, w, 48)
     return out
 

@@ -82,7 +82,13 @@ def discover():
     def directory(path):
         return _query("Files.GetDirectory", directory=path, media="video").get("files") or []
 
-    return catalogue(directory, xbmc.getLocalizedString(31743) or "Animation")
+    result = catalogue(directory, xbmc.getLocalizedString(31743) or "Animation")
+    token = xbmc.getInfoLabel("Skin.String(Abyss.UserRows)")
+    if token:
+        from shelves import decode
+        for key, row in decode(token).items():
+            result[key] = (row["name"], "plugin://skin.abyss/shelf/?id=" + key[2:])
+    return result
 
 
 def order(rows, genres, preference):
@@ -111,7 +117,7 @@ def encode(entries, previous):
               for key, _, checked in entries]
     # Keep preferences for temporarily absent genres during a scan.
     values += [token for token in previous.split("|")
-               if token.startswith(("g", "!g")) and token.lstrip("!") not in seen]
+               if token.startswith(("g", "!g")) and not token.lstrip("!").startswith("g:") and token.lstrip("!") not in seen]
     return "|".join(values)
 
 
@@ -215,11 +221,21 @@ class Shelves:
             self.refresh = time.monotonic() + 5
             return
         self.rows = bindings(choices, prefs)
+        # Re-evaluate the *contents* of linked shelves on library events even
+        # when neither the name nor the chosen sources changed.
+        stamp = str(time.monotonic_ns())
+        self.rows = [(v[0], v[1] + "&rev=" + stamp) if v and v[1].startswith("plugin://skin.abyss/shelf/") else v
+                     for v in self.rows]
         self.ready = 0
         for i in range(SLOTS):
             field = f"Abyss.Genre{i}"
             entry = self.rows[i] if i < len(self.rows) else None
-            if entry and i == self.ready and self.home.getProperty(field + "Path") == entry[1]:
+            previous = self.home.getProperty(field + "Path")
+            if entry and i == self.ready and previous.partition("&rev=")[0] == entry[1].partition("&rev=")[0]:
+                # Reattach in place. Clearing the label in between would
+                # collapse this shelf for a frame when playback finishes.
+                if previous != entry[1]:
+                    self.home.setProperty(field + "Path",entry[1])
                 self.home.setProperty(field, entry[0])
                 self.ready = i + 1
             elif self.home.getProperty(field):

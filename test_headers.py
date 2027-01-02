@@ -21,6 +21,42 @@ class BrowserHeaders(unittest.TestCase):
         cls.xml = dest / "xml"
         cls.includes = ET.parse(cls.xml / "Includes.xml")
 
+    def test_round_library_controls_use_the_home_search_lens(self):
+        for name, ids in (
+            ("Home", (8101,)),
+            ("MyVideoNav", (8372,)),
+            ("MyMusicNav", (8372, 8374, 8375)),
+            ("Custom_1126_Shows", (8372,)),
+            ("Custom_1129_Favourites", (8372,)),
+            ("DialogVideoInfo", (5001, 5002, 5251, 5252, 5301, 5302)),
+        ):
+            page = ET.parse(self.xml / (name + ".xml"))
+            for cid in ids:
+                with self.subTest(page=name, cid=cid):
+                    button, = page.findall(f".//control[@id='{cid}']")
+                    disc, = page.findall(f".//control[texture='abyss/round.png'][visible='Control.HasFocus({cid})']")
+                    for dimension in ("width", "height"):
+                        self.assertEqual(button.findtext(dimension), "48")
+                        self.assertEqual(button.findtext("radio" + dimension), "26")
+                        self.assertEqual(disc.findtext(dimension), "52")
+                    for axis in ("top", "left"):
+                        self.assertEqual(int(disc.findtext(axis)), int(button.findtext(axis)) - 2)
+                    self.assertEqual(button.find("textureradiooffnofocus").get("colordiffuse"), "E0FFFFFF")
+                    if cid in (5001, 5251, 5301):
+                        self.assertEqual(button.findtext("textureradioonfocus"), "abyss/HeartFilled.png")
+                        self.assertIn("Abyss.Star", button.findtext("selected"))
+        self.assertTrue((self.xml.parent / "media/abyss/HeartFilled.png").is_file())
+
+    def test_no_resume_moves_the_glass_sample_with_the_action(self):
+        from abyss.header_metrics import FILM_SHORT, FILM_SHIFT, FILM_TOOLS
+        page = ET.parse(self.xml / "DialogVideoInfo.xml")
+        textures = {t.text for t in page.iter("texture")}
+        for cid in (5251, 5252):
+            x, y, width = FILM_TOOLS[cid]
+            self.assertEqual(FILM_SHORT[f"{cid}.short"], (x-FILM_SHIFT, y, width))
+            for variant in ("", ".short"):
+                self.assertIn(f"$INFO[Window(Home).Property(Abyss.DetailGlass),,.{cid}{variant}.png]", textures)
+
     def test_favourites_share_selection_and_keep_the_classic_plugin_local(self):
         page = ET.parse(self.xml / "Custom_1129_Favourites.xml")
         panel = page.find(".//control[@id='51']")

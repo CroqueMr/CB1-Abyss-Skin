@@ -7,8 +7,8 @@ import series_view
 import feature_view
 import variant
 from abyss.header_metrics import LUEUR_GAIN, SHOW_TOOLS, VIDEO_TOOLS
-from cinema import HEADER_IDS, ROW_MS, art, first, format_badges, glass_source, header
-from layout import (LIST_POSTER, MUTED, WHITE, btn, control, divider, glass, group, header_button,
+from cinema import FOLDER_TABS, HEADER_IDS, ROW_MS, art, first, format_badges, glass_source, header
+from layout import (LIST_POSTER, MUTED, WHITE, btn, control, divider, glass, glass_control, group, header_button,
                     header_surface, img, label, motion, nav, synopsis, tab_type, tag, visible)
 
 VIDEO_TABS = {
@@ -105,11 +105,8 @@ def tool_glass(cid, tools=VIDEO_TOOLS):
 
 def library_tool(cid, text, icon, links, action="", test="", extra="", tools=VIDEO_TOOLS, **options):
     x, y, width = tools[cid]
-    button = btn(cid, text, x, y, width, 48, action, links, icon=icon, extra=extra,
-                 icon_x=18 if text else None, offset=50, size=18, color="E0FFFFFF", focus=scene.BUTTON_INK, **options)
-    return group(tool_glass(cid, tools)
-                 + img("tab-active", x, y, width, 48, scene.PAPER, f"Control.HasFocus({cid})", border="24,0,24,0")
-                 + tab_type(button, home=True), test)
+    button = glass_control(cid, icon, x, y, width, action, links, text=text, extra=extra, **options)
+    return group(tool_glass(cid, tools) + button, test)
 
 
 def view_button(grid_id, up, down):
@@ -199,6 +196,9 @@ def gallery(base):
     movies = f"Container.Content(movies) + !{sets}"
     files = f"![{shows}] + !Container.Content(movies) + !{sets} + !{clips}"
     tabs = [(1, movies), (2, shows), (7, files), (8, sets), (11, clips)]
+    shortcut = "Window.Property(Abyss.OpenShortcut)"
+    tabs = [(i, f"String.IsEmpty({shortcut}) + [{rule}]") for i, rule in tabs]
+    tabs.extend((i, f"String.IsEqual({shortcut},{key})") for i, key in FOLDER_TABS.items())
     # Video plug-ins can report movies or shows as their content type.
     plugin = "String.StartsWith(Container.FolderPath,plugin://)"
     tabs = [(i, f"!{plugin} + [{condition}]") for i, condition in tabs] + [(14, plugin)]
@@ -215,7 +215,12 @@ def gallery(base):
         if i in VIDEO_TABS:
             dest = media_down(i, f'<ondown condition="!{VIDEO_ROOT} + !Control.IsVisible(8373) + [{standard}]">8370</ondown>'
                               f'<ondown condition="![{standard}]">8374</ondown>')
-        bar += group(header(i, 8370).replace("<ondown>8370</ondown>", dest), condition, cid=HEADER_IDS[i]+9)
+        if i in FOLDER_TABS:
+            # Empty slots should cost nothing when opening Kodi's file browser.
+            bar += (f'<include condition="!String.IsEmpty(Skin.String(Abyss.Folders)) + '
+                    f'!Skin.HasSetting(Abyss.Tab{FOLDER_TABS[i]})">AbyssFolderHeader{i}</include>')
+        else:
+            bar += group(header(i, 8370).replace("<ondown>8370</ondown>", dest), condition, cid=HEADER_IDS[i]+9)
     arrow = browser_title("$VAR[BreadcrumbsVideoVar]", up + up.replace("onup", "onright"), return_to_view)
     views[list(views).index(top)] = ET.fromstring(group(bar + group(arrow, f"![{standard}]"), "!$EXP[sidebar_visible]"))
     # Keep the filter, sort and view controls reachable when the title is a label.
@@ -357,7 +362,6 @@ def details(base):
     copy += control("list", 640, 451, 198, 48, actions + ET.tostring(primary, encoding="unicode"), 5000)
     buttons = scene.disc(5001, "Heart", 850, 451, 48, "RunScript(skin.abyss,favourite)",
                           nav(5000, 5002, 170, 5100))
-    buttons += img("Check", 882, 449, 20, 20, scene.PAPER, "String.IsEqual(Window.Property(Abyss.Star),yes)")
     buttons += scene.disc(5002, "Ellipsis", 910, 451, 48, ["SetProperty(Abyss.More,1)", "SetFocus(5010)"],
                           nav(5001, 5000, 170, 5100), extra="<onfocus>ClearProperty(Abyss.More)</onfocus>")
     copy += group(buttons)

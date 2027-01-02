@@ -2,7 +2,7 @@
 """Backdrop-filter for the header. Only read art already cached by Kodi."""
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
-from functools import lru_cache
+from functools import lru_cache, partial
 import json
 import os
 from pathlib import Path
@@ -14,7 +14,9 @@ import xbmcgui
 import xbmcvfs
 
 from excerpt import advance, episode_cast, publish
-from header_metrics import (dock_left, DOCK_WIDTH, FILM_TOOLS, SERIES_ACTIONS, SERIES_TOOLS, CLOCK_12H, CLOCK_24H, CLOCK_RIGHT, FILTER_ALPHA, HAS_MERIDIEM, LUEUR_GAIN, MATRIX,
+from header_metrics import (FOLDER_HEADERS, dock_left, DOCK_WIDTH, FILM_TOOLS, FILM_SHORT, FILM_FLOOR, FILM_TINT,
+                            SERIES_ACTIONS, SERIES_TOOLS, SHOW_ART, SHOW_FLOOR, SHOW_SHADE,
+                            CLOCK_12H, CLOCK_24H, CLOCK_RIGHT, FILTER_ALPHA, HAS_MERIDIEM, LUEUR_GAIN, MATRIX,
                             PROFILE_GAP, PROFILE_MAX, PROFILE_MIN, PROFILE_PADDING, SHOW_TOOLS,
                             SCROLL_ZOOM, VIDEO_TOOLS, home_glass_parts)
 
@@ -30,7 +32,7 @@ SURFACES = {**dict.fromkeys(BROWSERS, "Abyss.LibraryGlass"),
 HEADERS = {**dict.fromkeys(BROWSERS, (8100,)),
            10705: (8600,), 11134: (8600,), HOME: (8100,), SHOWS: (8600,), GUIDE: (8100,), FAVOURITE_TAB: (8100,),
            FAVOURITES: (8100,), ADDONS: (8500,),
-           VIDEOS: (8100, 8500, 8600, 8700, 8800, 8900)}
+           VIDEOS: (8100, 8500, 8600, 8700, 8800, 8900, *FOLDER_HEADERS)}
 
 
 RAILS = {11141:8100, 11142:8600, 11143:8100, 11144:8800}
@@ -164,7 +166,7 @@ def arrange(home, window, entries):
 
 def publish_tabs(home, entries, pages, widths):
     # A library opened outside the strip can be hidden from the user's tabs.
-    for i in set(range(17)).difference(entries):
+    for i in set(range(22)).difference(entries):
         home.setProperty(f"Abyss.Page{i}", "0")
     for page, indices in enumerate(pages):
         home.setProperty(f"Abyss.Dock{page}", str(dock_left(widths[page], page)))
@@ -246,26 +248,78 @@ def playing_corners():
         return mask.getchannel("A")
 
 
-def render(picture, profile_width, widths, offset, clock_width, path):
+def detail_backdrop(strip, series):
+    """Match scene.backdrop before sampling the button row, not the unshaded artwork."""
+    from PIL import Image
+
+    def layer(name, x, y, width, height):
+        with Image.open(ART / (name + ".png")) as image:
+            sx, sy = image.width / width, image.height / height
+            box = (-x*sx, -y*sy, (strip.width-x)*sx, (strip.height-y)*sy)
+            return image.convert("RGBA").resize(strip.size, Image.Resampling.BILINEAR, box)
+
+    floor = layer("floor", 0, 0, 1920, SHOW_FLOOR if series else FILM_FLOOR)
+    if series:
+        shade = layer("detail-gradient", *SHOW_SHADE)
+        strip.paste(shade, mask=shade.getchannel("A"))
+        strip.paste(floor, mask=floor.getchannel("A"))
+    else:
+        strip.paste((0, 0, 0), (0, 0, *strip.size), floor.getchannel("A"))
+        strip.paste("#" + FILM_TINT[2:], (0, 0, *strip.size),
+                    Image.new("L", strip.size, int(FILM_TINT[:2], 16)))
+
+
+def finishes():
+    bar, buttons = (xbmc.getCondVisibility(f"Skin.HasSetting(Abyss.Flat{part})")
+                    for part in ("Bar", "Buttons"))
+    if not (bar or buttons):
+        return None, None
+    from sheets_runtime import current_theme
+    colors = page_colors()["Flat"]
+    name = current_theme()
+    color = colors.get("Vert" if name == "Slate" else name, colors["Ink"])
+
+    def shade(enabled, part):
+        if not enabled:
+            return None
+        from header_metrics import flat_tint
+        base = colors["Grey"] if xbmc.getCondVisibility(f"Skin.HasSetting(Abyss.Grey{part})") else color
+        return flat_tint(base, xbmc.getInfoLabel(f"Skin.String(Abyss.Alpha{part})"))
+
+    return shade(bar, "Bar"), shade(buttons, "Buttons")
+
+
+def render(picture, profile_width, widths, offset, clock_width, path, *, series=False,
+           finishes=(None, None)):
     from PIL import Image, ImageChops, ImageFilter
 
+    bar_color, button_color = finishes
     page = picture if isinstance(picture, tuple) else None
     strip = None
-    if page:
+    translucent_dock = widths and bar_color and bar_color[:2] != "FF"
+    sample = not (bar_color and button_color) or translucent_dock
+    if page and sample:
         strip = page_strip(page)
-    elif picture is not None:
+    elif not page and picture is not None and sample:
         height = 125 if widths else 675
         with Image.open(picture) as src:
+            if bar_color and button_color:
+                # Both surfaces are Flat. Only the tiny corner mask needs colour.
+                src.draft("RGB", (480, 270))
             w, h = src.size
-            unit = min(w / 1920, h / 1080)
-            y = (h - unit*1080)/2
+            view_w, view_h = SHOW_ART if series else (1920, 1080)
+            unit = min(w / view_w, h / view_h)
+            x = 0 if widths else (w - unit*view_w)/2
+            y = (h - unit*view_h)/2
             if widths and offset:
                 # Match the skin's bottom-left zoom in the cached glass.
                 scaled = unit * 100 / offset
                 y += (unit - scaled) * 1080
                 unit = scaled
-            crop = src.crop((0, round(y), round(unit*1920), round(y+unit*height)))
+            crop = src.crop((round(x), round(y), round(x+unit*1920), round(y+unit*height)))
             strip = crop.convert("RGB").resize((1920, height), Image.Resampling.BILINEAR)
+            if not widths:
+                detail_backdrop(strip, series)
 
     def blur(x, y, width, height):
         if strip is None:
@@ -276,15 +330,21 @@ def render(picture, profile_width, widths, offset, clock_width, path):
         area = area.filter(ImageFilter.GaussianBlur(radius)).convert("RGB", MATRIX)
         return area.crop((x-left, y-top, x-left+width, y-top+height))
 
+    def flat(size, argb):
+        alpha, *rgb = bytes.fromhex(argb)
+        tile = Image.new("RGBA", size, tuple(rgb))
+        tile.putalpha(glass_mask(*size).point(lambda k: k*alpha/255))
+        return tile
+
     def surface(fill, wash):
         mask = glass_mask(*wash.size)
         if fill is None:
             fill = Image.new("RGBA", wash.size)
         else:
             fill.putalpha(FILTER_ALPHA)
-            # Raw home artwork needs its reading veil. The library already
-            # contains its own shade: applying a second veil turns blue grey.
-            if not page:
+            # Only Home samples raw artwork. Library and details already
+            # include the actual backdrop under the buttons.
+            if widths and not page:
                 fill.alpha_composite(Image.new("RGBA", wash.size, (9, 12, 14, 87)))
         reflection = Image.new("RGBA", wash.size, "white")
         reflection.putalpha(wash)
@@ -293,11 +353,23 @@ def render(picture, profile_width, widths, offset, clock_width, path):
         return fill
 
     def button(x, y, width):
+        if button_color:
+            tile = Image.new("RGBA", (width+30, 80))
+            tile.paste(flat((width, 48), button_color), (15, 15))
+            return tile
         wash, shadow = side_shine(width)
         tile = Image.new("RGBA", shadow.size)
         tile.putalpha(shadow)
         tile.alpha_composite(surface(blur(x, y, width, 48), wash), (15, 15))
         return tile
+
+    def bar(canvas, x, width, fill):
+        if bar_color:
+            canvas.alpha_composite(flat((width, 58), bar_color), (x, 18))
+        else:
+            wash, shadow = shine(width)
+            canvas.paste((0, 0, 0, 255), (x-18, 0, x+width+18, 97), shadow)
+            canvas.alpha_composite(surface(fill, wash), (x, 18))
 
     base = Image.new("RGBA", (1920, 125))
     clock_left = CLOCK_RIGHT - clock_width
@@ -309,11 +381,10 @@ def render(picture, profile_width, widths, offset, clock_width, path):
     if not widths:
         if offset:
             x=(1921-offset)//2
-            wash,shadow=shine(offset)
-            base.paste((0,0,0,255),(x-18,0,x+offset+18,97),shadow)
-            base.alpha_composite(surface(blur(x,18,offset,58),wash),(x,18))
-        for cid,(x,y,width) in {**FILM_TOOLS,**SERIES_TOOLS,**SERIES_ACTIONS}.items():
-            button(x,y,width).save(f"{path}.{cid}.png",compress_level=1)
+            bar(base, x, offset, None if bar_color else blur(x, 18, offset, 58))
+        controls = SERIES_ACTIONS if series else {**FILM_TOOLS, **FILM_SHORT, **SERIES_TOOLS}
+        for cid, (x, y, width) in controls.items():
+            button(x, y, width).save(f"{path}.{cid}.png", compress_level=1)
         base.save(path, compress_level=1)
         return
 
@@ -339,14 +410,12 @@ def render(picture, profile_width, widths, offset, clock_width, path):
     left = (1921-widest)//2
     # All docked pages share the same blur pass, regardless of tab count.
     start = min(dock_left(w, i) for i, w in enumerate(widths))
-    band = blur(start, 18, left + widest - start, 58)
+    band = None if bar_color else blur(start, 18, left + widest - start, 58)
     for index, width in enumerate(widths):
         x = (1921-width)//2
         canvas = base.copy()
         fill = band.crop((x-start, 0, x-start+width, 58)) if band is not None else None
-        wash, shadow = shine(width)
-        canvas.paste((0, 0, 0, 255), (x-18, 0, x+width+18, 97), shadow)
-        canvas.alpha_composite(surface(fill, wash), (x, 18))
+        bar(canvas, x, width, fill)
         for show, icon, edge in ((index, "Left", x-32), (index+1 < len(widths), "Right", x+width+10)):
             if show:
                 with Image.open(ART / f"Chevron{icon}.png") as arrow:
@@ -357,9 +426,17 @@ def render(picture, profile_width, widths, offset, clock_width, path):
         film = dock_left(width, index)
         inset = film - start
         area = band.crop((inset, 0, inset + DOCK_WIDTH, 58)) if band is not None else None
-        glass = surface(area, shine(DOCK_WIDTH)[0])
+        glass = (flat((DOCK_WIDTH, 58), bar_color) if bar_color else
+                 surface(area, shine(DOCK_WIDTH)[0]))
         glass.save(f"{ribbon}.dock.png", compress_level=1)
         inset = glass.crop((8, 7, 86, 51))
+        if translucent_dock and strip is not None:
+            # The opaque video occupies the entire rectangle. Reconstruct
+            # the Flat surface behind its corners before applying the mask.
+            back = strip.crop((film + 8, 25, film + 86, 69))
+            if not page:
+                back = back.point(lambda value: value * 0xE6 / 255)  # Home artwork tint
+            inset = Image.alpha_composite(back.convert("RGBA"), inset)
         inset.putalpha(playing_corners())
         inset.save(f"{ribbon}.corners.png", compress_level=1)
 
@@ -406,6 +483,7 @@ class Frames:
         self.pending = {}
         self.ready = OrderedDict()
         self.published = {}
+        self.finishes = (None, None)
 
     def pin(self, prop, path):
         # A hidden window still holds the path and its numbered tab pages.
@@ -426,7 +504,7 @@ class Frames:
             try:
                 job.result()
             except (OSError, ValueError, ImportError) as error:
-                xbmc.log("CB1 Skins artwork unavailable: " + type(error).__name__, xbmc.LOGWARNING)
+                xbmc.log("CB1 Abyss artwork unavailable: " + type(error).__name__, xbmc.LOGWARNING)
                 self.discard(output)
                 output = None
             self.ready[key] = output
@@ -437,6 +515,8 @@ class Frames:
                     self.discard(expired)
 
     def get(self, key, build, *args):
+        if build is render or getattr(build, "func", None) is render:
+            build = partial(build, finishes=self.finishes)
         if key in self.ready:
             self.ready.move_to_end(key)
             return self.ready[key]
@@ -470,7 +550,37 @@ def detail_origin(home, window):
     return page
 
 
+class DetailGlass:
+    """Kodi can still be populating the artwork cache on the first visit."""
+
+    def __init__(self, panel):
+        self.panel = panel
+        self.picture = None
+        self.retry_at = 0
+        self.attempts = 0
+
+    def resolve(self, frames, series, profile_width, clock_width):
+        if not self.picture:
+            now = time.monotonic()
+            if now < self.retry_at or self.attempts >= 8:
+                return None
+            self.attempts += 1
+            self.retry_at = now + min(.55, .045 * 2**(self.attempts-1))
+            for key in ("fanart", "tvshow.fanart", "landscape", "thumb", "poster"):
+                url = xbmc.getInfoLabel(f"ListItem.Art({key})")
+                if url:
+                    path = cached(url)
+                    if path and path.is_file():
+                        self.picture = path
+                    break
+            if not self.picture:
+                return None
+        key = ("detail", frames.finishes, self.picture, series, profile_width, clock_width, self.panel)
+        return frames.get(key, partial(render, series=series), self.picture, profile_width, (), self.panel, clock_width)
+
+
 def follow(home, library, monitor, frames, first_genre, tab_order):
+    frames.finishes = finishes()
     previous = picture = video = drawer = layout = current_row = detail = None
     cursor = None
     warm = []
@@ -488,7 +598,14 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
         # getCondVisibility enters Kodi's frame-move guard. Polling it can
         # extend the external-call window on every frame during navigation.
         window = xbmcgui.getCurrentWindowId()
+        # Sample the original video before the Home aperture is applied. A
+        # header refresh must never measure a picture that is already cropped.
+        if monitor.measure_inset:
+            monitor.measure_inset = False
+            monitor.inset.reset()
+            home.clearProperty("Abyss.Inset")
         if window == 12005:  # Fullscreen video keeps the last Home ribbon cached.
+            monitor.inset.update(xbmc, home)
             if monitor.waitForAbort(.35):
                 break
             continue
@@ -500,6 +617,12 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
             if monitor.waitForAbort(.15):
                 break
             continue
+        # Surface changes have no geometry cost. Keep focus and the old
+        # texture until the replacement for this exact artwork is ready.
+        if home.getProperty("Abyss.FinishChanged"):
+            home.clearProperty("Abyss.FinishChanged")
+            frames.finishes = finishes()
+            detail = None
         # A regional setting can change without reopening the current page.
         # Only enter Kodi's visibility guard when the format actually changes.
         current_format = xbmc.getRegion("timeraw")
@@ -518,19 +641,17 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
             favourites = None
         if dialog != NO_DIALOG:
             if dialog == VIDEO_INFO:
+                kind = xbmc.getInfoLabel("ListItem.DBType")
+                series = kind in ("tvshow", "season")
                 if detail is None:
                     page = detail_origin(home, window)
-                    panel = widths[page] if page < len(widths) else 0
-                    url = xbmc.getInfoLabel("ListItem.Art(fanart)")
-                    detail = (cached(url) if url else None) or False
+                    detail = DetailGlass(widths[page] if page < len(widths) else 0)
                 if detail:
-                    output = frames.get(("detail", detail, profile_width, clock_width,panel), render, detail, profile_width,
-                                        (), panel, clock_width)
+                    output = detail.resolve(frames, series, profile_width, clock_width)
                     if output:
                         home.setProperty("Abyss.DetailGlass", str(output))
                         detail = False
-                kind = xbmc.getInfoLabel("ListItem.DBType")
-                if kind in ("tvshow", "season"):
+                if series:
                     key = "ListItem.TVShowDBID" if kind == "season" else "ListItem.DBID"
                     show = xbmc.getInfoLabel(key)
                     direct = xbmc.getInfoLabel("ListItem.Season") if kind == "season" else None
@@ -567,12 +688,22 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
         # Hidden buttons on a new page only expose their minimum width.
         # Measure the full strip once and keep its geometry across windows.
         reflow = refresh or home.getProperty("Abyss.Reflow")
+        if home.getProperty("Abyss.InsetChanged"):
+            home.clearProperty("Abyss.InsetChanged")
+            monitor.inset.reset()
+        # A player launched into a window has no fullscreen sample.
+        monitor.inset.update(xbmc, home)
         if layout is None or layout[2] != window or reflow:
             home.clearProperty("Abyss.Reflow")
+            style = finishes()
+            if style != frames.finishes:
+                frames.finishes = style
+                layout = previous = detail = None
+                retry = 0
             profile_width = profile_size()
             current = (tab_order(), xbmc.getInfoLabel("System.Language"), window, profile_width)
             ready = home.getProperty("Abyss.NavReady")
-            if not layout or current[:2] != layout[:2] or profile_width != layout[3] or (not measure_at and ready in ("", "native")):
+            if reflow or not layout or current[:2] != layout[:2] or profile_width != layout[3] or (not measure_at and ready in ("", "native")):
                 # Keep the native strip usable during a retry.
                 if ready != "native":
                     home.clearProperty("Abyss.NavReady")
@@ -595,9 +726,9 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                 pages, sizes = measured
                 # Prepare all pages once, independently of the artwork cache.
                 # The first click must not wait for a fanart download or blur.
-                key = (HOME, None, sizes, 0, clock_width, profile_width)
+                key = (HOME, None, sizes, 0, clock_width, profile_width, frames.finishes)
                 neutral = frames.get(key, render, None, profile_width, sizes, 0, clock_width)
-                if neutral or key in frames.ready:
+                if neutral or key in frames.ready or time.monotonic() > measure_deadline:
                     if sizes != widths:
                         for prop in SURFACES.values():
                             home.clearProperty(prop)
@@ -671,7 +802,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                 upper = "1" if offset and vertical == "0" else ""
                 if home.getProperty("Abyss.Upper") != upper:
                     home.setProperty("Abyss.Upper", upper)
-                if slot in ("1", "2", "3", "4", "5", "6", "7") and home.getProperty("Abyss.HomeSlot") != slot:
+                if slot.isdecimal() and int(slot) > 0 and home.getProperty("Abyss.HomeSlot") != slot:
                     home.setProperty("Abyss.HomeSlot", slot)
             publish(home, "Home", plot)
             monitor.genres.update(first_genre, window)
@@ -683,8 +814,8 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
         if gallery:
             url = ""
         now = time.monotonic()
-        if previous != (window, page or url, widths, offset, clock_width, profile_width):
-            previous = (window, page or url, widths, offset, clock_width, profile_width)
+        if previous != (window, page or url, widths, offset, clock_width, profile_width, frames.finishes):
+            previous = (window, page or url, widths, offset, clock_width, profile_width, frames.finishes)
             picture, drawer = page, None
             home.clearProperty("Abyss.DrawerArt")
             warm = [SHOWS, VIDEOS] if window == HOME else []
@@ -697,7 +828,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
             if warm and retry == float("inf") and not frames.pending:
                 dest = warm[-1]
                 page = window_backdrop(dest)
-                key = (dest, page, widths, 0, clock_width, profile_width)
+                key = (dest, page, widths, 0, clock_width, profile_width, frames.finishes)
                 output = frames.get(key, render, page, profile_width, widths, 0, clock_width)
                 if output:
                     frames.pin(SURFACES[dest], output)
@@ -711,7 +842,7 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
                 picture = None
                 retry = now + (.06 if now < busy_until else .22)
                 continue
-        frame = previous if picture else (window, None, widths, 0, clock_width, profile_width)
+        frame = previous if picture else (window, None, widths, 0, clock_width, profile_width, frames.finishes)
         output = frames.get(frame, render, picture, profile_width, widths, offset, clock_width)
         if output and (gallery or control_labels(5192)[0] == url):
             frames.pin(prop, output)
@@ -724,10 +855,13 @@ def follow(home, library, monitor, frames, first_genre, tab_order):
 
 def run(library, first_genre, tab_order):
     from genres import Shelves
+    from inset import Probe
 
     class Watch(xbmc.Monitor):
         def onNotification(self, sender, method, data):
-            if method in ("VideoLibrary.OnScanFinished", "VideoLibrary.OnCleanFinished",
+            if method in ("Player.OnAVStart", "Player.OnStop"):
+                self.measure_inset = True
+            if method in ("Favourites.OnUpdated", "VideoLibrary.OnScanFinished", "VideoLibrary.OnCleanFinished",
                           "VideoLibrary.OnUpdate", "VideoLibrary.OnRemove"):
                 self.genres.invalidate(time.monotonic() + 1)
 
@@ -737,6 +871,8 @@ def run(library, first_genre, tab_order):
         home.setProperty("Abyss.Reflow", "1")
         return
     monitor = Watch()
+    monitor.measure_inset = True
+    monitor.inset = Probe()
     monitor.genres = Shelves(home)
     home.setProperty("Abyss.Worker", "1")
     try:
@@ -746,7 +882,7 @@ def run(library, first_genre, tab_order):
             with ThreadPoolExecutor(max_workers=limit, thread_name_prefix="Abyss") as pool:
                 follow(home, library, monitor, Frames(folder, pool, limit), first_genre, tab_order)
     except (OSError, ImportError, ValueError) as error:
-        xbmc.log("CB1 Skins glass unavailable: " + type(error).__name__, xbmc.LOGWARNING)
+        xbmc.log("CB1 Abyss glass unavailable: " + type(error).__name__, xbmc.LOGWARNING)
     finally:
         for prop in SURFACES.values():
             home.clearProperty(prop)

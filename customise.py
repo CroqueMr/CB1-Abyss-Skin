@@ -4,7 +4,7 @@
 import json
 from pathlib import Path
 
-from abyss.views import CHAPTERS
+from abyss.views import CHAPTERS, chapter_id
 from layout import MUTED, btn, control, divider, group, img, label, motion, nav, tag, window
 from layout_preview import illustration, is_value, prop, stretch_strip
 from palettes import NAMES, colors, swatches
@@ -100,6 +100,12 @@ def catalog():
         }
         for key in (31712, 31739, 31742):
             data[loc][key] = STRINGS[key - 31700][column]
+    for loc, rows in json.loads(Path(__file__).with_name("personalisation.json").read_text(encoding="utf-8")).items():
+        data[loc].update(enumerate(rows[:53], 31871))
+        data[loc].update(enumerate(rows[53:], 31926))
+        # The existing labels already use the natural plural in every locale.
+        data[loc][31924] = data[loc][31812].replace("6","7",1)
+        data[loc][31925] = data[loc][31813].replace("7","8",1)
     for loc, base in ALIASES.items():
         data[loc] = data[base]
     return data
@@ -174,7 +180,7 @@ def editor_variables():
         '<variable name="EditorApplyLabel"><value condition="Control.HasFocus(93)">CB1Text</value>'
         "<value>CB1Accent</value></variable>"
     )
-    for i in range(5):
+    for i in CHAPTERS:
         result += (
             f'<variable name="EditorLabel{i}"><value condition="{is_value("page", i)}">CB1Accent</value>'
             "<value>CB1Muted</value></variable>"
@@ -190,7 +196,7 @@ def chapter_strip():
         links = nav(81 + CHAPTERS[pos - 1], 81 + CHAPTERS[(pos + 1) % len(CHAPTERS)], 94, 90)
         tab = btn(
             cid,
-            f"$LOCALIZE[{31800 + i}]",
+            f"$LOCALIZE[{chapter_id(i)}]",
             0,
             0,
             160,
@@ -207,7 +213,7 @@ def chapter_strip():
 
     # Both the focus surface and the 3px underline ride the same indicator.
     # Leaving the strip hides just the focus surface.
-    on_strip = " | ".join(f"Control.HasFocus({cid})" for cid in range(81, 86))
+    on_strip = " | ".join(f"Control.HasFocus({cid})" for cid in range(81, 81 + len(CHAPTERS)))
     cap = img("ed-r11", 0, 0, 22, 53, "CB1Focus", on_strip, border=11)
     cap += img("colors/white.png", 0, 40, 22, 13, "CB1Focus", on_strip)
     ends = [cap + img("colors/white.png", x, 53, 11, 3, "CB1Track") for x in (0, 11)]
@@ -218,7 +224,7 @@ def chapter_strip():
 
 
 def to_chapter(direction):
-    return "".join(f'<{direction} condition="{is_value("page", i)}">{81 + i}</{direction}>' for i in range(5))
+    return "".join(f'<{direction} condition="{is_value("page", i)}">{81 + i}</{direction}>' for i in CHAPTERS)
 
 
 def lists():
@@ -402,3 +408,33 @@ def editor():
     for size in (14, 19, 21, 22, 23, 26, 39):
         body = body.replace(f"<font>abyss{size}</font>", f"<font>editor{size}</font>")
     return window(81 + CHAPTERS[0], bg + group(effects + body))
+
+
+def first_layout():
+    """A first-run decision, with the same animated Home as the layout editor."""
+    from layout_preview import backdrop, rails, appear, capsule
+    bg = img("colors/white.png", 0, 0, 1920, 1080, "C2030912")
+    face = img("ed-r26",0,0,1510,580,"CB1Panel",border=26)
+    face += label(31705,62,69,672,76,39,"CB1Text")
+    face += label("$LOCALIZE[31809]    ·    $LOCALIZE[31811]",64,157,622,45,23,"CB1Track")
+    face += label(31869,64,237,626,42,21,"CB1Muted")
+    face += img("Menu",65,285,23,36,"CB1Text",aspect="keep")
+    face += label("$LOCALIZE[31870]   ›   $LOCALIZE[31705]",103,282,585,46,22,"CB1Text")
+    sample = backdrop()+rails(5,False)
+    sample += capsule(226,15,260,32,"44FFFFFF")+capsule(230,19,80,24,"F2FFFFFF")
+    for x in (320,398):
+        sample += capsule(x,28,63,5,"DFFFFFFF")
+    sample += img("ed-rim",0,0,712,401)
+    face += group(sample+appear(30),x=742,y=89,w=712,h=401)
+    for cid, title, y in ((80,31913,371),(81,31914,450)):
+        button = btn(cid,title,64,y,594,66,"",nav(161-cid,161-cid,161-cid,161-cid),
+                     align="center",size=23,color="CB1Text",focus="CB1FocusText")
+        for state, tint in (("focus","CB1Focus"),("nofocus","12FFFFFF")):
+            button = button.replace(f"<texture{state}/>",
+                f'<texture{state} border="18" colordiffuse="{tint}">abyss/ed-r18.png</texture{state}>')
+        face += button
+    face += ('<animation type="WindowOpen" condition="!Skin.HasSetting(Abyss.Reduce)">'
+             '<effect type="slide" start="0,14" end="0,0" time="226" tween="cubic" easing="out"/>'
+             '<effect type="fade" start="0" end="100" time="165"/></animation>'
+             '<animation effect="fade" start="100" end="0" time="114">WindowClose</animation>')
+    return window(80,bg+group(face,x=205,y=250,w=1510,h=580))

@@ -15,11 +15,15 @@ def music(xml):
     canvas += img("ChevronRight", 250, 79, 19, 19, "CB1Muted")
     canvas += label(2, 294, 58, 1100, 60, 25)
     canvas += header_clock(right=1820, y=64)
-    canvas += img("corner", 135, 218, 650, 650, "CB1Panel", border=16)
-    canvas += img("Disc3", 348, 431, 224, 224, "CB1Muted")
+    # A panel-sized (2:1) diffuse mask stretches the four corners on an LP.
+    # A real cover owns its whole silhouette, including transparent pixels.
+    missing = "[String.IsEmpty(MusicPlayer.Cover) | String.EndsWith(MusicPlayer.Cover,DefaultAlbumCover.png)]"
+    canvas += img("corner", 135, 218, 650, 650, "CB1Panel", missing, border=16)
+    canvas += img("Disc3", 348, 431, 224, 224, "CB1Muted", missing)
     canvas += control("image", 135, 218, 650, 650,
-                      '<texture diffuse="abyss/round-mask.png">$INFO[MusicPlayer.Cover]</texture>'
-                      '<aspectratio align="center">keep</aspectratio><fadetime>178</fadetime>'
+                      f'<visible>!{missing}</visible>'
+                      '<texture diffuse="abyss/sleeve-mask.png">$INFO[MusicPlayer.Cover]</texture>'
+                      '<aspectratio align="center" aligny="center">keep</aspectratio><fadetime>178</fadetime>'
                       '<animation type="WindowOpen" condition="!Skin.HasSetting(Abyss.Reduce)">'
                       '<effect type="slide" start="-18,0" end="0,0" time="216" tween="cubic" easing="out"/>'
                       '<effect type="fade" start="0" end="100" time="135"/></animation>')
@@ -66,7 +70,11 @@ def music(xml):
     info.find("height").text = "1080"
     for old in info.findall("control"):
         ET.SubElement(old, "visible").text = "MusicPlayer.Content(LiveTV)"
-    ET.SubElement(info, "include").text = "AbyssRecord"
+    # The native metadata drawer slides off the left before the destination
+    # window opens. Keep it for radio and present the album on a steady layer.
+    record = ET.SubElement(view.find("controls"), "control", type="group")
+    ET.SubElement(record, "visible").text = standard
+    ET.SubElement(record, "include").text = "AbyssRecord"
     view.write(visualisation, encoding="utf-8", xml_declaration=True)
 
     music_osd = xml / "MusicOSD.xml"

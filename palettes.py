@@ -3,18 +3,33 @@
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from abyss.header_metrics import FILTER_ALPHA, MATRIX
+from abyss.header_metrics import flat_tint, DETAIL_FALLBACK, FILTER_ALPHA, MATRIX
 from layout import divider, group, img, label
 
 import variant
 
 
 NAMES = ("Ink", "Vert", "Altair", "Frost", "Boreal")
+FLAT_GREY = "CC404040"
 
 
 def colors(name):
     doc = ET.parse(variant.COLORS / (name + ".xml"))
     return {a.get("name")[3:]: a.text for a in doc.findall("color") if a.get("name").startswith("CB1")}
+
+
+def flat(name):
+    """Match the 80% surface approved in the five native theme previews."""
+    mix = {
+        "Ink": {"Active": 68, "Focus": 32},
+        "Frost": {"Focus": 88, "Track": 12},
+        "Boreal": {"Focus": 92, "Accent": 8},
+        "Altair": {"Active": 34, "Focus": 61, "Accent": 5},
+        "Vert": {"Focus": 96, "Text": 4},
+    }[name]
+    rgb = {k: bytes.fromhex(v[2:]) for k, v in colors(name).items()}
+    shade = bytes(round(sum(rgb[k][i]*n for k, n in mix.items()) / 100) for i in range(3))
+    return "CC" + shade.hex().upper()
 
 
 def category_focus():
@@ -35,7 +50,13 @@ def swatches(palette):
 def header_colors():
     # Native Kodi windows have no artwork worker. A flat field is unchanged
     # by blur, so evaluate the same saturation matrix on the sheet locally.
-    xml = ""
+    xml = '<variable name="AbyssFlat">'
+    for level in ("none", "high", "low"):
+        test = "" if level == "low" else f"String.IsEqual(Skin.String(Abyss.AlphaButtons),{level}) + "
+        xml += f'<value condition="{test}Skin.HasSetting(Abyss.GreyButtons)">{flat_tint(FLAT_GREY,level)}</value>'
+        for name in NAMES:
+            xml += f'<value condition="{test}{variant.palette_active(name)}">{flat_tint(flat(name),level)}</value>'
+    xml += f'<value>{flat("Ink")}</value></variable>'
     for side, weight in (("Left", 1), ("Right", .4)):
         xml += f'<variable name="AbyssGlass{side}">'
         if side == "Right":
@@ -45,6 +66,7 @@ def header_colors():
             xml += ('<value condition="Window.IsActive(music) | Window.IsActive(pictures) | '
                     'Window.IsActive(videoplaylist) | Window.IsActive(musicplaylist) | '
                     'Window.IsActive(favouritesbrowser)">00FFFFFF</value>')
+        xml += f'<value condition="Window.IsActive(movieinformation)">{DETAIL_FALLBACK}</value>'
         for name in NAMES:
             palette = colors(name)
             top, bottom = (bytes.fromhex(palette[key])[1:] for key in ("Top", "Bottom"))

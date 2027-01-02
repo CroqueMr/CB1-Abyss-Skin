@@ -3,8 +3,8 @@
   <requires><import addon="kodi.resource" version="1.0.0"/></requires>
   <extension point="kodi.resource.uisounds"/>
   <extension point="xbmc.addon.metadata">
-    <summary lang="en_GB">Soft navigation ticks for CB1 Skins</summary>
-    <summary lang="fr_FR">Clics de navigation discrets pour CB1 Skins</summary>
+    <summary lang="en_GB">Soft navigation ticks for CB1 Abyss</summary>
+    <summary lang="fr_FR">Clics de navigation discrets pour CB1 Abyss</summary>
     <license>GPL-2.0-or-later</license><platform>all</platform>
   </extension>
 </addon>

@@ -42,6 +42,8 @@ Tested on **Kodi 21.3 Omega** and **Kodi 22 RC2 Piers** in stock LibreELEC virtu
 
 Open the top-left menu and choose **Configure skin → Layout**. Carousel keeps the artwork large as you move between rows. Scroller makes room for a second row. Try both in the animated preview and change your choice at any time.
 
+On the R3.5.0 branch, **Configure skin** gives each tab its own view. In **Customise tabs**, choose which sections appear and pin up to five folders. In **Customise rows**, choose cards or posters for each Home row. **Now playing** has separate controls for video and music. The download above remains the latest packaged Classic version.
+
 ![Carousel and Scroller playing side by side in Kodi’s Home rows settings](docs/screens/abyss-rows.gif)
 
 ## Ink gallery

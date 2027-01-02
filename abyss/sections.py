@@ -12,6 +12,18 @@ ROOT = Path(__file__).parent
 CONFIG = json.loads((ROOT / "sections.json").read_text(encoding="utf-8"))
 
 
+def shortcuts():
+    from views import folders
+    return folders(xbmc.getInfoLabel("Skin.String(Abyss.Folders)"))
+
+
+def open_folder(key):
+    from sheets_runtime import rpc
+    item = shortcuts().get(key)
+    if item:
+        rpc("GUI.ActivateWindow", window="videos", parameters=[item[1], "return"])
+
+
 def slots(zone):
     from genres import SLOTS
     size = len(CONFIG[zone]) + (SLOTS if zone == "Row" else 0)
@@ -28,8 +40,13 @@ def read(zone):
     ordered = [key for key in stored if key in names]
     ordered = list(dict.fromkeys(ordered + names))
     result = []
+    folders = shortcuts() if zone == "Tab" else {}
     for key in ordered:
         title, default = CONFIG[zone][key]
+        if zone == "Tab" and key.startswith("Folder"):
+            if key not in folders:
+                continue
+            title = folders[key][0]
         if isinstance(title, int):
             title = xbmc.getLocalizedString(title)
         changed = xbmc.getCondVisibility(f"Skin.HasSetting(Abyss.{zone}{key})")
@@ -39,12 +56,17 @@ def read(zone):
         try:
             return order(result, discover(), xbmc.getInfoLabel(f"Skin.String({PREFERENCE})"))
         except (ValueError, RuntimeError):
-            xbmc.log("CB1 Skins: video genres unavailable", xbmc.LOGWARNING)
+            xbmc.log("CB1 Abyss: video genres unavailable", xbmc.LOGWARNING)
     return result
 
 
 def tab_order():
     names = list(CONFIG["Tab"])
+    home = xbmcgui.Window(10000)
+    saved = shortcuts()
+    for key in names:
+        if key.startswith("Folder"):
+            home.setProperty("Abyss." + key, saved[key][0] if key in saved else "")
     return [names.index(name) for name, _, enabled in read("Tab") if enabled]
 
 
@@ -68,6 +90,9 @@ def save(draft, *, refresh_now=True):
     from genres import PREFERENCE, encode, physical
     reordered = False
     for zone, entries in draft.items():
+        if zone == "Tab":
+            present = {key for key, _, _ in entries}
+            entries = list(entries) + [(k, "", False) for k in CONFIG[zone] if k not in present]
         if zone == "Row":
             previous = xbmc.getInfoLabel(f"Skin.String({PREFERENCE})")
             store_string(PREFERENCE, encode(entries, previous))
@@ -92,7 +117,7 @@ def save(draft, *, refresh_now=True):
 class Sections(xbmcgui.WindowXMLDialog):
     def onInit(self):
         self.zone = "Tab"
-        self.draft = {zone: read(zone) for zone in CONFIG}
+        self.draft = {zone: read(zone) for zone in ("Tab", "Row")}
         self.initial = {z: [row[:] for row in rows] for z, rows in self.draft.items()}
         self.positions = {"Tab": 1, "Row": 0}
         self.apply = False
@@ -121,7 +146,7 @@ class Sections(xbmcgui.WindowXMLDialog):
     def cancel(self):
         if self.draft != self.initial:
             prompt = xbmcaddon.Addon().getLocalizedString(31719)
-            if not xbmcgui.Dialog().yesno("CB1 Skins", prompt):
+            if not xbmcgui.Dialog().yesno("CB1 Abyss", prompt):
                 return
         self.close()
 
@@ -150,7 +175,7 @@ class Sections(xbmcgui.WindowXMLDialog):
                 from genres import SLOTS
                 if sum(k.startswith("g") and enabled for k, _, enabled in self.draft["Row"]) >= SLOTS:
                     addon = xbmcaddon.Addon()
-                    xbmcgui.Dialog().notification("CB1 Skins", addon.getLocalizedString(31742))
+                    xbmcgui.Dialog().notification("CB1 Abyss", addon.getLocalizedString(31742))
                     return
             if row[0] != "Home":
                 row[2] = not row[2]
@@ -180,9 +205,17 @@ class Library:
     def __init__(self):
         self.window = xbmcgui.Window(10025)
         self.pending = None
+        self.folder_path = None
 
     def update(self, focused):
         path = xbmc.getInfoLabel("Container.FolderPath")
+        if (path != self.folder_path and xbmcgui.getCurrentWindowId() == 10025 and
+                xbmc.getInfoLabel("Skin.String(Abyss.Folders)")):
+            self.folder_path = path
+            from views import selected_folder
+            visible = {k: v for k, v in shortcuts().items()
+                       if not xbmc.getCondVisibility(f"Skin.HasSetting(Abyss.Tab{k})")}
+            self.window.setProperty("Abyss.OpenShortcut", selected_folder(path, visible))
         if path and self.pending != path and xbmc.getInfoLabel("Container.NumItems"):
             self.pending = path
             # @list_ready
@@ -263,6 +296,8 @@ if __name__ == "__main__" and xbmc.getSkinDir() == "skin.abyss":
         from sheets_runtime import open_sheet
         open_sheet(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "")
     # @system_info
+    elif len(sys.argv) == 3 and sys.argv[1] == "folder":
+        open_folder(sys.argv[2])
     elif sys.argv[1:] == ["musicnodes"]:
         music_nodes()
     elif sys.argv[1:] == ["location"]:

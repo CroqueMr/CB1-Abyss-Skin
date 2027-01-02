@@ -152,12 +152,15 @@ def window(default, body, dialog=None, extra="", *, restore_focus=False):
             + extra + '<controls>' + body + '</controls></window>')
 
 
-def header_surface(x, y, width, fallback=""):
+def header_surface(x, y, width, fallback="", *, tint=None):
     # Static windows and uncached art use the renderer's no-art glass.
     texture = "header-icon" if width == 48 else "header-clock"
-    tint = "$VAR[AbyssGlassLeft]" if width == 48 and x < 960 else "$VAR[AbyssGlassRight]"
-    return (img("tab-active", x, y, width, 48, tint, fallback, border="24,0,24,0")
-            + img(texture, x-15, y-15, width+30, 80, test=fallback, border="39,0,39,0"))
+    if tint is None:
+        tint = "$VAR[AbyssGlassLeft]" if width == 48 and x < 960 else "$VAR[AbyssGlassRight]"
+    flat = "Skin.HasSetting(Abyss.FlatButtons)"
+    return group(img("tab-active", x, y, width, 48, "$VAR[AbyssFlat]", flat, border="24,0,24,0")
+                 + img("tab-active", x, y, width, 48, tint, "!" + flat, border="24,0,24,0")
+                 + img(texture, x-15, y-15, width+30, 80, test="!" + flat, border="39,0,39,0"), fallback)
 
 
 PROFILE_VISIBLE = ("String.IsEqual(Skin.String(Abyss.ProfileName),yes) | "
@@ -180,8 +183,10 @@ def profile_backdrop(clock_x, y, fallback=""):
                    f'abyss/{texture}.png</texturenofocus></control>')
         return control("grouplist", left, y-margin, width, height,
                        "<orientation>horizontal</orientation><align>right</align>" + measure)
-    return group(layer("tab-active", 48, 0, 24, "$VAR[AbyssGlassRight]")
-                 + layer("header-clock", 80, 15, 39, "FFFFFFFF"), fallback)
+    flat = "Skin.HasSetting(Abyss.FlatButtons)"
+    return group(group(layer("tab-active", 48, 0, 24, "$VAR[AbyssFlat]"), flat)
+                 + group(layer("tab-active", 48, 0, 24, "$VAR[AbyssGlassRight]")
+                         + layer("header-clock", 80, 15, 39, "FFFFFFFF"), "!" + flat), fallback)
 
 
 def clock_face(width, right, y, fallback, profile, decorate=None):
@@ -205,12 +210,27 @@ def header_clock(fallback="", *, right=CLOCK_RIGHT, y=23, profile=True, decorate
                    for width, test in CLOCK_FORMATS)
 
 
-def header_button(cid, icon, x, action, links, fallback=""):
+def glass_control(cid, icon, x, y, width, action, links, *, text="", extra="", selected="false", selected_icon=""):
+    """Use Home's 48 px lens, 26 px glyph and 52 px focus across the library."""
     focused = f"Control.HasFocus({cid})"
-    return (header_surface(x, 23, 48, fallback)
-            + img("round", x-2, 21, 52, 52, "FFF5F5F7", focused)
-            + img(icon, x+11, 35, 26, 26, "7C000000", "!" + focused)
-            + btn(cid, "", x, 23, 48, 48, action, links, icon=icon, color="E0FFFFFF", focus="FF101115"))
+    if width == 48:
+        body = img("round", x-2, y-2, 52, 52, "FFF5F5F7", focused)
+    else:
+        body = img("tab-active", x-2, y-2, width+4, 52, "FFF5F5F7", focused, border="24,0,24,0")
+    offset = 18 if text else 11
+    idle = "!" + focused
+    if selected_icon:
+        body += img(selected_icon, x+offset, y+12, 26, 26, "7C000000", f"{idle} + [{selected}]")
+        idle += f" + ![{selected}]"
+    body += img(icon, x+offset, y+12, 26, 26, "7C000000", idle)
+    button = btn(cid, text, x, y, width, 48, action, links, icon=icon, color="E0FFFFFF", focus="FF101115",
+                 icon_x=offset, offset=50, size=18 if text else 21, extra=extra,
+                 selected=selected, selected_icon=selected_icon)
+    return body + (tab_type(button, home=True) if text else button)
+
+
+def header_button(cid, icon, x, action, links, fallback=""):
+    return header_surface(x, 23, 48, fallback) + glass_control(cid, icon, x, 23, 48, action, links)
 
 
 def tab_type(xml, *, home=False):
